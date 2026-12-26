@@ -4,7 +4,7 @@
 
 | Keterangan | Isi |
 |---|---|
-| Versi dokumen | 2.0 (Draf untuk ditinjau) |
+| Versi dokumen | 2.1 (Draf untuk ditinjau) |
 | Tanggal | 26 Desember 2026 |
 | Nama produk | Bridge |
 | Kerangka acuan | Disusun mengikuti kerangka umum IEEE 830 dan ISO/IEC/IEEE 29148, disesuaikan dengan kebutuhan proyek |
@@ -17,6 +17,7 @@
 |---|---|---|
 | 1.0 | 26 Desember 2026 | Versi awal |
 | 2.0 | 26 Desember 2026 | Menyelaraskan dengan desain UI dan Project Charter: menambah Ghost-Job Risk Auditor, CV Claim Guard, Autofill Diff Review, dan Agent HITL Console; mengganti larangan tool calling dengan tool calling terkendali; menambah penanda lowongan remote; menetapkan fitur fase 5 sebagai Post-MVP |
+| 2.1 | 26 Desember 2026 | Menambahkan kolom `coverage` dan `mandatory_status` pada `match_results` (O-06), kolom `deleted_at` pada `cvs` untuk soft delete (O-18), tabel `notifications` untuk notifikasi in-app & email (O-04); mencatat keputusan isu terbuka O-04, O-05, O-06, O-17, O-18, dan penundaan O-07, O-08, O-13, O-16 |
 
 ### Daftar isi
 
@@ -345,7 +346,7 @@ Seluruh kode disimpan dalam satu repositori. Bagian ini hanya menetapkan **batas
 | `ai` | Klien LLM dan embedding, prompt berversi, skema keluaran, himpunan data evaluasi | 3.2, 3.4, 4.2, 4.4, 5.2, 6.1, 7.1, 7.3, 7.4 | - |
 | `queue` | Definisi antrean, jenis tugas, kebijakan ulang | Semua tugas asinkron | - |
 | `storage` | Simpan, ambil, hapus berkas, dan buat URL bertanda tangan | 3.1, 3.2.1 | - |
-| `notifications` | Email dan notifikasi lain | 1.1.4, 2.3, 6.4, FR-LAM-14 | - |
+| `notifications` | Email dan notifikasi lain | 1.1.4, 2.3, 6.4, FR-LAM-14 | `notifications` |
 | `contracts` | Kontrak API dan event bersama antara `web`, `api`, dan `worker` | - | - |
 | `config` | Memuat dan memvalidasi konfigurasi dari lingkungan | - | - |
 | `shared` | Galat standar, logging, pengenal permintaan, utilitas waktu | - | - |
@@ -749,7 +750,7 @@ Kebutuhan dikelompokkan menurut delapan proses utama pada DFD level 1, ditambah 
 
 ### 5.1 Gambaran umum
 
-Basis data relasional memiliki 23 tabel. Tabel dibagi menjadi lima kelompok:
+Basis data relasional memiliki 24 tabel. Tabel dibagi menjadi enam kelompok:
 
 | Kelompok | Tabel |
 |---|---|
@@ -759,6 +760,7 @@ Basis data relasional memiliki 23 tabel. Tabel dibagi menjadi lima kelompok:
 | Lowongan | `jobs`, `job_skills`, `job_criteria` |
 | Lamaran dan matching | `applications`, `application_status_history`, `match_results`, `match_criterion_scores` |
 | Kepercayaan dan agen | `job_risk_assessments`, `cv_claims`, `evidence_requests`, `application_drafts`, `agent_runs`, `agent_actions` |
+| Notifikasi | `notifications` |
 
 ### 5.2 Relasi antar tabel
 
@@ -768,6 +770,7 @@ Diagram berikut menampilkan relasi saja. Atribut lengkap ada di kamus data (bagi
 erDiagram
   users ||--o| seeker_profiles : punya
   users ||--o| companies : mengelola
+  users ||--o{ notifications : menerima
   users |o--o{ audit_logs : mencatat
   users |o--o{ application_status_history : mengubah
   seeker_profiles ||--o{ cvs : punya
@@ -930,6 +933,7 @@ CV yang diunggah atau disusun. Modul pemilik: `cv`.
 | `parse_status` | enum | - | Tidak | pending, processing, success, atau failed. |
 | `embedding` | vector | - | Ya | Vektor untuk pencarian kemiripan. |
 | `created_at` | timestamptz | - | Tidak | Waktu dibuat. |
+| `deleted_at` | timestamptz | - | Ya | Terisi saat CV dihapus (soft delete); O-18. CV yang sudah dipakai melamar tidak dihapus permanen selama lamaran aktif. |
 
 #### 5.3.10 `jobs`
 
@@ -989,7 +993,7 @@ Lamaran. Modul pemilik: `applications`.
 | `status` | enum | - | Tidak | submitted, screening, interview, accepted, atau rejected. |
 | `applied_at` | timestamptz | - | Tidak | Waktu melamar. |
 
-Catatan: Unik pada (job_id, seeker_id). CV yang sudah dipakai melamar tidak boleh terhapus permanen selama lamaran aktif; aturan ini perlu diputuskan bersama FR-CV-13.
+Catatan: Unik pada (job_id, seeker_id). CV yang sudah dipakai melamar memakai soft delete (`cvs.deleted_at`) sehingga tidak terhapus permanen selama lamaran aktif (O-18).
 
 #### 5.3.14 `application_status_history`
 
@@ -1015,7 +1019,9 @@ Hasil pencocokan per pasangan. Modul pemilik: `matching`.
 | `seeker_id` | uuid | FK seeker_profiles | Tidak | Kandidat. |
 | `total_score` | numeric | - | Tidak | Skor total 0 sampai 100. |
 | `summary` | text | - | Ya | Ringkasan alasan. |
-| `missing_info` | jsonb | - | Ya | Informasi belum tersedia, cakupan bobot, dan status syarat wajib (lihat O-06). |
+| `missing_info` | jsonb | - | Ya | Daftar informasi belum tersedia (indikator kosong) untuk ditampilkan kepada pengguna. |
+| `coverage` | numeric | - | Tidak | Persen bobot indikator terisi (0 sampai 100) (FR-MAT-10, O-06). |
+| `mandatory_status` | enum | - | Tidak | Status syarat wajib: `all_met`, `not_met`, atau `unknown` (FR-MAT-11, O-06). |
 | `model_version` | varchar | - | Tidak | Versi model dan prompt. |
 | `computed_at` | timestamptz | - | Tidak | Waktu dihitung. |
 
@@ -1143,6 +1149,25 @@ Modul pemilik: `agent`.
 | `expires_at` | timestamptz | - | Ya |
 | `created_at` | timestamptz | - | Tidak |
 
+#### 5.3.24 `notifications`
+
+Notifikasi in-app dan email transaksional. Modul pemilik: `notifications` (paket adaptor).
+
+| Kolom | Tipe | Kunci | Null | Keterangan |
+|---|---|---|---|---|
+| `id` | uuid | PK | Tidak | Pengenal notifikasi. |
+| `user_id` | uuid | FK users | Tidak | Penerima. |
+| `type` | varchar | - | Tidak | Jenis notifikasi (mis. `application.status_changed`, `company.verified`). |
+| `channel` | enum | - | Tidak | `in_app` atau `email`. |
+| `title` | varchar | - | Tidak | Judul notifikasi. |
+| `body` | text | - | Tidak | Isi notifikasi. |
+| `data` | jsonb | - | Ya | Metadata ringan (entity_id, status) tanpa PII sensitif. |
+| `status` | enum | - | Tidak | `pending`, `sent`, atau `failed`. |
+| `read_at` | timestamptz | - | Ya | Terisi saat notifikasi in-app dibaca. |
+| `sent_at` | timestamptz | - | Ya | Waktu pengiriman email berhasil. |
+| `error_message` | text | - | Ya | Pesan galat bila pengiriman gagal. |
+| `created_at` | timestamptz | - | Tidak | Waktu dibuat. |
+
 ### 5.4 Nilai enum
 
 Nilai di bawah ini adalah usulan awal dan dapat disesuaikan saat implementasi (O-13), kecuali yang sudah ditetapkan di DFD.
@@ -1159,6 +1184,9 @@ Nilai di bawah ini adalah usulan awal dan dapat disesuaikan saat implementasi (O
 | `job_criteria.type` | `skill`, `experience`, `technical`, `education`, `certification`, `special` | Usulan |
 | `applications.status` dan `application_status_history.status` | `submitted`, `screening`, `interview`, `accepted`, `rejected` | Ditetapkan |
 | `job_risk_assessments.risk_level` | `low`, `medium`, `high`, `insufficient_data` | Usulan |
+| `match_results.mandatory_status` | `all_met`, `not_met`, `unknown` | Usulan |
+| `notifications.channel` | `in_app`, `email` | Usulan |
+| `notifications.status` | `pending`, `sent`, `failed` | Usulan |
 | `cv_claims.status` | `VERIFIED_CREDENTIAL`, `PROOF_LINK`, `UNVERIFIED_CLAIM` | Ditetapkan |
 | `evidence_requests.status` | `draft`, `sent`, `responded`, `declined`, `expired` | Usulan |
 | `application_drafts.status` | `pending_review`, `approved`, `discarded` | Usulan |
@@ -1182,6 +1210,7 @@ Nilai di bawah ini adalah usulan awal dan dapat disesuaikan saat implementasi (O
 - `job_criteria.weight` antara 0 dan 100.
 - `match_criterion_scores.score` antara 0 dan 100 bila tidak kosong.
 - `match_results.total_score` antara 0 dan 100.
+- `match_results.coverage` antara 0 dan 100.
 - `seeker_skills.level` dan `job_skills.min_level` antara 1 dan 5 bila tidak kosong.
 - `jobs.salary_min` tidak melebihi `jobs.salary_max` bila keduanya terisi.
 
@@ -1194,6 +1223,7 @@ Nilai di bawah ini adalah usulan awal dan dapat disesuaikan saat implementasi (O
 **Kebijakan penghapusan**
 
 - `users` memakai soft delete (`deleted_at`). Data pribadi dihapus atau dianonimkan sesuai NFR-PRV-04.
+- `cvs` memakai soft delete (`deleted_at`) bila CV sudah dipakai pada lamaran. CV yang tidak dipakai melamar dapat dihapus permanen beserta berkasnya (FR-CV-13, O-18).
 - Penghapusan data profil menghapus tabel anaknya (pendidikan, pengalaman, sertifikasi, keterampilan, CV).
 - `audit_logs.user_id` diisi NULL bila pengguna dihapus, sehingga log tetap utuh tanpa data pribadi.
 
@@ -1207,6 +1237,7 @@ Nilai di bawah ini adalah usulan awal dan dapat disesuaikan saat implementasi (O
 | `match_results` | (`job_id`, `total_score` menurun) | Peringkat kandidat |
 | `cvs`, `jobs` | Indeks vektor pada `embedding` (HNSW atau IVFFlat) | Pencarian kemiripan |
 | `audit_logs` | (`entity`, `entity_id`), `created_at` | Penelusuran log |
+| `notifications` | (`user_id`, `channel`, `created_at` menurun) | Daftar notifikasi pengguna |
 
 ### 5.6 Retensi data
 
@@ -1215,7 +1246,7 @@ Angka retensi adalah usulan dan perlu dikonfirmasi dengan ahli hukum (NFR-PRV-04
 | Data | Retensi yang diusulkan |
 |---|---|
 | Akun yang dihapus | Data pribadi dihapus atau dianonimkan maksimal 30 hari setelah permintaan |
-| File CV | Dihapus bersama CV atau akun |
+| File CV | Dihapus saat CV dihapus permanen atau akun dihapus; CV yang dipakai melamar memakai soft delete |
 | Log audit | Disimpan tanpa data pribadi langsung, jangka waktu ditetapkan kebijakan internal |
 | Riwayat percakapan asisten | Tidak disimpan (FR-AST-07) |
 
@@ -1693,21 +1724,21 @@ Pemetaan modul bisnis ke paket kode dan kepemilikan tabel ada di bagian 2.7.3.
 | O-01 | Nama "Bridge" sudah ditetapkan, tetapi merupakan kata umum dan dipakai perusahaan lain di bidang rekrutmen dan karier | Potensi sengketa merek, domain tidak tersedia, sulit dicari | Sebelum rilis publik, periksa pangkalan data merek DJKI, domain, dan toko aplikasi. Pertimbangkan nama pelengkap bila bentrok |
 | O-02 | Backend Express + TypeScript atau Go | Kecepatan pengembangan, ekosistem pustaka AI | SRS dan struktur monorepo (bagian 2.7) tidak bergantung pada bahasa atau framework. Rekomendasi: TypeScript (Express) bila tim lebih akrab JavaScript, atau Go bila tim lebih akrab Go |
 | O-03 | Skill Assessment (tes keterampilan) belum ada di DFD dan ERD | Fitur perusahaan di dokumen awal tidak terpenuhi | Rancang tabel dan proses tes pada iterasi berikutnya, atau keluarkan dari lingkup |
-| O-04 | Notifikasi belum dimodelkan (tidak ada tabel dan proses) | FR-LAM-14 belum bisa dibangun | Tambahkan tabel notifikasi atau cukup kirim email tanpa penyimpanan |
-| O-05 | Riwayat percakapan asisten dan sesi latihan wawancara tidak punya penyimpanan | Pengguna tidak dapat melihat kembali sesi lama | Bawaan: tidak disimpan. Tambahkan tabel bila diperlukan |
-| O-06 | Cakupan bobot dan status syarat wajib belum punya kolom di `match_results` | Data penting hanya bisa masuk `missing_info` | Tambahkan kolom `coverage` (numeric) dan `mandatory_status` (enum), atau tetapkan struktur `missing_info` |
-| O-07 | Status "ditarik" (withdrawn) tidak ada di enum status lamaran | FR-LAM-15 tertunda | Tambahkan nilai enum bila fitur dipakai |
-| O-08 | Satu akun perusahaan hanya mengelola satu profil perusahaan dan sebaliknya | Perusahaan dengan banyak HR tidak terlayani | Tambahkan tabel keanggotaan perusahaan bila dibutuhkan |
+| O-04 | Notifikasi belum dimodelkan (tidak ada tabel dan proses) (diputuskan: perlu tabel notifikasi dan email) | FR-LAM-14 belum bisa dibangun | Diputuskan: tambah tabel notifikasi (in-app) dan pengiriman email transaksional (Brevo) — tabel `notifications` sudah ditambahkan di §5.3.24; detail di TRD-14 |
+| O-05 | Riwayat percakapan asisten dan sesi latihan wawancara tidak punya penyimpanan (diputuskan: tidak disimpan) | Pengguna tidak dapat melihat kembali sesi lama | Diputuskan: tidak disimpan; migrasi `agent_conversations` tidak dipakai |
+| O-06 | Cakupan bobot dan status syarat wajib belum punya kolom di `match_results` (selesai di versi 2.1) | - | Kolom `coverage` (numeric) dan `mandatory_status` (enum) sudah ditambahkan di §5.3.15 |
+| O-07 | Status "ditarik" (withdrawn) tidak ada di enum status lamaran (ditunda) | FR-LAM-15 tertunda | Ditunda: tambahkan nilai enum bila fitur dipakai |
+| O-08 | Satu akun perusahaan hanya mengelola satu profil perusahaan dan sebaliknya (ditunda) | Perusahaan dengan banyak HR tidak terlayani | Ditunda: tambahkan tabel keanggotaan perusahaan bila dibutuhkan |
 | O-09 | Penyedia LLM dan model belum dipilih; kebijakan retensi data penyedia perlu dikaji | Biaya, kualitas, dan kepatuhan UU PDP | Pilih penyedia, tinjau kontrak, dan uji kualitas dengan data evaluasi (NFR-AI-07) |
 | O-10 | Nilai parameter (N, ambang kemiripan, ambang syarat wajib, bobot awal) belum divalidasi | Kualitas peringkat dan biaya | Kalibrasi dengan data nyata (Lampiran B) |
 | O-11 | Bagian "AI yang dibutuhkan" pada dokumen awal tampak tertukar antara nama agent dan indikator | Salah tafsir fungsi agent | Diasumsikan deskripsinya adalah indikator penilaian. Mohon dikonfirmasi |
 | O-12 | Monetisasi dan pembayaran tidak dibahas | Model bisnis | Di luar lingkup versi ini |
-| O-13 | Nilai enum (jenjang pendidikan, jenis pekerjaan, tipe indikator) belum final | Skema basis data | Finalkan sebelum migrasi pertama |
+| O-13 | Nilai enum (jenjang pendidikan, jenis pekerjaan, tipe indikator) belum final (ditunda) | Skema basis data | Ditunda: finalkan sebelum migrasi pertama |
 | O-14 | Kebijakan moderasi lowongan (misalnya syarat diskriminatif) belum ditetapkan | Risiko hukum dan reputasi | Tetapkan kebijakan, lalu tentukan apakah moderasi manual atau otomatis |
 | O-15 | Cara menghitung skor untuk pasangan yang gagal dinilai belum didefinisikan di antarmuka | Tampilan peringkat | Tampilkan sebagai "belum dinilai" dan tempatkan di bawah kandidat yang sudah dinilai |
-| O-16 | Pencarian lowongan memakai kata kunci atau pencarian vektor | Relevansi pencarian | Mulai dengan pencarian teks penuh PostgreSQL, tambahkan vektor bila perlu |
+| O-16 | Pencarian lowongan memakai kata kunci atau pencarian vektor (ditunda) | Relevansi pencarian | Ditunda: mulai dengan pencarian teks penuh PostgreSQL, tambahkan vektor bila perlu |
 | O-17 | Penanda remote belum ada di tabel `jobs` (selesai di versi 2.0) | - | Kolom `is_remote` sudah ditambahkan |
-| O-18 | FR-CV-13 mengizinkan hapus CV, tetapi `applications.cv_id` wajib diisi dan merujuk ke CV | Penghapusan gagal atau lamaran kehilangan lampiran | Pakai soft delete untuk CV yang sudah dipakai melamar, dan hapus permanen hanya saat akun dihapus sesuai retensi |
+| O-18 | FR-CV-13 mengizinkan hapus CV, tetapi `applications.cv_id` wajib diisi dan merujuk ke CV (selesai di versi 2.1) | - | Kolom `cvs.deleted_at` (soft delete) sudah ditambahkan; hapus permanen hanya saat akun dihapus sesuai retensi |
 | O-19 | Sebagian fitur SRS belum punya layar desain | Perbandingan kandidat termasuk MVP tetapi belum didesain | Tambahkan layar perbandingan, atau turunkan FR-MAT-15 ke Post-MVP |
 | O-20 | DFD belum memuat proses 9.0 sampai 11.0 dan autofill | DFD tidak sinkron dengan SRS | Perbarui DFD level 0, 1, dan 2 |
 | O-21 | Sinyal dan bobot Risk Score belum ditetapkan | Risiko salah menandai perusahaan | Cocokkan dengan Charter, lalu kalibrasi |
