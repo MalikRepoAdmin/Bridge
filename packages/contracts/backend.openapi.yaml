@@ -1,0 +1,6378 @@
+openapi: 3.1.0
+info:
+  title: Bridge API
+  version: 1.0.0
+  description: 'Kontrak REST API utama Bridge (apps/api untuk apps/web), prefiks /api/v1. Contract-first: backend.openapi.yaml diusulkan backend-api dan wajib direview frontend. Aturan umum:
+
+    - Autentikasi memakai cookie HttpOnly: bridge_access (JWT 15 menit), bridge_refresh (7 hari, rotasi + reuse detection), dan header CSRF X-CSRF-Token untuk request yang mengubah state (NFR-SEC-09).
+
+    - Semua request membawa/menghasilkan X-Request-ID untuk korelasi log.
+
+    - Format galat seragam: { error: { code, message, details, request_id } } (lihat ./schemas/error.schema.json).
+
+    - Operasi asinkron membalas 202 Accepted + { task_id }; status dipantau lewat GET /api/v1/tasks/{id}.
+
+    - Menambah field opsional boleh; menghapus/mengganti arti field wajib menaikkan versi.
+
+    - Frontend tidak pernah menyimpan token di localStorage (token berada di cookie HttpOnly).'
+servers:
+- url: /api/v1
+tags:
+- name: Auth
+- name: Akun
+- name: Profil
+- name: Perusahaan
+- name: CV
+- name: Claims
+- name: Lowongan
+- name: Publik
+- name: Matching
+- name: Lamaran
+- name: Asisten
+- name: Analitik
+- name: Audit
+- name: Admin
+- name: Risk
+- name: Agent
+- name: Notifikasi
+- name: Tugas
+paths:
+  /auth/register:
+    post:
+      operationId: register
+      summary: Registrasi akun seeker/employer
+      tags:
+      - Auth
+      responses:
+        '201':
+          description: Akun dibuat; konfirmasi dikirim.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+  /auth/login:
+    post:
+      operationId: login
+      summary: Login dan penerbitan token sesi (cookie)
+      tags:
+      - Auth
+      responses:
+        '200':
+          description: Login berhasil; cookie sesi diterbitkan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+            Set-Cookie: &id001
+              description: Menetapkan bridge_access (HttpOnly; Secure; SameSite=Lax; Path=/; max-age 15m), bridge_refresh (HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; max-age 7d), dan bridge_csrf (non-HttpOnly) untuk login; rotasi cookie pada refresh.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+  /auth/refresh:
+    post:
+      operationId: refreshToken
+      summary: Rotasi refresh token
+      tags:
+      - Auth
+      responses:
+        '200':
+          description: Token diperbarui; cookie dirotasi.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+            Set-Cookie: *id001
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Memakai cookie bridge_refresh (SameSite=Strict); reuse detection mencabut seluruh family token.
+      security:
+      - refreshCookie: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Logout dan pencabutan refresh token
+      tags:
+      - Auth
+      responses:
+        '204':
+          description: Cookie dihapus dan refresh token dicabut.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+  /auth/password/forgot:
+    post:
+      operationId: forgotPassword
+      summary: Minta tautan atur ulang kata sandi
+      tags:
+      - Auth
+      responses:
+        '202':
+          description: Permintaan diterima (respons generik).
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
+  /auth/password/reset:
+    post:
+      operationId: resetPassword
+      summary: Atur ulang kata sandi
+      tags:
+      - Auth
+      responses:
+        '200':
+          description: Kata sandi diubah.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+  /auth/me:
+    get:
+      operationId: getAuthMe
+      summary: Ambil sesi pengguna saat ini
+      tags:
+      - Auth
+      responses:
+        '200':
+          description: Sesi aktif.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+  /me:
+    delete:
+      operationId: deleteAccount
+      summary: Hapus akun (soft delete + retensi data)
+      tags:
+      - Auth
+      - Akun
+      responses:
+        '202':
+          description: Penghapusan akun diproses.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Mengisi users.deleted_at, menutup akses, menghapus/menganonimkan data pribadi dan file CV sesuai NFR-PRV-04.
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+  /me/data-export:
+    get:
+      operationId: exportMyData
+      summary: Unduh salinan data pengguna
+      tags:
+      - Akun
+      responses:
+        '200':
+          description: Salinan data (JSON atau ZIP).
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                type: object
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+  /me/profile:
+    get:
+      operationId: getMyProfile
+      summary: Lihat profil pencari kerja
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Profil pencari kerja.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeekerProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+    put:
+      operationId: updateMyProfile
+      summary: Ubah profil pencari kerja
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Profil diperbarui.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeekerProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeekerProfileInput'
+  /me/profile/completeness:
+    get:
+      operationId: getProfileCompleteness
+      summary: Kelengkapan profil pencari kerja
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Persentase kelengkapan profil.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileCompleteness'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+  /me/profile/summary:
+    post:
+      operationId: requestProfileSummary
+      summary: Susun ringkasan profil kompetensi (AI, opsional fase 5)
+      tags:
+      - Profil
+      responses:
+        '202':
+          description: Tugas ringkasan profil diterima.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+  /me/educations:
+    get:
+      operationId: listEducations
+      summary: Daftar educations milik pencari kerja
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Daftar educations.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EducationsList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+    post:
+      operationId: createEducation
+      summary: Tambah education
+      tags:
+      - Profil
+      responses:
+        '201':
+          description: Education dibuat.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Education'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EducationInput'
+  /me/educations/{id}:
+    put:
+      operationId: updateEducation
+      summary: Ubah education
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Education diperbarui.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Education'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EducationInput'
+    delete:
+      operationId: deleteEducation
+      summary: Hapus education
+      tags:
+      - Profil
+      responses:
+        '204':
+          description: Education dihapus.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /me/experiences:
+    get:
+      operationId: listExperiences
+      summary: Daftar experiences milik pencari kerja
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Daftar experiences.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperiencesList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+    post:
+      operationId: createExperience
+      summary: Tambah experience
+      tags:
+      - Profil
+      responses:
+        '201':
+          description: Experience dibuat.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Experience'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExperienceInput'
+  /me/experiences/{id}:
+    put:
+      operationId: updateExperience
+      summary: Ubah experience
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Experience diperbarui.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Experience'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExperienceInput'
+    delete:
+      operationId: deleteExperience
+      summary: Hapus experience
+      tags:
+      - Profil
+      responses:
+        '204':
+          description: Experience dihapus.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /me/certifications:
+    get:
+      operationId: listCertifications
+      summary: Daftar certifications milik pencari kerja
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Daftar certifications.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificationsList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+    post:
+      operationId: createCertification
+      summary: Tambah certification
+      tags:
+      - Profil
+      responses:
+        '201':
+          description: Certification dibuat.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Certification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificationInput'
+  /me/certifications/{id}:
+    put:
+      operationId: updateCertification
+      summary: Ubah certification
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Certification diperbarui.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Certification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificationInput'
+    delete:
+      operationId: deleteCertification
+      summary: Hapus certification
+      tags:
+      - Profil
+      responses:
+        '204':
+          description: Certification dihapus.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /me/skills:
+    put:
+      operationId: replaceMySkills
+      summary: Ganti daftar keterampilan pencari kerja
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Daftar keterampilan diperbarui.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeekerSkillList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeekerSkillsUpdate'
+  /me/visibility:
+    patch:
+      operationId: updateMyVisibility
+      summary: Atur visibilitas profil (is_searchable)
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Visibilitas diperbarui dan dicatat ke audit.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisibilityResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisibilityUpdate'
+  /skills:
+    get:
+      operationId: searchSkills
+      summary: Cari katalog skill
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Hasil pencarian skill.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Kata kunci nama/kategori skill.
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /admin/skills:
+    post:
+      operationId: adminCreateSkill
+      summary: Tambah skill ke katalog (admin)
+      tags:
+      - Admin
+      - Profil
+      responses:
+        '201':
+          description: Skill dibuat.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Skill'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillInput'
+  /admin/skills/{id}:
+    patch:
+      operationId: adminUpdateSkill
+      summary: Ubah skill katalog (admin)
+      tags:
+      - Admin
+      - Profil
+      responses:
+        '200':
+          description: Skill diperbarui.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Skill'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillInput'
+  /company:
+    get:
+      operationId: getMyCompany
+      summary: Lihat profil perusahaan
+      tags:
+      - Perusahaan
+      responses:
+        '200':
+          description: Profil perusahaan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+    put:
+      operationId: updateMyCompany
+      summary: Ubah profil perusahaan
+      tags:
+      - Perusahaan
+      responses:
+        '200':
+          description: Profil perusahaan diperbarui.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyInput'
+  /company/verification:
+    post:
+      operationId: submitCompanyVerification
+      summary: Ajukan verifikasi perusahaan
+      tags:
+      - Perusahaan
+      responses:
+        '200':
+          description: Pengajuan verifikasi disimpan; status pending.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+  /admin/verifications:
+    get:
+      operationId: adminListVerifications
+      summary: Antrean pengajuan verifikasi perusahaan
+      tags:
+      - Admin
+      - Perusahaan
+      responses:
+        '200':
+          description: Daftar perusahaan berdasarkan status.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - pending
+          - verified
+          - rejected
+        description: Filter status verifikasi.
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /admin/verifications/{companyId}:
+    patch:
+      operationId: adminDecideVerification
+      summary: Setujui atau tolak verifikasi perusahaan
+      tags:
+      - Admin
+      - Perusahaan
+      responses:
+        '200':
+          description: Keputusan verifikasi disimpan dan diberitahukan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: companyId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationUpdateRequest'
+  /seekers/{id}:
+    get:
+      operationId: getSeekerProfileForHr
+      summary: Lihat profil kandidat (HR berhak)
+      tags:
+      - Profil
+      responses:
+        '200':
+          description: Profil pencari kerja.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeekerProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Hanya HR pemilik lowongan tempat kandidat melamar atau profil dengan is_searchable=true (FR-PRF-13).
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /cvs:
+    post:
+      operationId: uploadCv
+      summary: Unggah CV PDF/DOCX (maks 5 MB) — proses async
+      tags:
+      - CV
+      responses:
+        '202':
+          description: CV diunggah; parsing diproses di worker.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CvTaskAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Berkas CV PDF atau DOCX, maksimal 5 MB.
+    get:
+      operationId: listMyCvs
+      summary: Daftar CV milik pencari kerja
+      tags:
+      - CV
+      responses:
+        '200':
+          description: Daftar CV (tanpa yang soft-deleted).
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CvList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /cvs/builder:
+    post:
+      operationId: requestCvBuilder
+      summary: Susun CV dengan AI (CV builder)
+      tags:
+      - CV
+      responses:
+        '202':
+          description: Tugas CV builder diterima.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CvTaskAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CvBuilderRequest'
+  /cvs/{id}:
+    get:
+      operationId: getCv
+      summary: Metadata CV dan status parsing
+      tags:
+      - CV
+      responses:
+        '200':
+          description: Metadata CV.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cv'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+    delete:
+      operationId: deleteCv
+      summary: Hapus CV (soft delete bila dipakai lamaran)
+      tags:
+      - CV
+      responses:
+        '204':
+          description: CV dihapus.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Bila CV sudah dipakai melamar, dilakukan soft delete (cvs.deleted_at) — O-18. Jika tidak dipakai, berkas Cloudinary dan baris dihapus permanen.
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /cvs/{id}/review:
+    get:
+      operationId: getCvReview
+      summary: Lihat hasil ekstraksi CV untuk tinjauan
+      tags:
+      - CV
+      responses:
+        '200':
+          description: Data tinjauan ekstraksi.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CvReview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+    put:
+      operationId: updateCvReview
+      summary: Simpan koreksi hasil ekstraksi sebelum approve
+      tags:
+      - CV
+      responses:
+        '200':
+          description: Koreksi disimpan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CvReview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CvReviewUpdate'
+  /cvs/{id}/approve:
+    post:
+      operationId: approveCv
+      summary: Setujui CV, simpan ke profil, picu embedding
+      tags:
+      - CV
+      responses:
+        '202':
+          description: CV disetujui; embedding berjalan async.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /cvs/{id}/file:
+    get:
+      operationId: getCvFile
+      summary: Signed URL berkas CV (pemilik / HR pelamar)
+      tags:
+      - CV
+      responses:
+        '200':
+          description: Signed URL berumur pendek.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CvFileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /cvs/{id}/export-pdf:
+    post:
+      operationId: exportCvPdf
+      summary: Ekspor CV builder ke PDF
+      tags:
+      - CV
+      responses:
+        '200':
+          description: PDF tersedia sebagai signed URL.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CvFileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /tasks/{id}:
+    get:
+      operationId: getTaskStatus
+      summary: Status tugas asinkron
+      tags:
+      - Tugas
+      responses:
+        '200':
+          description: Status tugas.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Hanya pemilik tugas (atau admin) yang dapat melihat status tugas (NFR-KIN-02).
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: task_id tugas asinkron.
+  /jobs:
+    post:
+      operationId: createJob
+      summary: Buat draf lowongan
+      tags:
+      - Lowongan
+      responses:
+        '201':
+          description: Lowongan draf dibuat.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobInput'
+    get:
+      operationId: listMyJobs
+      summary: Daftar lowongan milik perusahaan sendiri
+      tags:
+      - Lowongan
+      responses:
+        '200':
+          description: Daftar lowongan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - draft
+          - open
+          - closed
+        description: Filter status lowongan.
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /jobs/{id}:
+    get:
+      operationId: getJob
+      summary: Lihat detail lowongan milik perusahaan
+      tags:
+      - Lowongan
+      responses:
+        '200':
+          description: Detail lowongan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+    put:
+      operationId: updateJob
+      summary: Ubah lowongan
+      tags:
+      - Lowongan
+      responses:
+        '200':
+          description: Lowongan diperbarui.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobInput'
+  /jobs/{id}/skills:
+    put:
+      operationId: updateJobSkills
+      summary: Atur keterampilan lowongan
+      tags:
+      - Lowongan
+      responses:
+        '200':
+          description: Keterampilan lowongan diperbarui.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobSkillsUpdate'
+  /jobs/{id}/criteria:
+    put:
+      operationId: updateJobCriteria
+      summary: Atur indikator seleksi dan bobot
+      tags:
+      - Lowongan
+      responses:
+        '200':
+          description: Indikator dan bobot disimpan; total bobot dilaporkan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobCriteriaResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Draf boleh disimpan dengan total bobot != 100 (is_valid=false). Pada lowongan open, perubahan kriteria memicu hitung ulang skor dan audit log (FR-LOW-10).
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobCriteriaUpdate'
+  /jobs/{id}/analyze:
+    post:
+      operationId: analyzeJob
+      summary: Rapikan deskripsi dan usul indikator dengan AI (async)
+      tags:
+      - Lowongan
+      responses:
+        '202':
+          description: Tugas analisis lowongan diterima.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /jobs/{id}/publish:
+    post:
+      operationId: publishJob
+      summary: Publikasi lowongan
+      tags:
+      - Lowongan
+      responses:
+        '200':
+          description: Lowongan dipublikasikan (status open); embedding dan risk assessment diproses async.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: 'Validasi FR-LOW-06: perusahaan verified, total bobot 100, field wajib terisi, ≥1 indikator, ≥1 skill wajib. Kegagalan mengembalikan 422 dengan seluruh alasan dan lowongan tetap draft.'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /jobs/{id}/close:
+    post:
+      operationId: closeJob
+      summary: Tutup lowongan
+      tags:
+      - Lowongan
+      responses:
+        '200':
+          description: Lowongan ditutup.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /public/jobs:
+    get:
+      operationId: searchPublicJobs
+      summary: Cari dan saring lowongan terbuka
+      tags:
+      - Lowongan
+      - Publik
+      responses:
+        '200':
+          description: Daftar lowongan terbuka.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobList'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Kata kunci judul/kualifikasi (full-text PostgreSQL).
+      - name: location
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Lokasi kerja.
+      - name: job_type
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/JobType'
+        description: Jenis pekerjaan.
+      - name: salary_min
+        in: query
+        required: false
+        schema:
+          type: integer
+        description: Rentang gaji minimum.
+      - name: salary_max
+        in: query
+        required: false
+        schema:
+          type: integer
+        description: Rentang gaji maksimum.
+      - name: is_remote
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: Filter remote.
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /public/jobs/{id}:
+    get:
+      operationId: getPublicJobDetail
+      summary: Detail lowongan terbuka
+      tags:
+      - Lowongan
+      - Publik
+      responses:
+        '200':
+          description: Detail lowongan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /me/recommendations:
+    get:
+      operationId: getMyRecommendations
+      summary: Rekomendasi lowongan untuk pencari kerja
+      tags:
+      - Matching
+      responses:
+        '200':
+          description: Daftar rekomendasi lowongan terurut skor.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /me/recommendations/refresh:
+    post:
+      operationId: refreshMyRecommendations
+      summary: Minta hitung ulang rekomendasi (async)
+      tags:
+      - Matching
+      responses:
+        '202':
+          description: Tugas matching diterima.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+  /jobs/{id}/candidates:
+    get:
+      operationId: listJobCandidates
+      summary: Peringkat kandidat untuk lowongan
+      tags:
+      - Matching
+      responses:
+        '200':
+          description: Peringkat kandidat.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateRankList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      - name: mandatory_status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - all_met
+          - not_met
+          - unknown
+        description: Filter status syarat wajib.
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /jobs/{id}/candidates/{seekerId}:
+    get:
+      operationId: getJobCandidateDetail
+      summary: Detail penilaian kandidat
+      tags:
+      - Matching
+      responses:
+        '200':
+          description: Detail skor, alasan, bukti, cakupan, dan missing info.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      - name: seekerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /jobs/{id}/compare:
+    get:
+      operationId: compareJobCandidates
+      summary: Bandingkan beberapa kandidat
+      tags:
+      - Matching
+      responses:
+        '200':
+          description: Perbandingan berdampingan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompareResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      - name: seekers
+        in: query
+        required: true
+        schema:
+          type: string
+          description: Daftar seeker_id dipisah koma (2–4 kandidat), mis. a,b.
+        description: ID kandidat dipisah koma.
+  /jobs/{id}/rematch:
+    post:
+      operationId: rematchJob
+      summary: Hitung ulang penilaian satu lowongan (async)
+      tags:
+      - Matching
+      responses:
+        '202':
+          description: Tugas rematch diterima.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /jobs/{id}/cover-letter:
+    post:
+      operationId: requestCoverLetter
+      summary: Buat draf surat lamaran dengan AI (async)
+      tags:
+      - Lamaran
+      responses:
+        '202':
+          description: Tugas draf surat lamaran diterima.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoverLetterRequest'
+  /jobs/{id}/application-drafts:
+    post:
+      operationId: createApplicationDraft
+      summary: Buat draf autofill lamaran + diff review
+      tags:
+      - Lamaran
+      responses:
+        '201':
+          description: Draf lamaran dengan diff dibuat.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationDraft'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - cv_id
+              properties:
+                cv_id: &id002
+                  type: string
+                  format: uuid
+  /application-drafts/{id}:
+    patch:
+      operationId: updateApplicationDraft
+      summary: Terima/ubah/tolak perubahan diff dan kelola klaim ditahan
+      tags:
+      - Lamaran
+      responses:
+        '200':
+          description: Draf diperbarui.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationDraft'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Setiap perubahan isi pada draf berstatus approved membatalkan approval (kembali pending_review) — FR-AFL-05.
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftUpdateRequest'
+  /jobs/{id}/applications:
+    post:
+      operationId: submitApplication
+      summary: Kirim lamaran
+      tags:
+      - Lamaran
+      responses:
+        '201':
+          description: Lamaran tersimpan dengan status submitted.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: 'Validasi FR-LAM-04/02: CV milik pengguna, lowongan open, belum pernah melamar, persetujuan pengguna. Draf (bila ada) wajib approved (DRAFT_NOT_APPROVED).'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationCreateRequest'
+    get:
+      operationId: listJobApplicants
+      summary: Daftar pelamar lowongan (HR)
+      tags:
+      - Lamaran
+      responses:
+        '200':
+          description: Daftar pelamar dengan skor, alasan, CV, surat.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicantList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /me/applications:
+    get:
+      operationId: listMyApplications
+      summary: Daftar lamaran pencari kerja
+      tags:
+      - Lamaran
+      responses:
+        '200':
+          description: Daftar lamaran.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /me/applications/{id}:
+    get:
+      operationId: getMyApplicationDetail
+      summary: Detail, status, riwayat, saran tindak lanjut
+      tags:
+      - Lamaran
+      responses:
+        '200':
+          description: Detail lamaran.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /applications/{id}/status:
+    patch:
+      operationId: updateApplicationStatus
+      summary: Ubah status lamaran (HR pemilik lowongan)
+      tags:
+      - Lamaran
+      responses:
+        '200':
+          description: Status lamaran diubah; riwayat + audit + notifikasi tercatat.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Hanya transisi FR-LAM-08 yang diizinkan; transisi lain ditolak 422 INVALID_STATUS_TRANSITION (AC-14).
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdateRequest'
+  /assistant/cv-analysis:
+    post:
+      operationId: requestCvAnalysis
+      summary: Analisis kualitas CV dengan AI (async)
+      tags:
+      - Asisten
+      responses:
+        '202':
+          description: Tugas analisis CV diterima.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CvAnalysisRequest'
+  /assistant/skill-gap:
+    post:
+      operationId: analyzeSkillGap
+      summary: Analisis skill gap deterministik (tanpa LLM)
+      tags:
+      - Asisten
+      responses:
+        '200':
+          description: Daftar keterampilan yang belum terpenuhi beserta saran belajar.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillGapResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Perbandingan data seeker_skills vs job_skills oleh kode backend-api, bukan LLM (FR-AST-02); tidak dihitung kuota AI.
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillGapRequest'
+  /assistant/interview/questions:
+    post:
+      operationId: generateInterviewQuestions
+      summary: Buat pertanyaan latihan wawancara
+      tags:
+      - Asisten
+      responses:
+        '200':
+          description: Pertanyaan wawancara.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterviewQuestionsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterviewQuestionsRequest'
+  /assistant/interview/feedback:
+    post:
+      operationId: getInterviewFeedback
+      summary: Umpan balik jawaban latihan wawancara
+      tags:
+      - Asisten
+      responses:
+        '200':
+          description: Umpan balik jawaban.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterviewFeedbackResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterviewFeedbackRequest'
+  /assistant/chat:
+    post:
+      operationId: careerChat
+      summary: Tanya jawab karier (stateless, konteks profil)
+      tags:
+      - Asisten
+      responses:
+        '200':
+          description: Jawaban AI dan penafian.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Tidak menyimpan riwayat percakapan (FR-AST-07, O-05). Kuota 20 permintaan AI/pengguna/hari (FR-AST-05); 429 menyertakan reset_at.
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRequest'
+  /analytics/recruitment:
+    get:
+      operationId: getRecruitmentAnalytics
+      summary: Ringkasan rekrutmen untuk HR
+      tags:
+      - Analitik
+      responses:
+        '200':
+          description: Ringkasan rekrutmen perusahaan sendiri.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecruitmentAnalytics'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+        description: Awal rentang waktu (ISO 8601).
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+        description: Akhir rentang waktu (ISO 8601).
+      - name: job_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: Filter satu lowongan milik perusahaan.
+  /analytics/market-skills:
+    get:
+      operationId: getMarketSkillsAnalytics
+      summary: Ringkasan agregat permintaan skill
+      tags:
+      - Analitik
+      responses:
+        '200':
+          description: Agregat permintaan skill tanpa PII; kelompok < 5 disembunyikan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketSkillsAnalytics'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+  /admin/audit-logs:
+    get:
+      operationId: adminListAuditLogs
+      summary: Tampilan log audit (admin)
+      tags:
+      - Admin
+      - Analitik
+      responses:
+        '200':
+          description: Daftar log audit.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Hanya baca; log audit bersifat append-only (FR-ANA-07).
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: Filter pelaku.
+      - name: action
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Filter aksi (mis. auth.login).
+      - name: entity
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Filter entitas.
+      - name: entity_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: Filter ID entitas.
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+        description: Awal rentang waktu.
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+        description: Akhir rentang waktu.
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /admin/users/{id}/disable:
+    post:
+      operationId: adminDisableUser
+      summary: Nonaktifkan akun pengguna (admin)
+      tags:
+      - Admin
+      responses:
+        '200':
+          description: Akun dinonaktifkan; sesi dicabut.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+  /admin/users/{id}/enable:
+    post:
+      operationId: adminEnableUser
+      summary: Aktifkan kembali akun pengguna (admin)
+      tags:
+      - Admin
+      responses:
+        '200':
+          description: Akun diaktifkan kembali.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /admin/jobs/{id}/close:
+    post:
+      operationId: adminCloseJob
+      summary: Tutup lowongan melanggar ketentuan (admin)
+      tags:
+      - Admin
+      responses:
+        '200':
+          description: Lowongan ditutup.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+  /admin/jobs/reported:
+    get:
+      operationId: adminListReportedJobs
+      summary: Antrean lowongan perlu ditinjau
+      tags:
+      - Admin
+      responses:
+        '200':
+          description: Daftar lowongan perlu ditinjau.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /public/jobs/{id}/risk:
+    get:
+      operationId: getPublicJobRisk
+      summary: Risk Score dan alasan sinyal lowongan
+      tags:
+      - Risk
+      - Publik
+      responses:
+        '200':
+          description: Assessment risiko terbaru.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiskAssessment'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Hanya untuk lowongan open; data belum cukup ditampilkan sebagai insufficient_data ("data belum cukup"), bukan risiko rendah (AC-20).
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /jobs/{id}/risk-clarifications:
+    post:
+      operationId: createJobRiskClarification
+      summary: Perusahaan memberi klarifikasi atas tanda risiko
+      tags:
+      - Risk
+      - Perusahaan
+      responses:
+        '201':
+          description: Klarifikasi disimpan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiskClarification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskClarificationRequest'
+  /admin/risk-assessments:
+    get:
+      operationId: adminListRiskAssessments
+      summary: Antrean tinjauan lowongan berisiko tinggi
+      tags:
+      - Admin
+      - Risk
+      responses:
+        '200':
+          description: Daftar assessment risiko.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiskAssessmentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: level
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/RiskLevel'
+        description: Filter tingkat risiko.
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /admin/jobs/{id}/risk-review:
+    post:
+      operationId: adminReviewJobRisk
+      summary: Tandai lowongan sudah ditinjau admin
+      tags:
+      - Admin
+      - Risk
+      responses:
+        '200':
+          description: Tinjauan risiko dicatat.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiskAssessment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskReviewRequest'
+  /cvs/{id}/claims:
+    get:
+      operationId: listCvClaims
+      summary: Daftar klaim CV dan statusnya
+      tags:
+      - Claims
+      responses:
+        '200':
+          description: Daftar klaim CV.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /claims/{id}/proof:
+    put:
+      operationId: updateClaimProof
+      summary: Tambah tautan bukti pada klaim
+      tags:
+      - Claims
+      responses:
+        '200':
+          description: Tautan bukti disimpan; status menjadi PROOF_LINK.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Claim'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProofUpdateRequest'
+  /claims/{id}/evidence-requests:
+    post:
+      operationId: createEvidenceRequest
+      summary: Buat draf permintaan bukti ke referensi
+      tags:
+      - Claims
+      responses:
+        '201':
+          description: Draf permintaan bukti dibuat (belum dikirim).
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvidenceRequestCreate'
+  /evidence-requests/{id}/approve:
+    post:
+      operationId: approveEvidenceRequest
+      summary: Setujui dan kirim permintaan bukti ke referensi
+      tags:
+      - Claims
+      responses:
+        '202':
+          description: Persetujuan diterima; email permintaan bukti dikirim async.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Membuat token sekali pakai (hash disimpan, masa berlaku 7 hari), status sent, dan enqueue send_evidence_request (Brevo).
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /evidence/{token}:
+    get:
+      operationId: getEvidenceRequestByToken
+      summary: Lihat permintaan bukti oleh referensi (tanpa akun)
+      tags:
+      - Claims
+      - Publik
+      responses:
+        '200':
+          description: Informasi permintaan bukti.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidencePublic'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: Gone — tautan sudah dipakai atau kedaluwarsa.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: ./schemas/error.schema.json
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Token sekali pakai dari email permintaan bukti.
+    post:
+      operationId: respondEvidenceRequestByToken
+      summary: Jawab atau tolak permintaan bukti (tanpa akun)
+      tags:
+      - Claims
+      - Publik
+      responses:
+        '200':
+          description: Jawaban referensi disimpan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceRespondResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: Gone — tautan sudah dipakai atau kedaluwarsa.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: ./schemas/error.schema.json
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Token sekali pakai dari email permintaan bukti.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvidenceRespondRequest'
+  /agent/runs:
+    post:
+      operationId: createAgentRun
+      summary: Mulai sesi agen AI (tool calling terkendali)
+      tags:
+      - Agent
+      responses:
+        '200':
+          description: Sesi agen diproses; daftar aksi dan status.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRunResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Aksi read/draft dieksekusi langsung; aksi sensitive berstatus PENDING_APPROVAL (kedaluwarsa 24 jam). Batas 8 langkah per sesi (FR-AGT-07).
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentRunRequest'
+  /agent/actions:
+    get:
+      operationId: listAgentActions
+      summary: Antrean persetujuan dan jejak aksi agen
+      tags:
+      - Agent
+      responses:
+        '200':
+          description: Daftar aksi agen.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentActionList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Pemilik melihat aksinya sendiri; admin melihat seluruh jejak (hanya baca).
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: state
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/AgentActionState'
+        description: Filter state aksi.
+      - name: run_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: Filter run.
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /agent/actions/{id}:
+    get:
+      operationId: getAgentAction
+      summary: Detail satu aksi agen
+      tags:
+      - Agent
+      responses:
+        '200':
+          description: Detail aksi agen.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentAction'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /agent/actions/{id}/approve:
+    post:
+      operationId: approveAgentAction
+      summary: Setujui aksi agen sensitive (pemilik tindakan)
+      tags:
+      - Agent
+      responses:
+        '200':
+          description: Aksi disetujui dan dijadwalkan eksekusi.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentAction'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          description: Gone — APPROVAL_EXPIRED (persetujuan kedaluwarsa 24 jam).
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: ./schemas/error.schema.json
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Hanya action.run.user_id === userId yang boleh menyetujui; argumen tidak dapat diubah pada aksi yang sama.
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /agent/actions/{id}/reject:
+    post:
+      operationId: rejectAgentAction
+      summary: Tolak aksi agen sensitive (pemilik tindakan)
+      tags:
+      - Agent
+      responses:
+        '200':
+          description: Aksi ditolak.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentAction'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /me/notifications:
+    get:
+      operationId: listMyNotifications
+      summary: Daftar notifikasi in-app pengguna
+      tags:
+      - Notifikasi
+      responses:
+        '200':
+          description: Daftar notifikasi dan jumlah belum dibaca.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: unread_only
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: Hanya notifikasi belum dibaca.
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /me/notifications/{id}/read:
+    patch:
+      operationId: markNotificationRead
+      summary: Tandai notifikasi sudah dibaca
+      tags:
+      - Notifikasi
+      responses:
+        '200':
+          description: Notifikasi ditandai dibaca.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ''
+  /me/notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      summary: Tandai semua notifikasi sudah dibaca
+      tags:
+      - Notifikasi
+      responses:
+        '200':
+          description: Semua notifikasi ditandai dibaca.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarkAllReadResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: bridge_access
+      description: 'JWT access token 15 menit (HttpOnly; Secure; SameSite=Lax; Path=/). Klaim: sub, role, jti, iat, exp.'
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: bridge_refresh
+      description: Refresh token 7 hari (HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth); dirotasi setiap refresh; reuse detection mencabut seluruh family token.
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Double-submit CSRF token (cookie bridge_csrf) untuk request yang mengubah state.
+  parameters:
+    RequestIdHeader:
+      name: X-Request-ID
+      in: header
+      required: false
+      description: ID permintaan untuk korelasi log; server menghasilkan dan mengembalikan X-Request-ID bila tidak dikirim.
+      schema:
+        type: string
+        minLength: 1
+    CsrfHeader:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Token CSRF (double-submit cookie bridge_csrf) untuk request yang mengubah state (NFR-SEC-09).
+      schema:
+        type: string
+        minLength: 1
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitParam:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  responses:
+    Unauthorized:
+      description: UNAUTHORIZED — token tidak ada/tidak valid/kedaluwarsa.
+      headers:
+        X-Request-ID:
+          description: ID permintaan untuk korelasi log.
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            $ref: ./schemas/error.schema.json
+    Forbidden:
+      description: FORBIDDEN — peran atau kepemilikan objek tidak berhak.
+      headers:
+        X-Request-ID:
+          description: ID permintaan untuk korelasi log.
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            $ref: ./schemas/error.schema.json
+    NotFound:
+      description: NOT_FOUND — sumber daya tidak ditemukan.
+      headers:
+        X-Request-ID:
+          description: ID permintaan untuk korelasi log.
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            $ref: ./schemas/error.schema.json
+    Conflict:
+      description: CONFLICT — konflik keadaan data (mis. email terdaftar, sudah melamar, transisi tidak sah).
+      headers:
+        X-Request-ID:
+          description: ID permintaan untuk korelasi log.
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            $ref: ./schemas/error.schema.json
+    ValidationError:
+      description: VALIDATION_ERROR — validasi input gagal; lihat details.
+      headers:
+        X-Request-ID:
+          description: ID permintaan untuk korelasi log.
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            $ref: ./schemas/error.schema.json
+    RateLimited:
+      description: RATE_LIMITED — batas percobaan/kuota terlampaui; lihat details.reset_at.
+      headers:
+        X-Request-ID:
+          description: ID permintaan untuk korelasi log.
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            $ref: ./schemas/error.schema.json
+    PayloadTooLarge:
+      description: PAYLOAD_TOO_LARGE — berkas melebihi batas ukuran (maks 5 MB).
+      headers:
+        X-Request-ID:
+          description: ID permintaan untuk korelasi log.
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            $ref: ./schemas/error.schema.json
+    UnsupportedMediaType:
+      description: UNSUPPORTED_MEDIA_TYPE — tipe berkas tidak didukung (hanya PDF/DOCX).
+      headers:
+        X-Request-ID:
+          description: ID permintaan untuk korelasi log.
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            $ref: ./schemas/error.schema.json
+    InternalError:
+      description: INTERNAL_ERROR — kesalahan internal server.
+      headers:
+        X-Request-ID:
+          description: ID permintaan untuk korelasi log.
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            $ref: ./schemas/error.schema.json
+  schemas:
+    ErrorResponse:
+      $ref: ./schemas/error.schema.json
+    UserRole:
+      type: string
+      enum:
+      - seeker
+      - employer
+      - admin
+    User:
+      type: object
+      required:
+      - id
+      - email
+      - role
+      properties:
+        id: *id002
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/UserRole'
+        consent_at: &id003
+          type: string
+          format: date-time
+        created_at: *id003
+        deleted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        disabled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    TaskAccepted:
+      type: object
+      required:
+      - task_id
+      properties:
+        task_id: *id002
+    CvTaskAccepted:
+      type: object
+      required:
+      - task_id
+      - cv_id
+      properties:
+        task_id: *id002
+        cv_id: *id002
+    TaskStatus:
+      type: object
+      required:
+      - task_id
+      - status
+      properties:
+        task_id: *id002
+        status:
+          type: string
+          enum:
+          - pending
+          - processing
+          - success
+          - failed
+        owner:
+          type: object
+          properties:
+            user_id: *id002
+            role:
+              type: string
+        result: {}
+        error: &id004
+          type:
+          - string
+          - 'null'
+    MessageResponse:
+      type: object
+      required:
+      - message
+      properties:
+        message:
+          type: string
+    PageMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - password
+      - role
+      - consent
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          pattern: ^(?=.*[A-Za-z])(?=.*\d).+$
+          description: Minimal 8 karakter, memuat huruf dan angka (FR-AUT-02).
+        role:
+          type: string
+          enum:
+          - seeker
+          - employer
+        consent:
+          type: boolean
+          const: true
+          description: Persetujuan pemrosesan data pribadi (FR-AUT-04).
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+    AuthResponse:
+      type: object
+      required:
+      - user
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+    ForgotPasswordRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      properties:
+        email:
+          type: string
+          format: email
+    ResetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - token
+      - new_password
+      properties:
+        token:
+          type: string
+          minLength: 1
+        new_password:
+          type: string
+          minLength: 8
+          pattern: ^(?=.*[A-Za-z])(?=.*\d).+$
+    DeleteAccountRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+    DeletionResponse:
+      type: object
+      required:
+      - message
+      properties:
+        task_id: *id002
+        message:
+          type: string
+    JobType:
+      type: string
+      enum:
+      - full_time
+      - part_time
+      - contract
+      - internship
+      - freelance
+    Degree:
+      type: string
+      enum:
+      - sma_smk
+      - d3
+      - d4
+      - s1
+      - s2
+      - s3
+    VerificationStatus:
+      type: string
+      enum:
+      - pending
+      - verified
+      - rejected
+    SeekerProfile:
+      type: object
+      required:
+      - id
+      - user_id
+      - full_name
+      - is_searchable
+      properties:
+        id: *id002
+        user_id: *id002
+        full_name:
+          type: string
+        phone: *id004
+        location: *id004
+        preferred_job_type:
+          type:
+          - string
+          - 'null'
+          enum:
+          - full_time
+          - part_time
+          - contract
+          - internship
+          - freelance
+          - null
+        expected_salary: &id005
+          type:
+          - integer
+          - 'null'
+        headline: *id004
+        is_searchable:
+          type: boolean
+        created_at: *id003
+    SeekerProfileInput:
+      type: object
+      additionalProperties: false
+      required:
+      - full_name
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+        phone: *id004
+        location: *id004
+        preferred_job_type:
+          type:
+          - string
+          - 'null'
+          enum:
+          - full_time
+          - part_time
+          - contract
+          - internship
+          - freelance
+          - null
+        expected_salary: *id005
+        headline: *id004
+    ProfileCompleteness:
+      type: object
+      required:
+      - percentage
+      - missing_sections
+      properties:
+        percentage:
+          type: number
+          minimum: 0
+          maximum: 100
+        missing_sections:
+          type: array
+          items:
+            type: string
+    Education:
+      type: object
+      required:
+      - id
+      - seeker_id
+      - institution
+      - degree
+      properties:
+        id: *id002
+        seeker_id: *id002
+        institution:
+          type: string
+        degree:
+          $ref: '#/components/schemas/Degree'
+        major: *id004
+        start_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        end_date:
+          type:
+          - string
+          - 'null'
+          format: date
+    EducationInput:
+      type: object
+      additionalProperties: false
+      required:
+      - institution
+      - degree
+      properties:
+        institution:
+          type: string
+          minLength: 1
+        degree:
+          $ref: '#/components/schemas/Degree'
+        major: *id004
+        start_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        end_date:
+          type:
+          - string
+          - 'null'
+          format: date
+    Experience:
+      type: object
+      required:
+      - id
+      - seeker_id
+      - company_name
+      - position
+      - start_date
+      properties:
+        id: *id002
+        seeker_id: *id002
+        company_name:
+          type: string
+        position:
+          type: string
+        description: *id004
+        start_date: &id006
+          type: string
+          format: date
+        end_date:
+          type:
+          - string
+          - 'null'
+          format: date
+    ExperienceInput:
+      type: object
+      additionalProperties: false
+      required:
+      - company_name
+      - position
+      - start_date
+      properties:
+        company_name:
+          type: string
+          minLength: 1
+        position:
+          type: string
+          minLength: 1
+        description: *id004
+        start_date: *id006
+        end_date:
+          type:
+          - string
+          - 'null'
+          format: date
+    Certification:
+      type: object
+      required:
+      - id
+      - seeker_id
+      - name
+      properties:
+        id: *id002
+        seeker_id: *id002
+        name:
+          type: string
+        issuer: *id004
+        issued_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        expiry_date:
+          type:
+          - string
+          - 'null'
+          format: date
+    CertificationInput:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+        issuer: *id004
+        issued_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        expiry_date:
+          type:
+          - string
+          - 'null'
+          format: date
+    SkillResource:
+      type: object
+      required:
+      - title
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+          format: uri
+        type:
+          type: string
+    Skill:
+      type: object
+      required:
+      - id
+      - name
+      properties:
+        id: *id002
+        name:
+          type: string
+        category: *id004
+        learning_resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillResource'
+    SkillInput:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+        category: *id004
+        learning_resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillResource'
+    SeekerSkill:
+      type: object
+      required:
+      - seeker_id
+      - skill_id
+      properties:
+        seeker_id: *id002
+        skill_id: *id002
+        name:
+          type: string
+        level:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 5
+        years: &id008
+          type:
+          - number
+          - 'null'
+    SeekerSkillInput:
+      type: object
+      additionalProperties: false
+      required:
+      - skill_id
+      properties:
+        skill_id: *id002
+        level:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 5
+        years:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+    SeekerSkillsUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - skills
+      properties:
+        skills:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeekerSkillInput'
+    VisibilityUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - is_searchable
+      properties:
+        is_searchable:
+          type: boolean
+    VisibilityResponse:
+      type: object
+      required:
+      - is_searchable
+      properties:
+        is_searchable:
+          type: boolean
+    SkillList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Skill'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    Company:
+      type: object
+      required:
+      - id
+      - owner_user_id
+      - name
+      - verification_status
+      properties:
+        id: *id002
+        owner_user_id: *id002
+        name:
+          type: string
+        industry: *id004
+        location: *id004
+        description: *id004
+        verification_status:
+          $ref: '#/components/schemas/VerificationStatus'
+        verification_reason: *id004
+        created_at: *id003
+    CompanyInput:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+        industry: *id004
+        location: *id004
+        description: *id004
+    VerificationUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - decision
+      properties:
+        decision:
+          type: string
+          enum:
+          - verified
+          - rejected
+        reason: *id004
+    CompanyList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Company'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    CvSource:
+      type: string
+      enum:
+      - upload
+      - builder
+    ParseStatus:
+      type: string
+      enum:
+      - pending
+      - processing
+      - success
+      - failed
+    Cv:
+      type: object
+      required:
+      - id
+      - seeker_id
+      - source
+      - parse_status
+      - created_at
+      properties:
+        id: *id002
+        seeker_id: *id002
+        source:
+          $ref: '#/components/schemas/CvSource'
+        parse_status:
+          $ref: '#/components/schemas/ParseStatus'
+        parsed_data:
+          oneOf:
+          - $ref: ./schemas/cv-extraction.schema.json
+          - type: 'null'
+        embedding_model_version: *id004
+        created_at: *id003
+        deleted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    CvBuilderRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        target_role: *id004
+    CvList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cv'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    CvReview:
+      type: object
+      required:
+      - cv_id
+      - parse_status
+      - empty_fields
+      properties:
+        cv_id: *id002
+        parse_status:
+          $ref: '#/components/schemas/ParseStatus'
+        parsed_data:
+          oneOf:
+          - $ref: ./schemas/cv-extraction.schema.json
+          - type: 'null'
+        source_text: *id004
+        empty_fields:
+          type: array
+          items:
+            type: string
+    CvReviewUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - parsed_data
+      properties:
+        parsed_data:
+          $ref: ./schemas/cv-extraction.schema.json
+    CvFileResponse:
+      type: object
+      required:
+      - url
+      - expires_at
+      properties:
+        url:
+          type: string
+          format: uri
+        expires_at: *id003
+    ClaimType:
+      type: string
+      enum:
+      - skill
+      - experience
+      - education
+      - certification
+    ClaimStatus:
+      type: string
+      enum:
+      - VERIFIED_CREDENTIAL
+      - PROOF_LINK
+      - UNVERIFIED_CLAIM
+    Claim:
+      type: object
+      required:
+      - id
+      - cv_id
+      - claim_type
+      - claim_text
+      - status
+      - created_at
+      properties:
+        id: *id002
+        cv_id: *id002
+        claim_type:
+          $ref: '#/components/schemas/ClaimType'
+        claim_text:
+          type: string
+        source_quote: *id004
+        status:
+          $ref: '#/components/schemas/ClaimStatus'
+        proof_url: *id004
+        verified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at: *id003
+    ClaimList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Claim'
+    ProofUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - proof_url
+      properties:
+        proof_url:
+          type: string
+          format: uri
+          pattern: ^https://
+    EvidenceStatus:
+      type: string
+      enum:
+      - draft
+      - sent
+      - responded
+      - declined
+      - expired
+    EvidenceRequest:
+      type: object
+      required:
+      - id
+      - claim_id
+      - reference_name
+      - status
+      properties:
+        id: *id002
+        claim_id: *id002
+        reference_name:
+          type: string
+        reference_email:
+          type: string
+          format: email
+        message: *id004
+        status:
+          $ref: '#/components/schemas/EvidenceStatus'
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        sent_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        responded_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        response:
+          type:
+          - object
+          - 'null'
+    EvidenceRequestCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - reference_name
+      - reference_email
+      properties:
+        reference_name:
+          type: string
+          minLength: 1
+        reference_email:
+          type: string
+          format: email
+        message: *id004
+    EvidencePublic:
+      type: object
+      required:
+      - status
+      properties:
+        requester_name: *id004
+        message: *id004
+        status:
+          $ref: '#/components/schemas/EvidenceStatus'
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    EvidenceRespondRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - decision
+      properties:
+        decision:
+          type: string
+          enum:
+          - respond
+          - decline
+        note: *id004
+        evidence_text: *id004
+    EvidenceRespondResponse:
+      type: object
+      required:
+      - status
+      - responded_at
+      properties:
+        status:
+          $ref: '#/components/schemas/EvidenceStatus'
+        responded_at: *id003
+    JobStatus:
+      type: string
+      enum:
+      - draft
+      - open
+      - closed
+    CriterionType:
+      type: string
+      enum:
+      - skill
+      - experience
+      - technical
+      - education
+      - certification
+      - special
+    JobSkill:
+      type: object
+      required:
+      - skill_id
+      - is_required
+      properties:
+        skill_id: *id002
+        name:
+          type: string
+        is_required:
+          type: boolean
+        min_level:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 5
+    JobSkillInput:
+      type: object
+      additionalProperties: false
+      required:
+      - skill_id
+      - is_required
+      properties:
+        skill_id: *id002
+        is_required:
+          type: boolean
+        min_level:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 5
+    JobSkillsUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - skills
+      properties:
+        skills:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobSkillInput'
+    JobCriterion:
+      type: object
+      required:
+      - id
+      - type
+      - description
+      - weight
+      - is_mandatory
+      properties:
+        id: *id002
+        type:
+          $ref: '#/components/schemas/CriterionType'
+        description:
+          type: string
+        weight:
+          type: number
+          minimum: 0
+          maximum: 100
+        is_mandatory:
+          type: boolean
+    JobCriterionInput:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - description
+      - weight
+      - is_mandatory
+      properties:
+        type:
+          $ref: '#/components/schemas/CriterionType'
+        description:
+          type: string
+          minLength: 1
+        weight:
+          type: number
+          minimum: 0
+          maximum: 100
+        is_mandatory:
+          type: boolean
+    JobCriteriaUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - criteria
+      properties:
+        criteria:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/JobCriterionInput'
+    JobCriteriaResponse:
+      type: object
+      required:
+      - criteria
+      - total_weight
+      - is_valid
+      properties:
+        criteria:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobCriterion'
+        total_weight:
+          type: number
+          minimum: 0
+          maximum: 100
+        is_valid:
+          type: boolean
+    Job:
+      type: object
+      required:
+      - id
+      - company_id
+      - title
+      - is_remote
+      - job_type
+      - status
+      - created_at
+      properties:
+        id: *id002
+        company_id: *id002
+        title:
+          type: string
+        responsibilities: *id004
+        qualifications: *id004
+        location: *id004
+        is_remote:
+          type: boolean
+        job_type:
+          $ref: '#/components/schemas/JobType'
+        salary_min: *id005
+        salary_max: *id005
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        skills:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobSkill'
+        criteria:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobCriterion'
+        created_at: *id003
+        updated_at: *id003
+    JobInput:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      - job_type
+      properties:
+        title:
+          type: string
+          minLength: 1
+        responsibilities: *id004
+        qualifications: *id004
+        location: *id004
+        is_remote:
+          type: boolean
+          default: false
+        job_type:
+          $ref: '#/components/schemas/JobType'
+        salary_min:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+        salary_max:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+    JobList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Job'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    PublishResponse:
+      type: object
+      required:
+      - id
+      - status
+      properties:
+        id: *id002
+        status:
+          type: string
+          const: open
+        embedding_status:
+          type: string
+          enum:
+          - pending
+          - processing
+          - success
+          - failed
+    JobAnalyzeTaskResult:
+      type: object
+      required:
+      - model_version
+      - cleaned_description
+      - suggested_indicators
+      properties:
+        model_version:
+          type: string
+        cleaned_description:
+          type: string
+        suggested_indicators:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobCriterionInput'
+    MandatoryStatus:
+      type: string
+      enum:
+      - all_met
+      - not_met
+      - unknown
+    MatchCriterionScore:
+      type: object
+      required:
+      - criterion_id
+      - score
+      - reason
+      - evidence
+      properties:
+        criterion_id: *id002
+        description:
+          type: string
+        weight:
+          type: number
+        score:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 100
+        reason:
+          type: string
+        evidence: *id004
+    MatchMissingInfo:
+      type: object
+      required:
+      - criterion_id
+      - reason
+      properties:
+        criterion_id: *id002
+        description:
+          type: string
+        reason:
+          type: string
+    MatchResultSummary:
+      type: object
+      required:
+      - job_id
+      - seeker_id
+      - total_score
+      - coverage
+      - mandatory_status
+      - computed_at
+      properties:
+        job_id: *id002
+        seeker_id: *id002
+        total_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        coverage:
+          type: number
+          minimum: 0
+          maximum: 100
+        mandatory_status:
+          $ref: '#/components/schemas/MandatoryStatus'
+        summary: *id004
+        model_version:
+          type: string
+        computed_at: *id003
+    CandidateRankItem:
+      type: object
+      required:
+      - seeker_id
+      - scored
+      properties:
+        seeker_id: *id002
+        full_name: *id004
+        scored:
+          type: boolean
+        total_score:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 100
+        coverage:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 100
+        mandatory_status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - all_met
+          - not_met
+          - unknown
+          - null
+        summary: *id004
+        computed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        failure_reason: *id004
+    CandidateRankList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CandidateRankItem'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    CandidateDetail:
+      type: object
+      required:
+      - job_id
+      - seeker_id
+      - total_score
+      - coverage
+      - mandatory_status
+      - criteria_scores
+      - missing_info
+      - computed_at
+      properties:
+        job_id: *id002
+        seeker_id: *id002
+        seeker_profile:
+          type:
+          - object
+          - 'null'
+        total_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        coverage:
+          type: number
+          minimum: 0
+          maximum: 100
+        mandatory_status:
+          $ref: '#/components/schemas/MandatoryStatus'
+        summary: *id004
+        missing_info:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchMissingInfo'
+        criteria_scores:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchCriterionScore'
+        claims:
+          type: array
+          items:
+            $ref: '#/components/schemas/Claim'
+        model_version:
+          type: string
+        computed_at: *id003
+        ai_disclaimer:
+          type: string
+    RecommendationItem:
+      type: object
+      required:
+      - job
+      - total_score
+      - coverage
+      - mandatory_status
+      - computed_at
+      properties:
+        job:
+          $ref: '#/components/schemas/Job'
+        total_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        coverage:
+          type: number
+          minimum: 0
+          maximum: 100
+        mandatory_status:
+          $ref: '#/components/schemas/MandatoryStatus'
+        summary: *id004
+        computed_at: *id003
+        ai_disclaimer:
+          type: string
+    RecommendationList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecommendationItem'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    CompareResponse:
+      type: object
+      required:
+      - job_id
+      - candidates
+      properties:
+        job_id: *id002
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/CandidateDetail'
+    ApplicationStatus:
+      type: string
+      enum:
+      - submitted
+      - screening
+      - interview
+      - accepted
+      - rejected
+    Application:
+      type: object
+      required:
+      - id
+      - job_id
+      - seeker_id
+      - cv_id
+      - status
+      - applied_at
+      properties:
+        id: *id002
+        job_id: *id002
+        seeker_id: *id002
+        cv_id: *id002
+        cover_letter: *id004
+        status:
+          $ref: '#/components/schemas/ApplicationStatus'
+        applied_at: *id003
+    ApplicationStatusHistory:
+      type: object
+      required:
+      - id
+      - application_id
+      - status
+      - changed_at
+      properties:
+        id: *id002
+        application_id: *id002
+        status:
+          $ref: '#/components/schemas/ApplicationStatus'
+        changed_by: &id007
+          type:
+          - string
+          - 'null'
+          format: uuid
+        note: *id004
+        changed_at: *id003
+    ApplicationCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - cv_id
+      - confirmed
+      properties:
+        cv_id: *id002
+        cover_letter: *id004
+        draft_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        confirmed:
+          type: boolean
+          const: true
+    ApplicationDetail:
+      allOf:
+      - $ref: '#/components/schemas/Application'
+      - type: object
+        required:
+        - history
+        properties:
+          history:
+            type: array
+            items:
+              $ref: '#/components/schemas/ApplicationStatusHistory'
+          follow_up_suggestions:
+            type: array
+            items:
+              type: string
+    ApplicationList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Application'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    ApplicantItem:
+      type: object
+      required:
+      - application
+      properties:
+        application:
+          $ref: '#/components/schemas/Application'
+        seeker_summary:
+          type:
+          - object
+          - 'null'
+        match_result:
+          oneOf:
+          - $ref: '#/components/schemas/MatchResultSummary'
+          - type: 'null'
+        claims:
+          type: array
+          items:
+            $ref: '#/components/schemas/Claim'
+    ApplicantList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApplicantItem'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    StatusUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      properties:
+        status:
+          $ref: '#/components/schemas/ApplicationStatus'
+        note: *id004
+    CoverLetterRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        cv_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    DraftStatus:
+      type: string
+      enum:
+      - pending_review
+      - approved
+      - discarded
+    DiffEntry:
+      type: object
+      required:
+      - field
+      - op
+      properties:
+        field:
+          type: string
+        op:
+          type: string
+          enum:
+          - +
+          - '~'
+          - '-'
+        before: {}
+        after: {}
+        source: *id004
+        held_claim_ids:
+          type: array
+          items: *id002
+    ApplicationDraft:
+      type: object
+      required:
+      - id
+      - job_id
+      - seeker_id
+      - cv_id
+      - content
+      - diff
+      - status
+      - created_at
+      properties:
+        id: *id002
+        job_id: *id002
+        seeker_id: *id002
+        cv_id: *id002
+        content:
+          type: object
+        diff:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffEntry'
+        held_claims:
+          type: array
+          items:
+            $ref: '#/components/schemas/Claim'
+        status:
+          $ref: '#/components/schemas/DraftStatus'
+        created_at: *id003
+        approved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    DraftFieldAction:
+      type: object
+      additionalProperties: false
+      required:
+      - field
+      - action
+      properties:
+        field:
+          type: string
+        op:
+          type:
+          - string
+          - 'null'
+          enum:
+          - +
+          - '~'
+          - '-'
+          - null
+        action:
+          type: string
+          enum:
+          - accept
+          - edit
+          - reject
+        value: {}
+    DraftUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        field_actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftFieldAction'
+        release_claim_ids:
+          type: array
+          items: *id002
+        content:
+          type: object
+        status_action:
+          type: string
+          enum:
+          - approve
+          - discard
+    SkillGapRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - job_id
+      properties:
+        job_id: *id002
+    SkillGapItem:
+      type: object
+      required:
+      - skill_id
+      - name
+      - gap_type
+      - is_required
+      properties:
+        skill_id: *id002
+        name:
+          type: string
+        gap_type:
+          type: string
+          enum:
+          - missing
+          - level_below_min
+          - level_unknown
+        is_required:
+          type: boolean
+        min_level:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 5
+        user_level:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 5
+        learning_suggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillResource'
+    SkillGapResponse:
+      type: object
+      required:
+      - job_id
+      - gaps
+      - summary
+      properties:
+        job_id: *id002
+        gaps:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillGapItem'
+        summary:
+          type: object
+          required:
+          - total_required
+          - missing_required
+          - matched
+          properties:
+            total_required:
+              type: integer
+            missing_required:
+              type: integer
+            matched:
+              type: integer
+        note: *id004
+    CvAnalysisRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - cv_id
+      properties:
+        cv_id: *id002
+    InterviewQuestionsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - position_title
+      properties:
+        job_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        position_title:
+          type: string
+          minLength: 1
+        count:
+          type: integer
+          minimum: 1
+          maximum: 10
+    InterviewQuestionsResponse:
+      type: object
+      required:
+      - questions
+      - disclaimer
+      properties:
+        questions:
+          type: array
+          items:
+            type: string
+        model_version:
+          type: string
+        disclaimer:
+          type: string
+    InterviewFeedbackRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - position_title
+      - question
+      - answer
+      properties:
+        job_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        position_title:
+          type: string
+          minLength: 1
+        question:
+          type: string
+          minLength: 1
+        answer:
+          type: string
+          minLength: 1
+    InterviewFeedbackResponse:
+      type: object
+      required:
+      - feedback
+      - strengths
+      - improvements
+      - disclaimer
+      properties:
+        feedback:
+          type: string
+        strengths:
+          type: array
+          items:
+            type: string
+        improvements:
+          type: array
+          items:
+            type: string
+        model_version:
+          type: string
+        disclaimer:
+          type: string
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - message
+      properties:
+        message:
+          type: string
+          minLength: 1
+    ChatResponse:
+      type: object
+      required:
+      - answer
+      - disclaimer
+      properties:
+        answer:
+          type: string
+        model_version:
+          type: string
+        disclaimer:
+          type: string
+        quota:
+          type: object
+          properties:
+            limit:
+              type: integer
+            remaining:
+              type: integer
+            reset_at: *id003
+    RecruitmentAnalytics:
+      type: object
+      required:
+      - jobs_by_status
+      - applications_per_job
+      - applications_by_status
+      - average_applicant_score
+      properties:
+        jobs_by_status:
+          type: object
+          properties:
+            draft:
+              type: integer
+            open:
+              type: integer
+            closed:
+              type: integer
+        applications_per_job:
+          type: array
+          items:
+            type: object
+            required:
+            - job_id
+            - title
+            - count
+            properties:
+              job_id: *id002
+              title:
+                type: string
+              count:
+                type: integer
+        applications_by_status:
+          type: object
+          properties:
+            submitted:
+              type: integer
+            screening:
+              type: integer
+            interview:
+              type: integer
+            accepted:
+              type: integer
+            rejected:
+              type: integer
+        average_applicant_score:
+          type:
+          - number
+          - 'null'
+        avg_days_per_stage:
+          type: object
+          properties:
+            submitted_to_screening:
+              type:
+              - number
+              - 'null'
+            screening_to_interview:
+              type:
+              - number
+              - 'null'
+            interview_to_accepted:
+              type:
+              - number
+              - 'null'
+    MarketSkillItem:
+      type: object
+      required:
+      - skill_id
+      - name
+      - job_count
+      properties:
+        skill_id: *id002
+        name:
+          type: string
+        category: *id004
+        job_count:
+          type: integer
+          minimum: 5
+    MarketSkillsAnalytics:
+      type: object
+      required:
+      - skills
+      - min_group_threshold
+      properties:
+        skills:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarketSkillItem'
+        min_group_threshold:
+          type: integer
+          minimum: 1
+    AuditLog:
+      type: object
+      required:
+      - id
+      - action
+      - entity
+      - created_at
+      properties:
+        id: *id002
+        user_id: *id007
+        action:
+          type: string
+        entity:
+          type: string
+        entity_id: *id007
+        metadata:
+          type:
+          - object
+          - 'null'
+        created_at: *id003
+    AuditLogList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLog'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    RiskLevel:
+      type: string
+      enum:
+      - low
+      - medium
+      - high
+      - insufficient_data
+    RiskSignal:
+      type: object
+      required:
+      - key
+      - reason
+      properties:
+        key:
+          type: string
+        value: {}
+        points: *id008
+        reason:
+          type: string
+    RiskClarification:
+      type: object
+      required:
+      - id
+      - job_id
+      - company_id
+      - message
+      - created_at
+      properties:
+        id: *id002
+        job_id: *id002
+        company_id: *id002
+        message:
+          type: string
+        created_at: *id003
+    RiskAssessment:
+      type: object
+      required:
+      - id
+      - job_id
+      - risk_level
+      - signals
+      - computed_at
+      - disclaimer
+      properties:
+        id: *id002
+        job_id: *id002
+        risk_score:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 100
+        risk_level:
+          $ref: '#/components/schemas/RiskLevel'
+        signals:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiskSignal'
+        computed_at: *id003
+        disclaimer:
+          type: string
+        clarification:
+          oneOf:
+          - $ref: '#/components/schemas/RiskClarification'
+          - type: 'null'
+    RiskAssessmentList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiskAssessment'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    RiskClarificationRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - message
+      properties:
+        message:
+          type: string
+          minLength: 1
+    RiskReviewRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        note: *id004
+    RiskClass:
+      type: string
+      enum:
+      - read
+      - draft
+      - sensitive
+    AgentActionState:
+      type: string
+      enum:
+      - PROPOSED
+      - PENDING_APPROVAL
+      - APPROVED
+      - REJECTED
+      - EXPIRED
+      - EXECUTING
+      - SUCCEEDED
+      - FAILED
+    AgentAction:
+      type: object
+      required:
+      - id
+      - run_id
+      - tool_name
+      - risk_class
+      - arguments
+      - state
+      - created_at
+      properties:
+        id: *id002
+        run_id: *id002
+        tool_name:
+          type: string
+        risk_class:
+          $ref: '#/components/schemas/RiskClass'
+        arguments:
+          type: object
+        state:
+          $ref: '#/components/schemas/AgentActionState'
+        result:
+          type:
+          - object
+          - 'null'
+        decided_by: *id007
+        decided_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at: *id003
+    AgentRunRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - purpose
+      - message
+      properties:
+        purpose:
+          type: string
+          minLength: 1
+        message:
+          type: string
+          minLength: 1
+    AgentRunResponse:
+      type: object
+      required:
+      - run_id
+      - status
+      - model_version
+      - actions
+      properties:
+        run_id: *id002
+        status:
+          type: string
+          enum:
+          - RUNNING
+          - COMPLETED
+          - STOPPED
+          - FAILED
+        model_version:
+          type: string
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentAction'
+    AgentActionList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentAction'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    NotificationChannel:
+      type: string
+      enum:
+      - in_app
+      - email
+    NotificationStatus:
+      type: string
+      enum:
+      - pending
+      - sent
+      - failed
+    Notification:
+      type: object
+      required:
+      - id
+      - user_id
+      - type
+      - channel
+      - title
+      - body
+      - status
+      - created_at
+      properties:
+        id: *id002
+        user_id: *id002
+        type:
+          type: string
+        channel:
+          $ref: '#/components/schemas/NotificationChannel'
+        title:
+          type: string
+        body:
+          type: string
+        data:
+          type:
+          - object
+          - 'null'
+        status:
+          $ref: '#/components/schemas/NotificationStatus'
+        read_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        sent_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        error_message: *id004
+        created_at: *id003
+    NotificationList:
+      type: object
+      required:
+      - data
+      - unread_count
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+        unread_count:
+          type: integer
+          minimum: 0
+    MarkAllReadResponse:
+      type: object
+      required:
+      - updated
+      properties:
+        updated:
+          type: integer
+          minimum: 0
+    AdminReasonRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+    EducationsList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Education'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    ExperiencesList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Experience'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    CertificationsList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Certification'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    SeekerSkillList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeekerSkill'

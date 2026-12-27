@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bridge.local/contracts/schemas/indicator-scoring-request.schema.json",
+  "title": "IndicatorScoringRequest",
+  "description": "Permintaan penilaian indikator dari backend-api ke backend-ai (proses 5.2, FR-MAT-06..08, FR-MAT-17). Bobot tidak boleh dikirim ke AI (FR-MAT-09).",
+  "type": "object",
+  "required": ["job_id", "criteria", "candidate"],
+  "additionalProperties": false,
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "criteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["criterion_id", "type", "description", "is_mandatory"],
+        "additionalProperties": false,
+        "properties": {
+          "criterion_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["skill", "experience", "technical", "education", "certification", "special"]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "is_mandatory": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "description": "Data kandidat yang sudah disanitasi (FR-MAT-17). Atribut dilindungi tidak boleh ada di sini.",
+      "required": ["cv_text"],
+      "additionalProperties": false,
+      "properties": {
+        "education": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "experiences": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "certifications": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "cv_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        }
+      }
+    }
+  }
+}

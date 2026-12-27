@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bridge.local/contracts/schemas/error.schema.json",
+  "title": "ErrorResponse",
+  "description": "Format galat seragam seluruh API Bridge (SRS §3.4, TRD-00 §4).",
+  "type": "object",
+  "required": ["error"],
+  "additionalProperties": false,
+  "properties": {
+    "error": {
+      "type": "object",
+      "required": ["code", "message", "request_id"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Kode galat standar: VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TASK_FAILED, AI_UNAVAILABLE, INTERNAL_ERROR. Kode domain tambahan: AI_OUTPUT_INVALID, DRAFT_NOT_APPROVED, INVALID_STATUS_TRANSITION, APPROVAL_EXPIRED, ACCOUNT_DISABLED.",
+          "enum": [
+            "VALIDATION_ERROR",
+            "UNAUTHORIZED",
+            "FORBIDDEN",
+            "NOT_FOUND",
+            "CONFLICT",
+            "RATE_LIMITED",
+            "PAYLOAD_TOO_LARGE",
+            "UNSUPPORTED_MEDIA_TYPE",
+            "TASK_FAILED",
+            "AI_UNAVAILABLE",
+            "INTERNAL_ERROR",
+            "AI_OUTPUT_INVALID",
+            "DRAFT_NOT_APPROVED",
+            "INVALID_STATUS_TRANSITION",
+            "APPROVAL_EXPIRED",
+            "ACCOUNT_DISABLED"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Pesan kesalahan yang dapat ditampilkan kepada pengguna (Bahasa Indonesia)."
+        },
+        "details": {
+          "type": "array",
+          "default": [],
+          "description": "Detail kesalahan per field/langkah (opsional; default larik kosong).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Pengenal permintaan untuk korelasi log (header X-Request-ID)."
+        }
+      }
+    }
+  }
+}
