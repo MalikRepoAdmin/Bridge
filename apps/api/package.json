@@ -16,6 +16,7 @@
     "@bridge/database": "workspace:*",
     "@bridge/queue": "workspace:*",
     "@bridge/shared": "workspace:*",
+    "@bridge/storage": "workspace:*",
     "cookie-parser": "1.4.7",
     "cors": "^2.8.6",
     "express": "^5.3.0",

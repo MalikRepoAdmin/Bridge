@@ -27,6 +27,11 @@ pnpm --filter @bridge/worker test
 | `REDIS_URL` | `redis://localhost:6379` | Koneksi Redis untuk BullMQ |
 | `WORKER_CONCURRENCY` | `5` | Konkurensi worker |
 | `MATCH_WORKER_CONCURRENCY` | `2` | Konkurensi pool `match` (dipakai saat modul matching tersedia) |
+| `CLOUDINARY_CLOUD_NAME` | (opsional) | Cloud name Cloudinary untuk unduhan berkas CV di worker |
+| `CLOUDINARY_API_KEY` | (opsional) | API key Cloudinary |
+| `CLOUDINARY_API_SECRET` | (opsional) | API secret Cloudinary (jangan di-commit) |
+| `CLOUDINARY_CV_FOLDER` | `bridge/cvs` | Prefix folder privat CV |
+| `SIGNED_URL_TTL_SECONDS` | `300` | TTL signed URL (maks 3600) |
 
 Lihat [`.env.example`](.env.example).
 
