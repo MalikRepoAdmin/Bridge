@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
+const logLevelSchema = z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
-  LOG_LEVEL: z
-    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-    .default('info'),
+  LOG_LEVEL: logLevelSchema.default('info'),
   APP_NAME: z.string().min(1).default('bridge-api'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL wajib diisi'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET minimal 32 karakter'),
@@ -19,12 +19,37 @@ const envSchema = z.object({
 
 export type AppEnv = z.infer<typeof envSchema>;
 
+const workerEnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  WORKER_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  WORKER_HOST: z.string().min(1).default('0.0.0.0'),
+  LOG_LEVEL: logLevelSchema.default('info'),
+  APP_NAME: z.string().min(1).default('bridge-worker'),
+  REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+  WORKER_CONCURRENCY: z.coerce.number().int().positive().default(5),
+  MATCH_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
+});
+
+export type WorkerEnv = z.infer<typeof workerEnvSchema>;
+
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppEnv {
   const parsed = envSchema.safeParse(source);
 
   if (!parsed.success) {
     const fieldErrors = z.flattenError(parsed.error).fieldErrors;
     console.error('Konfigurasi environment tidak valid:', fieldErrors);
+    process.exit(1);
+  }
+
+  return parsed.data;
+}
+
+export function loadWorkerConfig(source: NodeJS.ProcessEnv = process.env): WorkerEnv {
+  const parsed = workerEnvSchema.safeParse(source);
+
+  if (!parsed.success) {
+    const fieldErrors = z.flattenError(parsed.error).fieldErrors;
+    console.error('Konfigurasi environment worker tidak valid:', fieldErrors);
     process.exit(1);
   }
 
