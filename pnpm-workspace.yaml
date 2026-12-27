@@ -5,8 +5,10 @@ packages:
   - packages/config
   - packages/core/*
   - packages/database
-  - packages/notificatons
+  - packages/notifications
   - packages/queue
   - packages/shared
   - packages/storage
   - packages/ui
+allowBuilds:
+  esbuild: true
