@@ -1,20 +1,23 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Bridge AI internal",
-    "version": "1.0.0"
+    "title": "Bridge AI Internal API (orchestrator)",
+    "version": "1.0.0",
+    "description": "Endpoint internal packages/ai yang dipanggil apps/api dan apps/worker. Header wajib: Authorization: Bearer <SERVICE_TOKEN>, X-Request-ID, Content-Type: application/json. Format galat seragam: { error: { code, message, details, request_id } } (lihat ./schemas/error.schema.json). Timeout dan retry mengikuti kebijakan job di backend-api (TRD-00 §4.2, TRD-16 §11). Layanan ini stateless, tidak menyimpan riwayat percakapan, dan tidak menentukan skor akhir."
   },
   "components": {
     "securitySchemes": {
       "serviceToken": {
         "type": "http",
-        "scheme": "bearer"
+        "scheme": "bearer",
+        "description": "Shared secret SERVICE_TOKEN (env, tidak di-commit; rotasi tanpa downtime dengan dua token aktif)."
       }
     }
   },
   "paths": {
     "/internal/v1/cv/parse": {
       "post": {
+        "operationId": "cvParse",
         "security": [
           {
             "serviceToken": []
@@ -26,8 +29,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -251,22 +256,127 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Ekstraksi isi CV (proses 3.2)"
       }
     },
     "/internal/v1/cv/build": {
       "post": {
+        "operationId": "cvBuild",
         "security": [
           {
             "serviceToken": []
@@ -278,8 +388,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -363,22 +475,127 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Susun CV builder (FR-CV-02)"
       }
     },
     "/internal/v1/jobs/analyze": {
       "post": {
+        "operationId": "jobsAnalyze",
         "security": [
           {
             "serviceToken": []
@@ -390,8 +607,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -480,22 +699,127 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Rapikan lowongan dan usul indikator (proses 4.2)"
       }
     },
     "/internal/v1/embeddings": {
       "post": {
+        "operationId": "createEmbeddings",
         "security": [
           {
             "serviceToken": []
@@ -507,8 +831,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -567,22 +893,127 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Buat vektor embedding untuk CV/lowongan (proses 3.4 & 4.4)"
       }
     },
     "/internal/v1/match/evaluate-indicators": {
       "post": {
+        "operationId": "evaluateIndicators",
         "security": [
           {
             "serviceToken": []
@@ -594,8 +1025,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -603,26 +1036,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": [
-                  "job_id",
-                  "criteria",
-                  "candidate"
-                ],
-                "properties": {
-                  "job_id": {
-                    "type": "string"
-                  },
-                  "criteria": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  },
-                  "candidate": {
-                    "type": "object"
-                  }
-                }
+                "$ref": "./schemas/indicator-scoring-request.schema.json"
               }
             }
           }
@@ -684,22 +1098,128 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Nilai tiap indikator kandidat (proses 5.2)",
+        "description": "Menerima indikator (tanpa bobot) dan data kandidat tersanitasi; mengembalikan skor per indikator beserta alasan dan bukti terverifikasi (FR-MAT-06/07/08)."
       }
     },
     "/internal/v1/applications/cover-letter": {
       "post": {
+        "operationId": "generateCoverLetter",
         "security": [
           {
             "serviceToken": []
@@ -711,8 +1231,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -761,22 +1283,127 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Draf surat lamaran (proses 6.1)"
       }
     },
     "/internal/v1/assistant/cv-analysis": {
       "post": {
+        "operationId": "analyzeCv",
         "security": [
           {
             "serviceToken": []
@@ -788,8 +1415,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -862,22 +1491,127 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Analisis kualitas CV (proses 7.1)"
       }
     },
     "/internal/v1/assistant/interview/questions": {
       "post": {
+        "operationId": "generateInterviewQuestions",
         "security": [
           {
             "serviceToken": []
@@ -889,8 +1623,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -946,22 +1682,127 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Pertanyaan latihan wawancara (proses 7.3)"
       }
     },
     "/internal/v1/assistant/interview/feedback": {
       "post": {
+        "operationId": "interviewFeedback",
         "security": [
           {
             "serviceToken": []
@@ -973,8 +1814,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -1043,22 +1886,127 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Umpan balik latihan wawancara (proses 7.3)"
       }
     },
     "/internal/v1/assistant/chat": {
       "post": {
+        "operationId": "careerChat",
         "security": [
           {
             "serviceToken": []
@@ -1070,8 +2018,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -1120,22 +2070,127 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Tanya jawab karier stateless (proses 7.4)"
       }
     },
     "/internal/v1/claims/split": {
       "post": {
+        "operationId": "splitClaims",
         "security": [
           {
             "serviceToken": []
@@ -1147,8 +2202,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -1223,22 +2280,127 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Pecah CV menjadi klaim (proses 10.0; status ditetapkan backend-api)"
       }
     },
     "/internal/v1/agent/propose": {
       "post": {
+        "operationId": "proposeAgentSteps",
         "security": [
           {
             "serviceToken": []
@@ -1250,8 +2412,10 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "ID permintaan wajib untuk korelasi log; diteruskan ke log dan jawaban."
           }
         ],
         "requestBody": {
@@ -1354,19 +2518,128 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "ID permintaan untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "X-AI-Model-Version": {
+                "description": "Opsional: {provider}:{model}/{prompt_name}@v{n}.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-AI-Usage-Input-Tokens": {
+                "description": "Opsional: jumlah token masukan.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Usage-Output-Tokens": {
+                "description": "Opsional: jumlah token keluaran.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-AI-Cost-USD": {
+                "description": "Opsional: estimasi biaya panggilan AI (USD).",
+                "schema": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           },
           "401": {
-            "description": "UNAUTHORIZED"
+            "description": "UNAUTHORIZED — SERVICE_TOKEN tidak ada atau tidak valid.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "422": {
-            "description": "AI_OUTPUT_INVALID"
+            "description": "AI_OUTPUT_INVALID — keluaran model tidak valid setelah retry skema.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           },
           "503": {
-            "description": "AI_UNAVAILABLE"
+            "description": "AI_UNAVAILABLE — penyedia LLM/embedding tidak tersedia atau melewati batas waktu.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR — kesalahan internal layanan AI.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Meneruskan/menghasilkan X-Request-ID untuk korelasi log.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas/error.schema.json"
+                }
+              }
+            }
           }
-        }
+        },
+        "summary": "Usulkan tool calling terkendali (proses 11.0, maks 8 langkah)"
       }
     }
-  }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000"
+    }
+  ]
 }

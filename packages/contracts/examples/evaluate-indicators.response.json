@@ -1,0 +1,23 @@
+{
+  "model_version": "openai:gpt-4.1-mini/indicator_scoring@v1",
+  "indicators": [
+    {
+      "criterion_id": "11111111-1111-4111-8111-111111111111",
+      "score": 80,
+      "reason": "Menguasai Node.js dan TypeScript selama 3 tahun pada pengalaman backend.",
+      "evidence": "Membangun REST API Node.js dan TypeScript untuk layanan rekrutmen."
+    },
+    {
+      "criterion_id": "22222222-2222-4222-8222-222222222222",
+      "score": 75,
+      "reason": "Pengalaman backend developer sekitar 3 tahun sejak September 2023, memenuhi syarat minimal 2 tahun.",
+      "evidence": "Backend Developer di PT Contoh Digital (2023-sekarang)"
+    },
+    {
+      "criterion_id": "33333333-3333-4333-8333-333333333333",
+      "score": null,
+      "reason": "CV tidak menyebut sertifikasi cloud.",
+      "evidence": null
+    }
+  ]
+}

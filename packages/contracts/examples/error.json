@@ -1,0 +1,14 @@
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Total bobot harus 100%",
+    "details": [
+      {
+        "field": "criteria",
+        "code": "WEIGHT_TOTAL_NOT_100",
+        "message": "Total bobot indikator harus 100 (sekarang 90)"
+      }
+    ],
+    "request_id": "req_123"
+  }
+}
