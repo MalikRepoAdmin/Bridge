@@ -1,9 +1,14 @@
 import { loadConfig } from '@bridge/config';
-import { createApp, createLogger } from './app.js';
+import { createLazyTaskQueue } from '@bridge/queue';
+import { createApp, createLogger, createTaskLogger } from './app.js';
 
 const env = loadConfig();
 const logger = createLogger(env);
-const app = createApp(env);
+const taskQueue = createLazyTaskQueue({
+  redisUrl: env.REDIS_URL,
+  logger: createTaskLogger(logger),
+});
+const app = createApp(env, { taskQueue });
 
 const server = app.listen(env.PORT, () => {
   logger.info({ event: 'server_started', port: env.PORT }, 'server_started');
@@ -12,7 +17,13 @@ const server = app.listen(env.PORT, () => {
 function shutdown(signal: NodeJS.Signals): void {
   logger.info({ event: 'server_shutting_down', signal }, 'server_shutting_down');
 
-  server.close((err) => {
+  server.close(async (err) => {
+    try {
+      await taskQueue.close();
+    } catch (closeErr) {
+      logger.error({ err: closeErr }, 'task_queue_close_error');
+    }
+
     if (err) {
       logger.error({ err }, 'server_close_error');
       process.exit(1);
