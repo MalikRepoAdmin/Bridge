@@ -15,6 +15,11 @@ const envSchema = z.object({
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(5),
   MATCH_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
+  CLOUDINARY_CLOUD_NAME: z.string().min(1).optional(),
+  CLOUDINARY_API_KEY: z.string().min(1).optional(),
+  CLOUDINARY_API_SECRET: z.string().min(1).optional(),
+  CLOUDINARY_CV_FOLDER: z.string().min(1).default('bridge/cvs'),
+  SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -28,6 +33,11 @@ const workerEnvSchema = z.object({
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(5),
   MATCH_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
+  CLOUDINARY_CLOUD_NAME: z.string().min(1).optional(),
+  CLOUDINARY_API_KEY: z.string().min(1).optional(),
+  CLOUDINARY_API_SECRET: z.string().min(1).optional(),
+  CLOUDINARY_CV_FOLDER: z.string().min(1).default('bridge/cvs'),
+  SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
 });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;

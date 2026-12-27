@@ -12,6 +12,8 @@ describe('T-ARC-07 konfigurasi environment worker', () => {
       REDIS_URL: 'redis://localhost:6379',
       WORKER_CONCURRENCY: 5,
       MATCH_WORKER_CONCURRENCY: 2,
+      CLOUDINARY_CV_FOLDER: 'bridge/cvs',
+      SIGNED_URL_TTL_SECONDS: 300,
     });
   });
 
@@ -36,6 +38,8 @@ describe('T-ARC-07 konfigurasi environment worker', () => {
       REDIS_URL: 'rediss://redis.internal:6380',
       WORKER_CONCURRENCY: 8,
       MATCH_WORKER_CONCURRENCY: 1,
+      CLOUDINARY_CV_FOLDER: 'bridge/cvs',
+      SIGNED_URL_TTL_SECONDS: 300,
     });
   });
 });
