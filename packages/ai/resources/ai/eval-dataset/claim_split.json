@@ -1,0 +1,9 @@
+[
+  {
+    "id": "AC-21",
+    "cv_text": "Saya bersertifikat resmi AWS.",
+    "expect": {
+      "status_field": "tidak ada"
+    }
+  }
+]

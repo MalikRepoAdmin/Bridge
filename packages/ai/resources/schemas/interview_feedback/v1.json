@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "interview_feedback.v1",
+  "type": "object",
+  "required": [
+    "feedback",
+    "strengths",
+    "improvements"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "feedback": {
+      "type": "string",
+      "minLength": 1
+    },
+    "strengths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "improvements": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

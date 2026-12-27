@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "job_analysis.v1",
+  "type": "object",
+  "required": [
+    "cleaned_description",
+    "suggested_indicators"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "cleaned_description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "suggested_indicators": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "description",
+          "weight",
+          "is_mandatory"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "skill",
+              "experience",
+              "technical",
+              "education",
+              "certification",
+              "special"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "is_mandatory": {
+            "type": "boolean"
+          }
+        }
+      },
+      "minItems": 1
+    }
+  }
+}
