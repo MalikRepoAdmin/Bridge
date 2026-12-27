@@ -1,0 +1,599 @@
+// Prisma schema Bridge — mengikuti SRS v2.1 (24 tabel: 23 tabel awal + notifications)
+// dan keputusan T-ARC-04. Kolom embedding memakai pgvector (dikelola lewat migrasi SQL manual).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Enums ----------
+
+enum UserRole {
+  seeker
+  employer
+  admin
+}
+
+enum VerificationStatus {
+  pending
+  verified
+  rejected
+}
+
+enum CvSource {
+  upload
+  builder
+}
+
+enum ParseStatus {
+  pending
+  processing
+  success
+  failed
+}
+
+enum JobStatus {
+  draft
+  open
+  closed
+}
+
+enum JobType {
+  full_time
+  part_time
+  contract
+  internship
+  freelance
+}
+
+enum Degree {
+  sma_smk
+  d3
+  d4
+  s1
+  s2
+  s3
+}
+
+enum CriterionType {
+  skill
+  experience
+  technical
+  education
+  certification
+  special
+}
+
+enum ApplicationStatus {
+  submitted
+  screening
+  interview
+  accepted
+  rejected
+}
+
+enum MandatoryStatus {
+  all_met
+  not_met
+  unknown
+}
+
+enum RiskLevel {
+  low
+  medium
+  high
+  insufficient_data
+}
+
+enum ClaimType {
+  skill
+  experience
+  education
+  certification
+}
+
+enum ClaimStatus {
+  VERIFIED_CREDENTIAL
+  PROOF_LINK
+  UNVERIFIED_CLAIM
+}
+
+enum EvidenceStatus {
+  draft
+  sent
+  responded
+  declined
+  expired
+}
+
+enum DraftStatus {
+  pending_review
+  approved
+  discarded
+}
+
+enum AgentRunStatus {
+  RUNNING
+  COMPLETED
+  STOPPED
+  FAILED
+}
+
+enum AgentRiskClass {
+  read
+  draft
+  sensitive
+}
+
+enum AgentActionState {
+  PROPOSED
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  EXPIRED
+  EXECUTING
+  SUCCEEDED
+  FAILED
+}
+
+enum NotificationChannel {
+  in_app
+  email
+}
+
+enum NotificationStatus {
+  pending
+  sent
+  failed
+}
+
+// ---------- Akun & Profil ----------
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique @db.VarChar(320)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  role         UserRole
+  consentAt    DateTime  @map("consent_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  seekerProfile            SeekerProfile?
+  company                  Company?
+  auditLogs                AuditLog[]
+  applicationStatusChanges ApplicationStatusHistory[]
+  agentRuns                AgentRun[]
+  decidedAgentActions      AgentAction[]
+  notifications            Notification[]
+
+  @@map("users")
+}
+
+model SeekerProfile {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @unique @map("user_id") @db.Uuid
+  fullName         String   @map("full_name") @db.VarChar(255)
+  phone            String?  @db.VarChar(50)
+  location         String?  @db.VarChar(255)
+  preferredJobType JobType? @map("preferred_job_type")
+  expectedSalary   Int?     @map("expected_salary")
+  headline         String?
+  isSearchable     Boolean  @default(false) @map("is_searchable")
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  educations        Education[]
+  experiences       Experience[]
+  certifications    Certification[]
+  seekerSkills      SeekerSkill[]
+  cvs               Cv[]
+  applications      Application[]
+  matchResults      MatchResult[]
+  applicationDrafts ApplicationDraft[]
+
+  @@index([isSearchable])
+  @@map("seeker_profiles")
+}
+
+model Company {
+  id                 String             @id @default(uuid()) @db.Uuid
+  ownerUserId        String             @unique @map("owner_user_id") @db.Uuid
+  name               String             @db.VarChar(255)
+  industry           String?            @db.VarChar(255)
+  location           String?            @db.VarChar(255)
+  description        String?
+  verificationStatus VerificationStatus @default(pending) @map("verification_status")
+
+  owner User  @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  jobs  Job[]
+
+  @@map("companies")
+}
+
+model Education {
+  id          String    @id @default(uuid()) @db.Uuid
+  seekerId    String    @map("seeker_id") @db.Uuid
+  institution String    @db.VarChar(255)
+  degree      Degree
+  major       String?   @db.VarChar(255)
+  startDate   DateTime? @map("start_date") @db.Date
+  endDate     DateTime? @map("end_date") @db.Date
+
+  seeker SeekerProfile @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+
+  @@index([seekerId])
+  @@map("educations")
+}
+
+model Experience {
+  id          String    @id @default(uuid()) @db.Uuid
+  seekerId    String    @map("seeker_id") @db.Uuid
+  companyName String    @map("company_name") @db.VarChar(255)
+  position    String    @db.VarChar(255)
+  description String?
+  startDate   DateTime  @map("start_date") @db.Date
+  endDate     DateTime? @map("end_date") @db.Date
+
+  seeker SeekerProfile @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+
+  @@index([seekerId])
+  @@map("experiences")
+}
+
+model Certification {
+  id         String    @id @default(uuid()) @db.Uuid
+  seekerId   String    @map("seeker_id") @db.Uuid
+  name       String    @db.VarChar(255)
+  issuer     String?   @db.VarChar(255)
+  issuedDate DateTime? @map("issued_date") @db.Date
+  expiryDate DateTime? @map("expiry_date") @db.Date
+
+  seeker SeekerProfile @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+
+  @@index([seekerId])
+  @@map("certifications")
+}
+
+model Skill {
+  id       String  @id @default(uuid()) @db.Uuid
+  name     String  @unique @db.VarChar(255)
+  category String? @db.VarChar(255)
+
+  seekerSkills SeekerSkill[]
+  jobSkills    JobSkill[]
+
+  @@map("skills")
+}
+
+model SeekerSkill {
+  seekerId String   @map("seeker_id") @db.Uuid
+  skillId  String   @map("skill_id") @db.Uuid
+  level    Int?     @db.SmallInt
+  years    Decimal? @db.Decimal(4, 1)
+
+  seeker SeekerProfile @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+  skill  Skill         @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([seekerId, skillId])
+  @@index([skillId])
+  @@map("seeker_skills")
+}
+
+// ---------- CV & Claim Guard ----------
+
+model Cv {
+  id          String                       @id @default(uuid()) @db.Uuid
+  seekerId    String                       @map("seeker_id") @db.Uuid
+  source      CvSource
+  fileUrl     String?                      @map("file_url")
+  parsedData  Json?                        @map("parsed_data") @db.JsonB
+  parseStatus ParseStatus                  @default(pending) @map("parse_status")
+  embedding   Unsupported("vector(1536)")?
+  createdAt   DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt   DateTime?                    @map("deleted_at") @db.Timestamptz(6)
+
+  seeker            SeekerProfile      @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+  applications      Application[]
+  claims            CvClaim[]
+  applicationDrafts ApplicationDraft[]
+
+  @@index([seekerId])
+  @@map("cvs")
+}
+
+model CvClaim {
+  id         String      @id @default(uuid()) @db.Uuid
+  cvId       String      @map("cv_id") @db.Uuid
+  claimType  ClaimType   @map("claim_type")
+  claimText  String      @map("claim_text")
+  status     ClaimStatus @default(UNVERIFIED_CLAIM)
+  proofUrl   String?     @map("proof_url")
+  verifiedAt DateTime?   @map("verified_at") @db.Timestamptz(6)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  cv               Cv                @relation(fields: [cvId], references: [id], onDelete: Cascade)
+  evidenceRequests EvidenceRequest[]
+
+  @@index([cvId])
+  @@map("cv_claims")
+}
+
+model EvidenceRequest {
+  id             String         @id @default(uuid()) @db.Uuid
+  claimId        String         @map("claim_id") @db.Uuid
+  referenceName  String         @map("reference_name") @db.VarChar(255)
+  referenceEmail String         @map("reference_email") @db.VarChar(320)
+  message        String?
+  status         EvidenceStatus @default(draft)
+  tokenHash      String?        @map("token_hash") @db.VarChar(255)
+  expiresAt      DateTime?      @map("expires_at") @db.Timestamptz(6)
+  sentAt         DateTime?      @map("sent_at") @db.Timestamptz(6)
+  respondedAt    DateTime?      @map("responded_at") @db.Timestamptz(6)
+  response       Json?          @db.JsonB
+
+  claim CvClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+  @@index([tokenHash])
+  @@map("evidence_requests")
+}
+
+// ---------- Lowongan ----------
+
+model Job {
+  id               String                       @id @default(uuid()) @db.Uuid
+  companyId        String                       @map("company_id") @db.Uuid
+  title            String                       @db.VarChar(255)
+  responsibilities String?
+  qualifications   String?
+  location         String?                      @db.VarChar(255)
+  isRemote         Boolean                      @default(false) @map("is_remote")
+  jobType          JobType                      @map("job_type")
+  salaryMin        Int?                         @map("salary_min")
+  salaryMax        Int?                         @map("salary_max")
+  status           JobStatus                    @default(draft)
+  embedding        Unsupported("vector(1536)")?
+  createdAt        DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company           Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  skills            JobSkill[]
+  criteria          JobCriterion[]
+  applications      Application[]
+  matchResults      MatchResult[]
+  riskAssessments   JobRiskAssessment[]
+  applicationDrafts ApplicationDraft[]
+
+  @@index([status, companyId])
+  @@index([companyId])
+  @@map("jobs")
+}
+
+model JobSkill {
+  jobId      String  @map("job_id") @db.Uuid
+  skillId    String  @map("skill_id") @db.Uuid
+  isRequired Boolean @default(false) @map("is_required")
+  minLevel   Int?    @map("min_level") @db.SmallInt
+
+  job   Job   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([jobId, skillId])
+  @@index([skillId])
+  @@map("job_skills")
+}
+
+model JobCriterion {
+  id          String        @id @default(uuid()) @db.Uuid
+  jobId       String        @map("job_id") @db.Uuid
+  type        CriterionType
+  description String
+  weight      Decimal       @db.Decimal(5, 2)
+  isMandatory Boolean       @default(false) @map("is_mandatory")
+
+  job             Job                   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  criterionScores MatchCriterionScore[]
+
+  @@index([jobId])
+  @@map("job_criteria")
+}
+
+// ---------- Lamaran & Autofill ----------
+
+model Application {
+  id          String            @id @default(uuid()) @db.Uuid
+  jobId       String            @map("job_id") @db.Uuid
+  seekerId    String            @map("seeker_id") @db.Uuid
+  cvId        String            @map("cv_id") @db.Uuid
+  coverLetter String?           @map("cover_letter")
+  status      ApplicationStatus @default(submitted)
+  appliedAt   DateTime          @default(now()) @map("applied_at") @db.Timestamptz(6)
+
+  job     Job                        @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  seeker  SeekerProfile              @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+  cv      Cv                         @relation(fields: [cvId], references: [id], onDelete: Restrict)
+  history ApplicationStatusHistory[]
+
+  @@unique([jobId, seekerId])
+  @@index([jobId, status])
+  @@index([seekerId])
+  @@index([cvId])
+  @@map("applications")
+}
+
+model ApplicationStatusHistory {
+  id            String            @id @default(uuid()) @db.Uuid
+  applicationId String            @map("application_id") @db.Uuid
+  status        ApplicationStatus
+  changedBy     String?           @map("changed_by") @db.Uuid
+  note          String?
+  changedAt     DateTime          @default(now()) @map("changed_at") @db.Timestamptz(6)
+
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  changedByUser User?       @relation(fields: [changedBy], references: [id], onDelete: SetNull)
+
+  @@index([applicationId, changedAt])
+  @@index([changedBy])
+  @@map("application_status_history")
+}
+
+model ApplicationDraft {
+  id         String      @id @default(uuid()) @db.Uuid
+  jobId      String      @map("job_id") @db.Uuid
+  seekerId   String      @map("seeker_id") @db.Uuid
+  cvId       String      @map("cv_id") @db.Uuid
+  content    Json        @db.JsonB
+  diff       Json        @db.JsonB
+  status     DraftStatus @default(pending_review)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  approvedAt DateTime?   @map("approved_at") @db.Timestamptz(6)
+
+  job    Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  seeker SeekerProfile @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+  cv     Cv            @relation(fields: [cvId], references: [id], onDelete: Cascade)
+
+  @@index([seekerId, jobId])
+  @@index([jobId])
+  @@index([cvId])
+  @@map("application_drafts")
+}
+
+// ---------- Matching & Ranking ----------
+
+model MatchResult {
+  id              String          @id @default(uuid()) @db.Uuid
+  jobId           String          @map("job_id") @db.Uuid
+  seekerId        String          @map("seeker_id") @db.Uuid
+  totalScore      Decimal         @map("total_score") @db.Decimal(5, 2)
+  summary         String?
+  missingInfo     Json?           @map("missing_info") @db.JsonB
+  coverage        Decimal         @db.Decimal(5, 2)
+  mandatoryStatus MandatoryStatus @map("mandatory_status")
+  modelVersion    String          @map("model_version") @db.VarChar(255)
+  computedAt      DateTime        @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  job            Job                   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  seeker         SeekerProfile         @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+  criteriaScores MatchCriterionScore[]
+
+  @@unique([jobId, seekerId])
+  @@index([jobId, totalScore(sort: Desc)])
+  @@index([seekerId])
+  @@map("match_results")
+}
+
+model MatchCriterionScore {
+  id            String   @id @default(uuid()) @db.Uuid
+  matchResultId String   @map("match_result_id") @db.Uuid
+  criterionId   String   @map("criterion_id") @db.Uuid
+  score         Decimal? @db.Decimal(5, 2)
+  reason        String
+  evidence      String?
+
+  matchResult MatchResult  @relation(fields: [matchResultId], references: [id], onDelete: Cascade)
+  criterion   JobCriterion @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+
+  @@unique([matchResultId, criterionId])
+  @@index([criterionId])
+  @@map("match_criterion_scores")
+}
+
+// ---------- Risiko Lowongan ----------
+
+model JobRiskAssessment {
+  id         String    @id @default(uuid()) @db.Uuid
+  jobId      String    @map("job_id") @db.Uuid
+  riskScore  Decimal?  @map("risk_score") @db.Decimal(5, 2)
+  riskLevel  RiskLevel @map("risk_level")
+  signals    Json      @db.JsonB
+  computedAt DateTime  @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, computedAt(sort: Desc)])
+  @@index([riskLevel])
+  @@map("job_risk_assessments")
+}
+
+// ---------- Audit ----------
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  action    String   @db.VarChar(100)
+  entity    String   @db.VarChar(100)
+  entityId  String?  @map("entity_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+// ---------- Agen & HITL ----------
+
+model AgentRun {
+  id           String         @id @default(uuid()) @db.Uuid
+  userId       String         @map("user_id") @db.Uuid
+  purpose      String         @db.VarChar(255)
+  status       AgentRunStatus @default(RUNNING)
+  modelVersion String         @map("model_version") @db.VarChar(255)
+  startedAt    DateTime       @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt   DateTime?      @map("finished_at") @db.Timestamptz(6)
+
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actions AgentAction[]
+
+  @@index([userId])
+  @@map("agent_runs")
+}
+
+model AgentAction {
+  id        String           @id @default(uuid()) @db.Uuid
+  runId     String           @map("run_id") @db.Uuid
+  toolName  String           @map("tool_name") @db.VarChar(255)
+  riskClass AgentRiskClass   @map("risk_class")
+  arguments Json             @db.JsonB
+  state     AgentActionState @default(PROPOSED)
+  result    Json?            @db.JsonB
+  decidedBy String?          @map("decided_by") @db.Uuid
+  decidedAt DateTime?        @map("decided_at") @db.Timestamptz(6)
+  expiresAt DateTime?        @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  run           AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  decidedByUser User?    @relation(fields: [decidedBy], references: [id], onDelete: SetNull)
+
+  @@index([runId])
+  @@index([state, expiresAt])
+  @@index([decidedBy])
+  @@map("agent_actions")
+}
+
+// ---------- Notifikasi (v2.1) ----------
+
+model Notification {
+  id           String              @id @default(uuid()) @db.Uuid
+  userId       String              @map("user_id") @db.Uuid
+  type         String              @db.VarChar(100)
+  channel      NotificationChannel
+  title        String              @db.VarChar(200)
+  body         String
+  data         Json?               @db.JsonB
+  status       NotificationStatus  @default(pending)
+  readAt       DateTime?           @map("read_at") @db.Timestamptz(6)
+  sentAt       DateTime?           @map("sent_at") @db.Timestamptz(6)
+  errorMessage String?             @map("error_message")
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, channel, createdAt(sort: Desc)])
+  @@index([status])
+  @@map("notifications")
+}
