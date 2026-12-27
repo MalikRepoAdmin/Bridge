@@ -1,0 +1,12 @@
+packages:
+  - apps/web
+  - apps/api
+  - apps/worker
+  - packages/config
+  - packages/core/*
+  - packages/database
+  - packages/notificatons
+  - packages/queue
+  - packages/shared
+  - packages/storage
+  - packages/ui

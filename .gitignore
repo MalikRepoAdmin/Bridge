@@ -1,2 +1,39 @@
+# Dependencies (Node / pnpm)
+node_modules/
+.pnpm-store/
+.npm-cache/
+
+# Build outputs (TS / Vite / Next)
+dist/
+build/
+out/
+.next/
+.turbo/
+*.tsbuildinfo
+
+# Logs & coverage
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+coverage/
+
+# Environment & secrets
 .env
-.env.production
+.env.*
+!.env.example
+!.env.template
+
+# Prisma / generated artifacts (if local)
+packages/database/generated/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo

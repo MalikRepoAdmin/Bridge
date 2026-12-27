@@ -1,0 +1,11 @@
+{
+    "name": "bridge",
+    "private": false,
+    "scripts": {
+        "dev:web": "pnpm --filter @bridge/web dev",
+        "dev:api": "pnpm --filter @bridge/api dev",
+        "dev:worker": "pnpm --filter @bridge/worker dev",
+        "typecheck": "pnpm -r --if-present typecheck",
+        "build": "pnpm -r --if-present build"
+    }
+}
