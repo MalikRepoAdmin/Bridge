@@ -12,6 +12,9 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET minimal 32 karakter'),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
+  REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+  WORKER_CONCURRENCY: z.coerce.number().int().positive().default(5),
+  MATCH_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

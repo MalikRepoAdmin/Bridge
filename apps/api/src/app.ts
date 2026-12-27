@@ -5,15 +5,17 @@ import cookieParser from 'cookie-parser';
 import pino, { type Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { AppEnv } from '@bridge/config';
-import { AppError } from '@bridge/shared';
+import { AppError, type TaskQueuePort } from '@bridge/shared';
 import { createAuthService, createPrismaAuthRepository, type AuthService } from '@bridge/auth';
 import { createDatabaseClient } from '@bridge/database';
+import { createLazyTaskQueue, type TaskLogger } from '@bridge/queue';
 import { requestIdMiddleware } from './http/middleware/request-id.js';
 import { notFoundHandler } from './http/middleware/not-found.js';
 import { errorHandler } from './http/middleware/error-handler.js';
 import { csrfProtection } from './http/middleware/csrf.js';
 import { healthRouter } from './http/routes/health.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createTasksRouter } from './modules/tasks/tasks.routes.js';
 
 export function createLogger(env: AppEnv): Logger {
   return pino({
@@ -26,8 +28,18 @@ export function createLogger(env: AppEnv): Logger {
   });
 }
 
+export function createTaskLogger(logger: Logger): TaskLogger {
+  return {
+    debug: (data, message) => logger.debug(data, message),
+    info: (data, message) => logger.info(data, message),
+    warn: (data, message) => logger.warn(data, message),
+    error: (data, message) => logger.error(data, message),
+  };
+}
+
 export interface CreateAppDependencies {
   authService?: AuthService;
+  taskQueue?: TaskQueuePort;
 }
 
 export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Express {
@@ -91,6 +103,14 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     });
 
   app.use('/api/v1/auth', createAuthRouter(authService, env));
+
+  const taskQueue =
+    deps.taskQueue ??
+    createLazyTaskQueue({
+      redisUrl: env.REDIS_URL,
+      logger: createTaskLogger(logger),
+    });
+  app.use('/api/v1/tasks', createTasksRouter(taskQueue, authService));
   // Modul berikutnya dipasang di sini: /me, /jobs, dst.
 
   // 7. 404 dan error handler harus didaftarkan paling akhir.
