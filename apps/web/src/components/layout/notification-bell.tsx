@@ -1,0 +1,111 @@
+import { Bell, CheckCheck } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Separator,
+  cn,
+} from "@bridge/ui";
+import { useMockStore } from "@/mocks/mockStore";
+
+export function NotificationBell() {
+  const notifications = useMockStore((s) => s.notifications);
+  const markNotificationRead = useMockStore((s) => s.markNotificationRead);
+  const markAllNotificationsRead = useMockStore((s) => s.markAllNotificationsRead);
+
+  const unreadCount = notifications.filter((n) => n.readAt === null).length;
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={
+            unreadCount > 0
+              ? `Notifikasi (${unreadCount} belum dibaca)`
+              : "Notifikasi"
+          }
+          className="relative"
+        >
+          <Bell className="size-[18px]" strokeWidth={1.5} />
+          {unreadCount > 0 ? (
+            <span
+              aria-hidden
+              className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-medium text-primary-foreground"
+            >
+              {unreadCount > 9 ? "9+" : unreadCount}
+            </span>
+          ) : null}
+        </Button>
+      </PopoverTrigger>
+
+      <PopoverContent className="w-88 p-0" align="end">
+        <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-foreground">Notifikasi</h2>
+            {unreadCount > 0 ? (
+              <Badge variant="info" size="sm">
+                {unreadCount} baru
+              </Badge>
+            ) : null}
+          </div>
+          {unreadCount > 0 ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-primary hover:text-primary-hover"
+              onClick={markAllNotificationsRead}
+            >
+              <CheckCheck data-icon="inline-start" strokeWidth={1.5} />
+              Tandai semua dibaca
+            </Button>
+          ) : null}
+        </div>
+
+        <Separator />
+
+        {notifications.length === 0 ? (
+          <div className="px-4 py-8 text-center text-xs text-muted-foreground">
+            Belum ada notifikasi baru.
+          </div>
+        ) : (
+          <ul className="max-h-80 divide-y divide-border overflow-y-auto">
+            {notifications.map((item) => {
+              const isUnread = item.readAt === null;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => markNotificationRead(item.id)}
+                    className={cn(
+                      "flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors hover:bg-muted/70",
+                      isUnread && "bg-primary-soft/50",
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span
+                        className={cn(
+                          "text-xs leading-4",
+                          isUnread ? "font-semibold text-foreground" : "font-medium text-text-secondary",
+                        )}
+                      >
+                        {item.title}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">
+                        {item.createdAt}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-4 text-text-secondary">{item.body}</p>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}

@@ -18,3 +18,6 @@ export * from "./components/skeleton";
 export * from "./components/progress";
 export * from "./components/status-dot";
 export * from "./components/async-task-status";
+export * from "./components/popover";
+export * from "./components/sheet";
+export * from "./components/sidebar";
