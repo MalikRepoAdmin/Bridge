@@ -1,0 +1,1372 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Bridge AI internal",
+    "version": "1.0.0"
+  },
+  "components": {
+    "securitySchemes": {
+      "serviceToken": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "paths": {
+    "/internal/v1/cv/parse": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "education",
+                        "experience",
+                        "skills",
+                        "certifications"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "education": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "institution",
+                              "degree",
+                              "major",
+                              "start_date",
+                              "end_date"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "institution": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "degree": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "sma_smk",
+                                  "d3",
+                                  "d4",
+                                  "s1",
+                                  "s2",
+                                  "s3",
+                                  null
+                                ]
+                              },
+                              "major": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "start_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^\\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\\d|3[01]))?)?$"
+                              },
+                              "end_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^\\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\\d|3[01]))?)?$"
+                              }
+                            }
+                          }
+                        },
+                        "experience": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "company_name",
+                              "position",
+                              "description",
+                              "start_date",
+                              "end_date"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "company_name": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "position": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "description": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "start_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^\\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\\d|3[01]))?)?$"
+                              },
+                              "end_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^\\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\\d|3[01]))?)?$"
+                              }
+                            }
+                          }
+                        },
+                        "skills": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "level",
+                              "years"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "level": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "years": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        },
+                        "certifications": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "issuer",
+                              "issued_date",
+                              "expiry_date"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "issuer": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "issued_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^\\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\\d|3[01]))?)?$"
+                              },
+                              "expiry_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^\\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\\d|3[01]))?)?$"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/internal/v1/cv/build": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "profile"
+                ],
+                "properties": {
+                  "profile": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "cv"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cv": {
+                      "type": "object",
+                      "required": [
+                        "summary",
+                        "sections",
+                        "missing_info"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "summary": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sections": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "heading",
+                              "content"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "heading": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "content": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            }
+                          }
+                        },
+                        "missing_info": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/internal/v1/jobs/analyze": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "responsibilities": {
+                    "type": "string"
+                  },
+                  "qualifications": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "cleaned_description",
+                    "suggested_indicators"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cleaned_description": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "suggested_indicators": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "description",
+                          "weight",
+                          "is_mandatory"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "skill",
+                              "experience",
+                              "technical",
+                              "education",
+                              "certification",
+                              "special"
+                            ]
+                          },
+                          "description": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "weight": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "is_mandatory": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "minItems": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/internal/v1/embeddings": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "purpose",
+                  "text"
+                ],
+                "properties": {
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "cv",
+                      "job"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "dimension",
+                    "embedding"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "dimension": {
+                      "type": "integer"
+                    },
+                    "embedding": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/internal/v1/match/evaluate-indicators": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "job_id",
+                  "criteria",
+                  "candidate"
+                ],
+                "properties": {
+                  "job_id": {
+                    "type": "string"
+                  },
+                  "criteria": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "candidate": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "indicators"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "indicators": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "criterion_id",
+                          "score",
+                          "reason",
+                          "evidence"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "criterion_id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "score": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "evidence": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/internal/v1/applications/cover-letter": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "cv_summary",
+                  "job"
+                ],
+                "properties": {
+                  "cv_summary": {
+                    "type": "string"
+                  },
+                  "job": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "text"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/internal/v1/assistant/cv-analysis": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "cv_text"
+                ],
+                "properties": {
+                  "cv_text": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "analysis"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "analysis": {
+                      "type": "object",
+                      "required": [
+                        "strengths",
+                        "gaps",
+                        "suggestions"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "strengths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "gaps": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "suggestions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/internal/v1/assistant/interview/questions": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "position"
+                ],
+                "properties": {
+                  "position": {
+                    "type": "string"
+                  },
+                  "job_description": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "questions"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "questions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "minItems": 1,
+                      "maxItems": 10
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/internal/v1/assistant/interview/feedback": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "position",
+                  "question",
+                  "answer"
+                ],
+                "properties": {
+                  "position": {
+                    "type": "string"
+                  },
+                  "question": {
+                    "type": "string"
+                  },
+                  "answer": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "feedback",
+                    "strengths",
+                    "improvements"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "feedback": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "strengths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "improvements": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/internal/v1/assistant/chat": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "message",
+                  "profile_context"
+                ],
+                "properties": {
+                  "message": {
+                    "type": "string"
+                  },
+                  "profile_context": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "answer"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "answer": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/internal/v1/claims/split": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "cv_text"
+                ],
+                "properties": {
+                  "cv_text": {
+                    "type": "string"
+                  },
+                  "parsed_data": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "claims"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "claims": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "claim_type",
+                          "claim_text",
+                          "source_quote"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "claim_type": {
+                            "type": "string",
+                            "enum": [
+                              "skill",
+                              "experience",
+                              "education",
+                              "certification"
+                            ]
+                          },
+                          "claim_text": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "source_quote": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/internal/v1/agent/propose": {
+      "post": {
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "message",
+                  "tools",
+                  "step_limit"
+                ],
+                "properties": {
+                  "message": {
+                    "type": "string"
+                  },
+                  "context": {
+                    "type": "object"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "description",
+                        "risk_class",
+                        "arguments_schema"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "risk_class": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "draft",
+                            "sensitive"
+                          ]
+                        },
+                        "arguments_schema": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  },
+                  "step_limit": {
+                    "type": "integer",
+                    "maximum": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "model_version",
+                    "proposals"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "model_version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "proposals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "tool_name",
+                          "arguments"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "tool_name": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "arguments": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      "maxItems": 8
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED"
+          },
+          "422": {
+            "description": "AI_OUTPUT_INVALID"
+          },
+          "503": {
+            "description": "AI_UNAVAILABLE"
+          }
+        }
+      }
+    }
+  }
+}
