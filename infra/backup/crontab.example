@@ -1,0 +1,11 @@
+# Contoh /etc/cron.d/bridge-db-backup — backup harian DB Bridge (RPO 24 jam, T-ARC-12).
+# Sesuaikan user `bridge`, path repo /opt/bridge, /etc/bridge/backup.env, dan direktori log.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Backup harian 01:15 UTC; flock mencegah dua proses backup tumpang tindih.
+15 1 * * * bridge /usr/bin/flock -n /tmp/bridge-db-backup.lock /bin/bash -c 'set -a; . /etc/bridge/backup.env; set +a; cd /opt/bridge && scripts/backend/backup-db.sh >> /var/log/bridge/backup-db.log 2>&1'
+
+# Opsional: restore drill mingguan ke database terisolasi (RTO <= 4 jam).
+# Simpan RESTORE_DATABASE_URL di env terpisah yang menunjuk DB drill, bukan produksi.
+# 30 2 * * 0 bridge /usr/bin/flock -n /tmp/bridge-restore-drill.lock /bin/bash -c 'set -a; . /etc/bridge/backup.env; . /etc/bridge/restore-drill.env; set +a; cd /opt/bridge && scripts/backend/restore-drill.sh >> /var/log/bridge/restore-drill.log 2>&1'

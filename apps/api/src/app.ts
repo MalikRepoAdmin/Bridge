@@ -1,11 +1,20 @@
-import express, { type Express } from 'express';
+import express, { type Express, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import pino, { type Logger } from 'pino';
+import pino, {
+  type DestinationStream,
+  type Logger,
+  type LoggerOptions,
+} from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { AppEnv } from '@bridge/config';
-import { AppError, type TaskQueuePort } from '@bridge/shared';
+import {
+  AlertManager,
+  AppError,
+  MetricsRegistry,
+  type TaskQueuePort,
+} from '@bridge/shared';
 import { createAuthService, createPrismaAuthRepository, type AuthService } from '@bridge/auth';
 import { createDatabaseClient } from '@bridge/database';
 import { createLazyTaskQueue, type TaskLogger } from '@bridge/queue';
@@ -13,19 +22,44 @@ import { requestIdMiddleware } from './http/middleware/request-id.js';
 import { notFoundHandler } from './http/middleware/not-found.js';
 import { errorHandler } from './http/middleware/error-handler.js';
 import { csrfProtection } from './http/middleware/csrf.js';
+import { httpObservabilityMiddleware } from './http/middleware/http-metrics.js';
 import { healthRouter } from './http/routes/health.js';
+import { metricsRouter } from './http/routes/metrics.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createTasksRouter } from './modules/tasks/tasks.routes.js';
+import { createApiAlertManager } from './observability/alerts.js';
 
-export function createLogger(env: AppEnv): Logger {
-  return pino({
+export function createLogger(env: AppEnv, destination?: DestinationStream): Logger {
+  const options: LoggerOptions = {
     level: env.LOG_LEVEL,
     base: { service: env.APP_NAME },
+    timestamp: () => `,"timestamp":"${new Date().toISOString()}"`,
+    formatters: {
+      level: (label) => ({ level: label }),
+    },
     redact: {
-      paths: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
+      paths: [
+        'password',
+        'token',
+        'secret',
+        'authorization',
+        'cookie',
+        '*.password',
+        '*.token',
+        '*.secret',
+        '*.authorization',
+        '*.cookie',
+        'req.headers.cookie',
+        'req.headers.authorization',
+        'res.headers["set-cookie"]',
+        'headers.authorization',
+        'headers.cookie',
+      ],
       censor: '[REDACTED]',
     },
-  });
+  };
+
+  return destination ? pino(options, destination) : pino(options);
 }
 
 export function createTaskLogger(logger: Logger): TaskLogger {
@@ -40,28 +74,69 @@ export function createTaskLogger(logger: Logger): TaskLogger {
 export interface CreateAppDependencies {
   authService?: AuthService;
   taskQueue?: TaskQueuePort;
+  metricsRegistry?: MetricsRegistry;
+  alertManager?: AlertManager;
+  logger?: Logger;
 }
 
 export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Express {
   const app = express();
   app.disable('x-powered-by');
 
+  const logger = deps.logger ?? createLogger(env);
+  const metricsRegistry =
+    deps.metricsRegistry ?? new MetricsRegistry({ service: env.APP_NAME });
+  const alertManager =
+    deps.alertManager ?? createApiAlertManager(env, metricsRegistry, logger);
+
   // 1. Request ID paling awal agar dipakai logger dan semua respons.
   app.use(requestIdMiddleware);
 
-  // 2. Log terstruktur JSON yang menyertakan request_id (NFR-OBS-01).
-  const logger = createLogger(env);
+  // 2. Log terstruktur JSON yang menyertakan field kanonik (NFR-OBS-01).
   app.use(
     pinoHttp({
       logger,
-      genReqId: (req) => (req as { requestId?: string }).requestId ?? 'unknown',
-      customProps: (req) => ({
-        request_id: (req as { requestId?: string }).requestId ?? 'unknown',
-      }),
+      genReqId: (rawReq) => (rawReq as { requestId?: string }).requestId ?? 'unknown',
+      customProps: (rawReq, rawRes) => {
+        const req = rawReq as unknown as Request;
+        const res = rawRes as unknown as Response;
+        const errorCode = res.locals?.errorCode;
+        const receivedAt = typeof req.receivedAt === 'number' ? req.receivedAt : Date.now();
+
+        return {
+          request_id: req.requestId ?? 'unknown',
+          ...(req.user?.id ? { user_id: req.user.id } : {}),
+          duration_ms: Math.max(0, Date.now() - receivedAt),
+          ...(typeof errorCode === 'string' ? { error_code: errorCode } : {}),
+          status: res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'failed' : 'success',
+        };
+      },
+      serializers: {
+        req: (rawReq: { method?: string; url?: string }) => ({
+          method: rawReq.method,
+          path: (rawReq.url ?? '').split('?')[0],
+        }),
+        res: (rawRes: { statusCode?: number }) => ({
+          status_code: rawRes.statusCode,
+        }),
+      },
+      customLogLevel: (req, res, error) => {
+        if (error || res.statusCode >= 500) return 'error';
+        if (res.statusCode >= 400) return 'warn';
+        return 'info';
+      },
     }),
   );
 
-  // 3. Header keamanan standar dan CORS allowlist (NFR-SEC-09).
+  // 3. Metrik latensi/galat API + evaluasi alert laju galat.
+  app.use(
+    httpObservabilityMiddleware({
+      registry: metricsRegistry,
+      alerts: alertManager,
+    }),
+  );
+
+  // 4. Header keamanan standar dan CORS allowlist (NFR-SEC-09).
   app.use(helmet());
 
   const allowedOrigins = env.CORS_ORIGINS.split(',')
@@ -84,15 +159,16 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     }),
   );
 
-  // 4. Parser cookie & JSON global (upload multipart CV ditangani terpisah di modul CV).
+  // 5. Parser cookie & JSON global (upload multipart CV ditangani terpisah di modul CV).
   app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
 
-  // 5. Proteksi CSRF double-submit untuk request yang mengubah state (NFR-SEC-09).
+  // 6. Proteksi CSRF double-submit untuk request yang mengubah state (NFR-SEC-09).
   app.use(csrfProtection());
 
-  // 6. Routes.
+  // 7. Routes.
   app.use(healthRouter(env.APP_NAME));
+  app.use(metricsRouter(metricsRegistry));
 
   const authService =
     deps.authService ??
@@ -113,7 +189,7 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
   app.use('/api/v1/tasks', createTasksRouter(taskQueue, authService));
   // Modul berikutnya dipasang di sini: /me, /jobs, dst.
 
-  // 7. 404 dan error handler harus didaftarkan paling akhir.
+  // 8. 404 dan error handler harus didaftarkan paling akhir.
   app.use(notFoundHandler);
   app.use(errorHandler);
 

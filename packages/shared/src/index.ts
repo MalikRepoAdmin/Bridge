@@ -1,4 +1,6 @@
 export * from './task-queue.js';
+export * from './file-storage.js';
+export * from './observability/index.js';
 
 export type ErrorCode =
   | 'VALIDATION_ERROR'
@@ -77,6 +79,20 @@ export class AppError extends Error {
 
   static rateLimited(message = 'Terlalu banyak permintaan', details: ErrorDetail[] = []): AppError {
     return new AppError('RATE_LIMITED', message, { status: 429, details });
+  }
+
+  static unsupportedMediaType(
+    message = 'Tipe berkas tidak didukung.',
+    details: ErrorDetail[] = [],
+  ): AppError {
+    return new AppError('UNSUPPORTED_MEDIA_TYPE', message, { status: 415, details });
+  }
+
+  static payloadTooLarge(
+    message = 'Ukuran berkas melebihi batas.',
+    details: ErrorDetail[] = [],
+  ): AppError {
+    return new AppError('PAYLOAD_TOO_LARGE', message, { status: 413, details });
   }
 
   static internal(message = 'Terjadi kesalahan internal.'): AppError {

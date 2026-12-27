@@ -1,5 +1,12 @@
 import { UnrecoverableError, Worker } from 'bullmq';
-import { AppError } from '@bridge/shared';
+import {
+  AppError,
+  aiUsageLogFields,
+  sanitizeAiUsageRecord,
+  type AiUsageRecord,
+  type AlertManager,
+  type MetricsRegistry,
+} from '@bridge/shared';
 import { resolveRedisConnection, type RedisConnectionConfig } from './connection.js';
 import { DeadLetterQueue, type DeadLetterData } from './dlq.js';
 import { TaskTimeoutError } from './errors.js';
@@ -144,6 +151,54 @@ export interface TaskWorkerMetrics {
   deadLettered: number;
 }
 
+interface AttemptUsage {
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  modelVersion?: string;
+  hasData: boolean;
+}
+
+function createAttemptUsage(): AttemptUsage {
+  return { inputTokens: 0, outputTokens: 0, costUsd: 0, hasData: false };
+}
+
+function mergeAttemptUsage(target: AttemptUsage, record: AiUsageRecord): void {
+  if (record.modelVersion) {
+    target.modelVersion = record.modelVersion;
+    target.hasData = true;
+  }
+  if (record.inputTokens !== undefined) {
+    target.inputTokens += record.inputTokens;
+    target.hasData = true;
+  }
+  if (record.outputTokens !== undefined) {
+    target.outputTokens += record.outputTokens;
+    target.hasData = true;
+  }
+  if (record.costUsd !== undefined) {
+    target.costUsd += record.costUsd;
+    target.hasData = true;
+  }
+  if (
+    record.latencyMs !== undefined ||
+    record.success !== undefined ||
+    record.errorCode !== undefined
+  ) {
+    target.hasData = true;
+  }
+}
+
+function attemptUsageLogFields(usage: AttemptUsage | undefined): Record<string, string | number> {
+  if (!usage?.hasData) return {};
+  return aiUsageLogFields({
+    modelVersion: usage.modelVersion,
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    costUsd: usage.costUsd,
+  });
+}
+
 export interface TaskWorkerOptions extends RedisConnectionConfig {
   handlers: TaskHandlers;
   queueName?: string;
@@ -152,6 +207,10 @@ export interface TaskWorkerOptions extends RedisConnectionConfig {
   policies?: TaskPolicyOverrides;
   logger?: TaskLogger;
   serviceName?: string;
+  /** Registry metrik Prometheus/JSON (NFR-OBS-02). */
+  metricsRegistry?: MetricsRegistry;
+  /** Mesin alert DLQ/biaya LLM (NFR-OBS-03). */
+  alertManager?: AlertManager;
   /** DLQ yang disuntikkan; bila kosong worker membuat dan memiliki DLQ sendiri. */
   dlq?: DeadLetterQueue;
   /** Hook metrik/alert saat tugas masuk DLQ. */
@@ -179,6 +238,26 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
   const logger = options.logger;
   const serviceName = options.serviceName ?? 'bridge-worker';
   const concurrency = options.concurrency ?? 1;
+  const registry = options.metricsRegistry;
+  const alertManager = options.alertManager;
+
+  const attemptUsage = new Map<string, AttemptUsage>();
+  const taskOutcomes = new Map<string, { success: number; failed: number }>();
+
+  function recordTaskOutcome(taskName: string, outcome: 'success' | 'failed'): void {
+    if (!registry) return;
+    const current = taskOutcomes.get(taskName) ?? { success: 0, failed: 0 };
+    current[outcome] += 1;
+    taskOutcomes.set(taskName, current);
+    const total = current.success + current.failed;
+    if (total > 0) {
+      registry.setGauge(
+        'bridge_task_failure_rate',
+        { task_name: taskName },
+        current.failed / total,
+      );
+    }
+  }
 
   const dlq =
     options.dlq ??
@@ -225,6 +304,74 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
 
       const policy = resolveTaskPolicy(name, options.policies);
       const maxAttempts = job.opts.attempts ?? policy.attempts;
+      const usageKey = job.id ?? envelope.taskId;
+      const usageState = createAttemptUsage();
+      attemptUsage.set(usageKey, usageState);
+
+      const recordAiUsage = (rawUsage: AiUsageRecord): void => {
+        const record = sanitizeAiUsageRecord(rawUsage);
+        if (Object.keys(record).length === 0) return;
+
+        mergeAttemptUsage(usageState, record);
+        const success = record.success !== false;
+
+        registry?.increment('bridge_ai_calls_total', {
+          task_name: name,
+          status: success ? 'success' : 'failed',
+        });
+
+        if (record.latencyMs !== undefined) {
+          registry?.observe(
+            'bridge_ai_call_duration_seconds',
+            { task_name: name },
+            record.latencyMs / 1000,
+          );
+        }
+
+        if (record.inputTokens !== undefined && record.inputTokens > 0) {
+          registry?.increment(
+            'bridge_ai_tokens_total',
+            { task_name: name, direction: 'input' },
+            record.inputTokens,
+          );
+        }
+
+        if (record.outputTokens !== undefined && record.outputTokens > 0) {
+          registry?.increment(
+            'bridge_ai_tokens_total',
+            { task_name: name, direction: 'output' },
+            record.outputTokens,
+          );
+        }
+
+        if (record.costUsd !== undefined && record.costUsd > 0) {
+          registry?.increment('bridge_ai_cost_usd_total', { task_name: name }, record.costUsd);
+          alertManager?.recordLlmCost({
+            costUsd: record.costUsd,
+            taskId: envelope.taskId,
+            taskName: name,
+            requestId: envelope.requestId,
+            modelVersion: record.modelVersion,
+          });
+        }
+
+        logger?.info(
+          {
+            timestamp: new Date().toISOString(),
+            event: 'ai_usage_recorded',
+            service: serviceName,
+            task_id: envelope.taskId,
+            task_name: name,
+            request_id: envelope.requestId,
+            user_id: envelope.userId,
+            status: success ? 'success' : 'failed',
+            ...(record.errorCode ? { error_code: record.errorCode } : {}),
+            ...(record.latencyMs !== undefined ? { duration_ms: record.latencyMs } : {}),
+            ...aiUsageLogFields(record),
+          },
+          'ai_usage_recorded',
+        );
+      };
 
       try {
         return await executeWithTimeout(
@@ -240,6 +387,7 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
               attempt: job.attemptsMade + 1,
               maxAttempts,
               signal,
+              recordAiUsage,
             };
 
             return Promise.resolve(handler(envelope.payload, context));
@@ -259,8 +407,26 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
   worker.on('completed', (job) => {
     metrics.completed += 1;
     const envelope = isTaskEnvelope(job.data) ? job.data : undefined;
+    const usageKey = job.id ?? envelope?.taskId;
+    const usage = usageKey ? attemptUsage.get(usageKey) : undefined;
+    if (usageKey) attemptUsage.delete(usageKey);
+
     const durationMs =
       job.processedOn !== undefined ? (job.finishedOn ?? Date.now()) - job.processedOn : undefined;
+    const taskName = envelope?.name ?? job.name;
+
+    registry?.increment('bridge_task_executions_total', {
+      task_name: taskName,
+      status: 'success',
+    });
+    if (durationMs !== undefined) {
+      registry?.observe(
+        'bridge_task_duration_seconds',
+        { task_name: taskName },
+        Math.max(0, durationMs) / 1000,
+      );
+    }
+    recordTaskOutcome(taskName, 'success');
 
     logger?.info(
       {
@@ -273,6 +439,7 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
         user_id: envelope?.userId,
         status: 'success',
         duration_ms: durationMs,
+        ...attemptUsageLogFields(usage),
       },
       'task_completed',
     );
@@ -288,6 +455,7 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
           event: 'task_failed',
           service: serviceName,
           previous_state: prev,
+          status: 'failed',
           error_code: extractErrorCode(err),
           error_name: err.name,
           error_message: formatErrorMessage(err, 'Tugas gagal'),
@@ -298,6 +466,11 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
     }
 
     const envelope = isTaskEnvelope(job.data) ? job.data : undefined;
+    const taskName = envelope?.name ?? job.name;
+    const usageKey = job.id ?? envelope?.taskId;
+    const usage = usageKey ? attemptUsage.get(usageKey) : undefined;
+    if (usageKey) attemptUsage.delete(usageKey);
+
     const attemptsMade = job.attemptsMade;
     const maxAttempts = job.opts.attempts ?? 1;
     const unrecoverable = isUnrecoverableError(err);
@@ -307,6 +480,14 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
     const errorMessage = formatErrorMessage(err, 'Tugas gagal');
     const durationMs =
       job.processedOn !== undefined ? (job.finishedOn ?? Date.now()) - job.processedOn : undefined;
+
+    if (durationMs !== undefined) {
+      registry?.observe(
+        'bridge_task_duration_seconds',
+        { task_name: taskName },
+        Math.max(0, durationMs) / 1000,
+      );
+    }
 
     const logContext = {
       timestamp: new Date().toISOString(),
@@ -318,16 +499,23 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
       attempts_made: attemptsMade,
       max_attempts: maxAttempts,
       duration_ms: durationMs,
+      status: 'failed',
       error_code: errorCode,
       error_name: err.name,
+      ...attemptUsageLogFields(usage),
     };
 
     if (!finalFailure) {
       metrics.retried += 1;
+      registry?.increment('bridge_task_executions_total', {
+        task_name: taskName,
+        status: 'retry',
+      });
       logger?.warn(
         {
           ...logContext,
           event: 'task_retry_scheduled',
+          status: 'retrying',
           next_delay_ms: job.delay,
           error_message: errorMessage,
         },
@@ -337,6 +525,7 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
     }
 
     const failedAt = new Date().toISOString();
+    const failureReason = unrecoverable ? 'unrecoverable' : 'max_attempts_exhausted';
     const dlqData: DeadLetterData = {
       taskId: job.id ?? envelope?.taskId ?? 'unknown',
       name: envelope?.name ?? job.name,
@@ -347,7 +536,7 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
       payload: envelope?.payload,
       failure: {
         failedAt,
-        reason: unrecoverable ? 'unrecoverable' : 'max_attempts_exhausted',
+        reason: failureReason,
         attemptsMade,
         maxAttempts,
         errorName: err.name,
@@ -355,6 +544,16 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
         errorMessage: errorMessage.slice(0, 1000),
       },
     };
+
+    registry?.increment('bridge_task_executions_total', {
+      task_name: taskName,
+      status: 'failed',
+    });
+    registry?.increment('bridge_task_failures_total', {
+      task_name: taskName,
+      reason: failureReason,
+    });
+    recordTaskOutcome(taskName, 'failed');
 
     logger?.error(
       {
@@ -370,6 +569,32 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
       try {
         await dlq.add(dlqData);
         metrics.deadLettered += 1;
+
+        let dlqDepth = 1;
+        try {
+          dlqDepth = await dlq.depth();
+        } catch {
+          dlqDepth = 1;
+        }
+
+        registry?.increment('bridge_dlq_jobs_added_total', {
+          queue: dlq.queueName,
+          task_name: dlqData.name,
+          reason: dlqData.failure.reason,
+        });
+        registry?.setGauge('bridge_dlq_depth', { queue: dlq.queueName }, dlqDepth);
+
+        alertManager?.recordDlq(
+          {
+            queue: dlq.queueName,
+            taskId: dlqData.taskId,
+            taskName: dlqData.name,
+            requestId: dlqData.requestId,
+            reason: dlqData.failure.reason,
+            errorCode: dlqData.failure.errorCode,
+          },
+          dlqDepth,
+        );
 
         logger?.error(
           {
@@ -392,6 +617,7 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
                 service: serviceName,
                 task_id: dlqData.taskId,
                 request_id: dlqData.requestId,
+                error_code: 'DLQ_HOOK_FAILED',
                 error_name: hookErr instanceof Error ? hookErr.name : 'Error',
                 error_message: formatErrorMessage(hookErr, 'Hook DLQ gagal'),
               },
@@ -407,6 +633,7 @@ export function createTaskWorker(options: TaskWorkerOptions): TaskWorkerHandle {
             service: serviceName,
             task_id: dlqData.taskId,
             request_id: dlqData.requestId,
+            error_code: 'DLQ_COPY_FAILED',
             error_name: dlqErr instanceof Error ? dlqErr.name : 'Error',
             error_message: formatErrorMessage(dlqErr, 'Gagal menyalin tugas ke DLQ'),
           },

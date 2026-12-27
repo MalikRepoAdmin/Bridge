@@ -86,6 +86,16 @@ export class DeadLetterQueue {
     return Object.values(counts).reduce((total, value) => total + value, 0);
   }
 
+  /** Kedalaman DLQ yang belum diproses (waiting/delayed/prioritized/active). */
+  async depth(): Promise<number> {
+    const counts = await this.queue.getJobCounts();
+    const pendingStates = new Set(['waiting', 'delayed', 'prioritized', 'waiting-children', 'active']);
+    return Object.entries(counts).reduce(
+      (total, [state, value]) => (pendingStates.has(state) ? total + value : total),
+      0,
+    );
+  }
+
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
