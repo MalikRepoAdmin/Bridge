@@ -154,13 +154,16 @@ export class TaskProducer implements TaskQueuePort {
       return null;
     }
 
-    const job = await this.queue.getJob(taskId);
-    if (!job) {
+    // Baca state lebih dulu, lalu ambil job. Dengan urutan ini, saat state sudah
+    // `completed`/`failed`, `getJob` pasti membaca `returnvalue`/`failedReason`
+    // yang sudah final (menghindari race job aktif → selesai di antara dua call).
+    const status = mapJobStateToTaskStatus(await this.queue.getJobState(taskId));
+    if (!status) {
       return null;
     }
 
-    const status = mapJobStateToTaskStatus(await job.getState());
-    if (!status) {
+    const job = await this.queue.getJob(taskId);
+    if (!job) {
       return null;
     }
 
