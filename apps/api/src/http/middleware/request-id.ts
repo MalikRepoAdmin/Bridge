@@ -8,6 +8,7 @@ export function requestIdMiddleware(req: Request, res: Response, next: NextFunct
   const requestId = incoming && SAFE_REQUEST_ID.test(incoming) ? incoming : randomUUID();
 
   req.requestId = requestId;
+  req.receivedAt = Date.now();
   res.setHeader('X-Request-ID', requestId);
   next();
 }

@@ -30,7 +30,8 @@ satu antrean utama `bridge-tasks` dan satu antrean gagal `bridge-tasks-dlq`.
 - Job selesai disimpan 24 jam / maksimal 1000 job (`removeOnComplete`).
 - Gagal permanen / habis retry → disalin ke `bridge-tasks-dlq` + log terstruktur
   (`task_moved_to_dlq`) + hook `onDeadLetter` untuk metrik/alert dan menandai
-  status entitas tertunda/gagal.
+  status entitas tertunda/gagal. `metricsRegistry`/`alertManager` opsional (dari
+  `@bridge/shared`) mencatat metrik tugas/DLQ/AI dan memicu alert DLQ/biaya.
 - Error permanen (validasi 4xx, file rusak, akses ditolak) dilempar sebagai
   `UnrecoverableError` (atau `AppError` 4xx non-408/429 yang otomatis dinormalisasi)
   sehingga tidak di-retry, tetapi tetap masuk DLQ.
@@ -57,6 +58,7 @@ import {
   UnrecoverableError,
   type TaskHandlers,
 } from '@bridge/queue';
+import { parseAiUsageHeaders } from '@bridge/shared';
 
 // Producer (apps/api)
 const producer = createTaskProducer({ redisUrl: process.env.REDIS_URL });
@@ -75,7 +77,13 @@ const handlers: TaskHandlers = {
     if (!payload.cvId) {
       throw new UnrecoverableError('cvId tidak valid');
     }
-    // panggil core/cv → backend-ai, kembalikan hasil JSON-serializable
+    // panggil core/cv → backend-ai; catat pemakaian AI dari header X-AI-*
+    ctx.recordAiUsage({
+      ...parseAiUsageHeaders(response.headers),
+      latencyMs: Date.now() - startedAt,
+      success: true,
+    });
+    // kembalikan hasil JSON-serializable
     return { parsed: true };
   },
 };
@@ -114,3 +122,4 @@ tugas atau `admin` yang boleh melihat status.
 | `REDIS_URL` | `redis://localhost:6379` | Koneksi Redis untuk BullMQ |
 | `WORKER_CONCURRENCY` | `5` | Konkurensi worker umum |
 | `MATCH_WORKER_CONCURRENCY` | `2` | Konkurensi worker pool `match` (kuota LLM) |
+| `QUEUE_METRICS_INTERVAL_MS` | `5000` | Interval polling gauge kedalaman antrean (`createQueueMetricsCollector`) |

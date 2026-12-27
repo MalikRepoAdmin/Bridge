@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MetricsRegistry } from '@bridge/shared';
 import {
   createHealthServer,
   type WorkerHealthSnapshot,
@@ -23,10 +24,18 @@ describe('T-ARC-07 health server worker (liveness/readiness)', () => {
       queue: 'bridge-tasks',
     };
 
+    const metricsRegistry = new MetricsRegistry({ service: env.APP_NAME });
+    metricsRegistry.setGauge('bridge_queue_depth', { queue: 'bridge-tasks' }, 3);
+    metricsRegistry.increment('bridge_task_executions_total', {
+      task_name: 'parse_cv',
+      status: 'success',
+    });
+
     const health = createHealthServer({
       serviceName: env.APP_NAME,
       logger,
       getSnapshot: () => snapshot,
+      metricsRegistry,
       startedAt: Date.now() - 5_000,
     });
 
@@ -104,6 +113,38 @@ describe('T-ARC-07 health server worker (liveness/readiness)', () => {
       expect(generatedId).toMatch(UUID_PATTERN);
       expect(((await unsafeId.json()) as { request_id: string }).request_id).toBe(generatedId);
 
+      const prometheus = await fetch(`${info.baseUrl}/metrics`, {
+        headers: { 'X-Request-ID': 'req-metrics-1' },
+      });
+      expect(prometheus.status).toBe(200);
+      expect(prometheus.headers.get('content-type')).toContain('text/plain');
+      expect(prometheus.headers.get('x-request-id')).toBe('req-metrics-1');
+      const prometheusText = await prometheus.text();
+      expect(prometheusText).toContain('# TYPE bridge_queue_depth gauge');
+      expect(prometheusText).toContain('bridge_queue_depth{queue="bridge-tasks"} 3');
+      expect(prometheusText).toContain(
+        'bridge_task_executions_total{status="success",task_name="parse_cv"} 1',
+      );
+
+      const metricsJson = await fetch(`${info.baseUrl}/metrics?format=json`, {
+        headers: { 'X-Request-ID': 'req-metrics-json' },
+      });
+      expect(metricsJson.status).toBe(200);
+      expect(metricsJson.headers.get('content-type')).toContain('application/json');
+      expect(await metricsJson.json()).toMatchObject({
+        service: 'bridge-worker-health',
+        gauges: [
+          { name: 'bridge_queue_depth', labels: { queue: 'bridge-tasks' }, value: 3 },
+        ],
+        counters: [
+          {
+            name: 'bridge_task_executions_total',
+            labels: { status: 'success', task_name: 'parse_cv' },
+            value: 1,
+          },
+        ],
+      });
+
       const healthLogs = capture.lines().filter((line) => line.event === 'worker_health_request');
       expect(healthLogs.length).toBeGreaterThanOrEqual(6);
       for (const line of healthLogs) {
@@ -113,6 +154,16 @@ describe('T-ARC-07 health server worker (liveness/readiness)', () => {
         expect(typeof line.duration_ms).toBe('number');
         expect(typeof line.request_id).toBe('string');
       }
+
+      const metricsLogs = capture.lines().filter((line) => line.event === 'worker_metrics_request');
+      expect(metricsLogs).toHaveLength(2);
+      expect(metricsLogs[0]).toMatchObject({
+        service: 'bridge-worker-health',
+        method: 'GET',
+        path: '/metrics',
+        status_code: 200,
+        request_id: 'req-metrics-1',
+      });
     } finally {
       await health.close();
     }

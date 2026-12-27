@@ -62,9 +62,20 @@ export function errorHandler(
     }
   } else {
     // Hanya log kesalahan tak terduga; detail internal tidak dikirim ke klien (NFR-SEC-11).
-    req.log?.error({ err, request_id: requestId }, 'unhandled_error');
+    req.log?.error(
+      {
+        event: 'unhandled_error',
+        request_id: requestId,
+        ...(req.user?.id ? { user_id: req.user.id } : {}),
+        duration_ms: Math.max(0, Date.now() - (req.receivedAt ?? Date.now())),
+        error_code: code,
+        err,
+      },
+      'unhandled_error',
+    );
   }
 
+  res.locals.errorCode = code;
   res.setHeader('X-Request-ID', requestId);
   res.status(status).json(buildErrorResponse(code, message, requestId, details));
 }

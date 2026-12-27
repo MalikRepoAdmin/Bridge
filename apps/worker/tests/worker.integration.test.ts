@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { AlertManager, MetricsRegistry, type AlertEvent } from '@bridge/shared';
 import {
+  UnrecoverableError,
   createDeadLetterQueue,
   createTaskProducer,
   type TaskHandlers,
@@ -288,6 +290,377 @@ describe.skipIf(!redisUrl)('T-ARC-07 integrasi runtime worker dengan Redis + Bul
       });
     } finally {
       releaseJob();
+      await runtime.stop('cleanup').catch(() => undefined);
+      await cleanupQueues(url, queueName, dlqQueueName, producer);
+    }
+  }, 20_000);
+
+  it('menampilkan metrik kedalaman antrean, durasi tugas, laju gagal, dan mengirim alert DLQ', async () => {
+    const { queueName, dlqQueueName } = nextNames();
+    const env = makeWorkerEnv({
+      APP_NAME: 'bridge-worker-observability-integ',
+      LOG_LEVEL: 'info',
+      REDIS_URL: url,
+      WORKER_CONCURRENCY: '2',
+      QUEUE_METRICS_INTERVAL_MS: '50',
+      ALERT_DLQ_THRESHOLD: '1',
+    });
+    const capture = createLogCapture();
+    const logger = createWorkerLogger(env, capture.destination);
+    const metricsRegistry = new MetricsRegistry({ service: env.APP_NAME });
+    const alertEvents: AlertEvent[] = [];
+    const alertManager = new AlertManager({
+      service: env.APP_NAME,
+      thresholds: { dlqThreshold: 1, cooldownMs: 0 },
+      sinks: [{ send: (alert) => void alertEvents.push(alert) }],
+      metricsRegistry,
+    });
+
+    const handlers: TaskHandlers = {
+      parse_cv: async () => {
+        throw new UnrecoverableError('Berkas CV rusak');
+      },
+      match: async () => ({ matched: true }),
+      analyze_cv: async () => ({ analyzed: true }),
+    };
+
+    const runtime = createWorkerRuntime({
+      env,
+      handlers,
+      logger,
+      healthPort: 0,
+      healthHost: '127.0.0.1',
+      queueName,
+      dlqQueueName,
+      metricsRegistry,
+      alertManager,
+    });
+    const producer = createTaskProducer({ redisUrl: url, queueName });
+    const deadLetter = createDeadLetterQueue({ redisUrl: url, queueName: dlqQueueName });
+
+    try {
+      const info = await runtime.start();
+      await runtime.waitUntilReady();
+
+      // Job tertunda membuat kedalaman antrean > 0 saat gauge dipoll.
+      await producer.enqueue({
+        name: 'analyze_cv',
+        payload: { cvId: 'cv-delayed-1' },
+        userId: 'user-queue-depth',
+        role: 'seeker',
+        requestId: 'req-queue-depth',
+        idempotencyKey: 'delayed-queue-depth-1',
+        delayMs: 30_000,
+      });
+
+      await waitFor(
+        async () => (metricsRegistry.getGauge('bridge_queue_depth', { queue: queueName }) ?? 0) >= 1,
+        'gauge queue depth',
+      );
+
+      const failedTask = await producer.enqueue({
+        name: 'parse_cv',
+        payload: { cvId: 'cv-dlq-1' },
+        userId: 'user-dlq',
+        role: 'seeker',
+        requestId: 'req-dlq-1',
+        idempotencyKey: 'dlq-alert-1',
+      });
+      const okTask = await producer.enqueue({
+        name: 'match',
+        payload: { jobId: 'job-1', trigger: 'job_published' },
+        userId: 'user-match',
+        role: 'seeker',
+        requestId: 'req-match-1',
+        idempotencyKey: 'match-ok-1',
+      });
+
+      await waitFor(async () => deadLetter.get(failedTask.taskId), 'DLQ entry');
+      await waitFor(async () => {
+        const task = await producer.getTask(okTask.taskId);
+        return task?.status === 'success' ? task : null;
+      }, 'match task success');
+      await waitFor(async () => alertEvents.length >= 1, 'DLQ alert');
+      await waitFor(
+        async () => (metricsRegistry.getGauge('bridge_dlq_depth', { queue: dlqQueueName }) ?? 0) >= 1,
+        'DLQ depth gauge',
+      );
+      await alertManager.flush();
+
+      expect(alertEvents[0]).toMatchObject({
+        type: 'dlq',
+        severity: 'critical',
+        service: env.APP_NAME,
+        task_id: failedTask.taskId,
+        task_name: 'parse_cv',
+        request_id: 'req-dlq-1',
+        error_code: 'UNRECOVERABLE',
+        metric_value: 1,
+        threshold: 1,
+        labels: {
+          queue: dlqQueueName,
+          task_name: 'parse_cv',
+          reason: 'unrecoverable',
+        },
+      });
+
+      const jsonRes = await fetch(`${info.baseUrl}/metrics?format=json`);
+      expect(jsonRes.status).toBe(200);
+      const snapshot = (await jsonRes.json()) as {
+        counters: Array<{ name: string; labels: Record<string, string>; value: number }>;
+        gauges: Array<{ name: string; labels: Record<string, string>; value: number }>;
+        histograms: Array<{
+          name: string;
+          labels: Record<string, string>;
+          count: number;
+          sum: number;
+        }>;
+      };
+
+      expect(snapshot.counters).toContainEqual({
+        name: 'bridge_task_executions_total',
+        labels: { task_name: 'parse_cv', status: 'failed' },
+        value: 1,
+      });
+      expect(snapshot.counters).toContainEqual({
+        name: 'bridge_task_executions_total',
+        labels: { task_name: 'match', status: 'success' },
+        value: 1,
+      });
+      expect(snapshot.counters).toContainEqual({
+        name: 'bridge_task_failures_total',
+        labels: { task_name: 'parse_cv', reason: 'unrecoverable' },
+        value: 1,
+      });
+      expect(snapshot.counters).toContainEqual({
+        name: 'bridge_dlq_jobs_added_total',
+        labels: {
+          queue: dlqQueueName,
+          task_name: 'parse_cv',
+          reason: 'unrecoverable',
+        },
+        value: 1,
+      });
+      expect(snapshot.counters).toContainEqual({
+        name: 'bridge_alerts_total',
+        labels: { alert_type: 'dlq', severity: 'critical' },
+        value: 1,
+      });
+      expect(snapshot.gauges).toContainEqual({
+        name: 'bridge_task_failure_rate',
+        labels: { task_name: 'parse_cv' },
+        value: 1,
+      });
+      expect(snapshot.gauges).toContainEqual({
+        name: 'bridge_task_failure_rate',
+        labels: { task_name: 'match' },
+        value: 0,
+      });
+      expect(snapshot.gauges).toContainEqual({
+        name: 'bridge_dlq_depth',
+        labels: { queue: dlqQueueName },
+        value: 1,
+      });
+      expect(
+        snapshot.gauges.some(
+          (sample) =>
+            sample.name === 'bridge_queue_depth' &&
+            sample.labels.queue === queueName &&
+            sample.value >= 1,
+        ),
+      ).toBe(true);
+      expect(
+        snapshot.histograms.find(
+          (sample) =>
+            sample.name === 'bridge_task_duration_seconds' &&
+            sample.labels.task_name === 'parse_cv',
+        )?.count,
+      ).toBe(1);
+
+      const prometheusRes = await fetch(`${info.baseUrl}/metrics`);
+      expect(prometheusRes.status).toBe(200);
+      const prometheusText = await prometheusRes.text();
+      expect(prometheusText).toContain('# TYPE bridge_queue_depth gauge');
+      expect(prometheusText).toContain('# TYPE bridge_task_duration_seconds histogram');
+      expect(prometheusText).toContain(
+        'bridge_task_failure_rate{task_name="parse_cv"} 1',
+      );
+
+      const lines = capture.lines();
+      expect(lines.find((line) => line.event === 'task_moved_to_dlq')).toMatchObject({
+        service: env.APP_NAME,
+        task_id: failedTask.taskId,
+        task_name: 'parse_cv',
+        request_id: 'req-dlq-1',
+        user_id: 'user-dlq',
+        queue: dlqQueueName,
+        reason: 'unrecoverable',
+        error_code: 'UNRECOVERABLE',
+      });
+    } finally {
+      await runtime.stop('cleanup').catch(() => undefined);
+      await deadLetter.close();
+      await cleanupQueues(url, queueName, dlqQueueName, producer);
+    }
+  }, 20_000);
+
+  it('mencatat token/biaya LLM per tugas dan memicu alert ambang biaya', async () => {
+    const { queueName, dlqQueueName } = nextNames();
+    const env = makeWorkerEnv({
+      APP_NAME: 'bridge-worker-ai-cost-integ',
+      LOG_LEVEL: 'info',
+      REDIS_URL: url,
+      WORKER_CONCURRENCY: '2',
+      ALERT_LLM_COST_THRESHOLD_USD: '0.01',
+      ALERT_LLM_COST_WINDOW_SECONDS: '60',
+    });
+    const capture = createLogCapture();
+    const logger = createWorkerLogger(env, capture.destination);
+    const metricsRegistry = new MetricsRegistry({ service: env.APP_NAME });
+    const alertEvents: AlertEvent[] = [];
+    const alertManager = new AlertManager({
+      service: env.APP_NAME,
+      thresholds: {
+        llmCostThresholdUsd: 0.01,
+        llmCostWindowMs: 60_000,
+        cooldownMs: 60_000,
+      },
+      sinks: [{ send: (alert) => void alertEvents.push(alert) }],
+      metricsRegistry,
+    });
+
+    const handlers: TaskHandlers = {
+      analyze_cv: async (payload, ctx) => {
+        ctx.recordAiUsage({
+          modelVersion: 'model-uji-1',
+          inputTokens: 1_200,
+          outputTokens: 300,
+          costUsd: 0.02,
+          latencyMs: 150,
+          success: true,
+        });
+        return { analyzed: payload.cvId };
+      },
+    };
+
+    const runtime = createWorkerRuntime({
+      env,
+      handlers,
+      logger,
+      healthPort: 0,
+      healthHost: '127.0.0.1',
+      queueName,
+      dlqQueueName,
+      metricsRegistry,
+      alertManager,
+    });
+    const producer = createTaskProducer({ redisUrl: url, queueName });
+
+    try {
+      const info = await runtime.start();
+      await runtime.waitUntilReady();
+
+      const { taskId } = await producer.enqueue({
+        name: 'analyze_cv',
+        payload: { cvId: 'cv-ai-payload-rahasia' },
+        userId: 'user-ai',
+        role: 'seeker',
+        requestId: 'req-ai-1',
+        idempotencyKey: 'ai-cost-1',
+      });
+
+      const task = await waitFor(async () => {
+        const current = await producer.getTask(taskId);
+        return current?.status === 'success' ? current : null;
+      }, 'task success');
+      expect(task.result).toEqual({ analyzed: 'cv-ai-payload-rahasia' });
+
+      await waitFor(async () => alertEvents.length >= 1, 'LLM cost alert');
+      await alertManager.flush();
+
+      expect(alertEvents[0]).toMatchObject({
+        type: 'llm_cost',
+        severity: 'warning',
+        service: env.APP_NAME,
+        task_id: taskId,
+        task_name: 'analyze_cv',
+        request_id: 'req-ai-1',
+        metric_value: 0.02,
+        threshold: 0.01,
+        labels: { task_name: 'analyze_cv', model_version: 'model-uji-1' },
+      });
+
+      const jsonRes = await fetch(`${info.baseUrl}/metrics?format=json`);
+      const snapshot = (await jsonRes.json()) as {
+        counters: Array<{ name: string; labels: Record<string, string>; value: number }>;
+        gauges: Array<{ name: string; labels: Record<string, string>; value: number }>;
+        histograms: Array<{
+          name: string;
+          labels: Record<string, string>;
+          count: number;
+          sum: number;
+        }>;
+      };
+
+      expect(snapshot.counters).toContainEqual({
+        name: 'bridge_ai_tokens_total',
+        labels: { task_name: 'analyze_cv', direction: 'input' },
+        value: 1_200,
+      });
+      expect(snapshot.counters).toContainEqual({
+        name: 'bridge_ai_tokens_total',
+        labels: { task_name: 'analyze_cv', direction: 'output' },
+        value: 300,
+      });
+      expect(snapshot.counters).toContainEqual({
+        name: 'bridge_ai_cost_usd_total',
+        labels: { task_name: 'analyze_cv' },
+        value: 0.02,
+      });
+      expect(snapshot.counters).toContainEqual({
+        name: 'bridge_ai_calls_total',
+        labels: { task_name: 'analyze_cv', status: 'success' },
+        value: 1,
+      });
+      expect(snapshot.counters).toContainEqual({
+        name: 'bridge_alerts_total',
+        labels: { alert_type: 'llm_cost', severity: 'warning' },
+        value: 1,
+      });
+      const aiDuration = snapshot.histograms.find(
+        (sample) =>
+          sample.name === 'bridge_ai_call_duration_seconds' &&
+          sample.labels.task_name === 'analyze_cv',
+      );
+      expect(aiDuration).toMatchObject({ count: 1 });
+      expect(aiDuration?.sum).toBeCloseTo(0.15, 5);
+
+      const lines = capture.lines();
+      expect(lines.find((line) => line.event === 'ai_usage_recorded')).toMatchObject({
+        service: env.APP_NAME,
+        task_id: taskId,
+        task_name: 'analyze_cv',
+        request_id: 'req-ai-1',
+        user_id: 'user-ai',
+        status: 'success',
+        model_version: 'model-uji-1',
+        input_tokens: 1_200,
+        output_tokens: 300,
+        cost_usd: 0.02,
+        duration_ms: 150,
+      });
+      expect(lines.find((line) => line.event === 'task_completed')).toMatchObject({
+        task_id: taskId,
+        task_name: 'analyze_cv',
+        request_id: 'req-ai-1',
+        status: 'success',
+        model_version: 'model-uji-1',
+        input_tokens: 1_200,
+        output_tokens: 300,
+        cost_usd: 0.02,
+      });
+      expect(capture.raw()).not.toContain('cv-ai-payload-rahasia');
+    } finally {
       await runtime.stop('cleanup').catch(() => undefined);
       await cleanupQueues(url, queueName, dlqQueueName, producer);
     }
