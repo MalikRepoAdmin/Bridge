@@ -7,7 +7,7 @@ import {
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Logger } from 'pino';
-import { buildErrorResponse } from '@bridge/shared';
+import { buildErrorResponse, type MetricsRegistry } from '@bridge/shared';
 import { errorLogFields } from './logger.js';
 
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
@@ -26,6 +26,8 @@ export interface HealthServerOptions {
   serviceName: string;
   logger: Logger;
   getSnapshot: () => WorkerHealthSnapshot;
+  /** Registry metrik untuk endpoint `GET /metrics` (NFR-OBS-02). */
+  metricsRegistry?: MetricsRegistry;
   startedAt?: number;
 }
 
@@ -84,17 +86,34 @@ export function createHealthServer(options: HealthServerOptions): HealthServerHa
     res.end(payload);
   }
 
+  function sendText(
+    res: ServerResponse,
+    statusCode: number,
+    requestId: string,
+    contentType: string,
+    payload: string,
+  ): void {
+    res.statusCode = statusCode;
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Length', Buffer.byteLength(payload));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Request-ID', requestId);
+    res.end(payload);
+  }
+
   function handleRequest(req: IncomingMessage, res: ServerResponse): void {
     const started = Date.now();
     const requestId = resolveRequestId(req);
     const method = req.method ?? 'GET';
 
-    let pathname = '/';
+    let parsedUrl: URL;
     try {
-      pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+      parsedUrl = new URL(req.url ?? '/', 'http://localhost');
     } catch {
-      pathname = '/';
+      parsedUrl = new URL('/', 'http://localhost');
     }
+    const pathname = parsedUrl.pathname;
 
     const snapshot = options.getSnapshot();
     const uptimeSeconds = Math.floor((Date.now() - startedAt) / 1000);
@@ -127,6 +146,34 @@ export function createHealthServer(options: HealthServerOptions): HealthServerHa
           redis: snapshot.redisReady ? 'ok' : 'unavailable',
         },
       });
+    } else if (method === 'GET' && pathname === '/metrics') {
+      statusCode = 200;
+      const registry = options.metricsRegistry;
+      if (!registry) {
+        sendText(res, statusCode, requestId, 'text/plain; version=0.0.4; charset=utf-8', '');
+      } else {
+        const accept = String(req.headers.accept ?? '');
+        const wantsJson =
+          parsedUrl.searchParams.get('format') === 'json' ||
+          accept.includes('application/json');
+
+        if (wantsJson) {
+          sendJson(
+            res,
+            statusCode,
+            requestId,
+            registry.snapshot() as unknown as Record<string, unknown>,
+          );
+        } else {
+          sendText(
+            res,
+            statusCode,
+            requestId,
+            'text/plain; version=0.0.4; charset=utf-8',
+            registry.toPrometheus(),
+          );
+        }
+      }
     } else {
       const errorBody = buildErrorResponse('NOT_FOUND', 'Sumber daya tidak ditemukan', requestId);
       sendJson(res, statusCode, requestId, errorBody as unknown as Record<string, unknown>);
@@ -134,14 +181,14 @@ export function createHealthServer(options: HealthServerOptions): HealthServerHa
 
     logger.debug(
       {
-        event: 'worker_health_request',
+        event: pathname === '/metrics' ? 'worker_metrics_request' : 'worker_health_request',
         method,
         path: pathname,
         status_code: statusCode,
         request_id: requestId,
         duration_ms: Date.now() - started,
       },
-      'worker_health_request',
+      pathname === '/metrics' ? 'worker_metrics_request' : 'worker_health_request',
     );
   }
 

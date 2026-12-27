@@ -10,3 +10,4 @@ export * from './dlq.js';
 export * from './producer.js';
 export * from './lazy.js';
 export * from './worker.js';
+export * from './queue-metrics.js';

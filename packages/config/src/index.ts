@@ -2,6 +2,23 @@ import { z } from 'zod';
 
 const logLevelSchema = z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']);
 
+const optionalUrlSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().url().optional(),
+);
+
+const observabilityEnvShape = {
+  ALERT_WEBHOOK_URL: optionalUrlSchema,
+  ALERT_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(300),
+  ALERT_ERROR_RATE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.05),
+  ALERT_ERROR_RATE_MIN_REQUESTS: z.coerce.number().int().positive().default(20),
+  ALERT_ERROR_RATE_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+  ALERT_DLQ_THRESHOLD: z.coerce.number().int().positive().default(1),
+  ALERT_LLM_COST_THRESHOLD_USD: z.coerce.number().nonnegative().default(5),
+  ALERT_LLM_COST_WINDOW_SECONDS: z.coerce.number().int().positive().default(3600),
+  QUEUE_METRICS_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
+};
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -20,6 +37,7 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().min(1).optional(),
   CLOUDINARY_CV_FOLDER: z.string().min(1).default('bridge/cvs'),
   SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
+  ...observabilityEnvShape,
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -38,6 +56,7 @@ const workerEnvSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().min(1).optional(),
   CLOUDINARY_CV_FOLDER: z.string().min(1).default('bridge/cvs'),
   SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
+  ...observabilityEnvShape,
 });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;

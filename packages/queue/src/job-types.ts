@@ -1,3 +1,5 @@
+import type { AiUsageRecord } from '@bridge/shared';
+
 /** 12 jenis tugas antrean (SRS §2.7.5, TRD-00 §5.1).
  * Nama dan jumlah jenis tugas mengikuti daftar resmi tersebut.
  */
@@ -222,6 +224,12 @@ export interface TaskContext<N extends JobName = JobName> {
   maxAttempts: number;
   /** AbortSignal yang dibatalkan saat batas waktu tercapai atau worker ditutup. */
   signal: AbortSignal;
+  /**
+   * Mencatat pemakaian satu panggilan AI (token, biaya, model, latensi) ke
+   * log JSON + metrik + alert biaya. Handler cukup memanggil ini dengan hasil
+   * `parseAiUsageHeaders(response.headers)` tanpa menulis payload/isi CV.
+   */
+  recordAiUsage(usage: AiUsageRecord): void;
 }
 
 export type TaskHandler<N extends JobName = JobName> = (

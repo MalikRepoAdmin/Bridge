@@ -14,6 +14,14 @@ describe('T-ARC-07 konfigurasi environment worker', () => {
       MATCH_WORKER_CONCURRENCY: 2,
       CLOUDINARY_CV_FOLDER: 'bridge/cvs',
       SIGNED_URL_TTL_SECONDS: 300,
+      ALERT_COOLDOWN_SECONDS: 300,
+      ALERT_ERROR_RATE_THRESHOLD: 0.05,
+      ALERT_ERROR_RATE_MIN_REQUESTS: 20,
+      ALERT_ERROR_RATE_WINDOW_SECONDS: 60,
+      ALERT_DLQ_THRESHOLD: 1,
+      ALERT_LLM_COST_THRESHOLD_USD: 5,
+      ALERT_LLM_COST_WINDOW_SECONDS: 3600,
+      QUEUE_METRICS_INTERVAL_MS: 5000,
     });
   });
 
@@ -27,6 +35,15 @@ describe('T-ARC-07 konfigurasi environment worker', () => {
       REDIS_URL: 'rediss://redis.internal:6380',
       WORKER_CONCURRENCY: '8',
       MATCH_WORKER_CONCURRENCY: '1',
+      ALERT_WEBHOOK_URL: 'https://hooks.example.com/alerts',
+      ALERT_COOLDOWN_SECONDS: '60',
+      ALERT_ERROR_RATE_THRESHOLD: '0.2',
+      ALERT_ERROR_RATE_MIN_REQUESTS: '5',
+      ALERT_ERROR_RATE_WINDOW_SECONDS: '30',
+      ALERT_DLQ_THRESHOLD: '2',
+      ALERT_LLM_COST_THRESHOLD_USD: '1.5',
+      ALERT_LLM_COST_WINDOW_SECONDS: '600',
+      QUEUE_METRICS_INTERVAL_MS: '1000',
     });
 
     expect(env).toEqual({
@@ -40,6 +57,15 @@ describe('T-ARC-07 konfigurasi environment worker', () => {
       MATCH_WORKER_CONCURRENCY: 1,
       CLOUDINARY_CV_FOLDER: 'bridge/cvs',
       SIGNED_URL_TTL_SECONDS: 300,
+      ALERT_WEBHOOK_URL: 'https://hooks.example.com/alerts',
+      ALERT_COOLDOWN_SECONDS: 60,
+      ALERT_ERROR_RATE_THRESHOLD: 0.2,
+      ALERT_ERROR_RATE_MIN_REQUESTS: 5,
+      ALERT_ERROR_RATE_WINDOW_SECONDS: 30,
+      ALERT_DLQ_THRESHOLD: 2,
+      ALERT_LLM_COST_THRESHOLD_USD: 1.5,
+      ALERT_LLM_COST_WINDOW_SECONDS: 600,
+      QUEUE_METRICS_INTERVAL_MS: 1000,
     });
   });
 });

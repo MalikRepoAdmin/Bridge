@@ -1,5 +1,6 @@
 export * from './task-queue.js';
 export * from './file-storage.js';
+export * from './observability/index.js';
 
 export type ErrorCode =
   | 'VALIDATION_ERROR'

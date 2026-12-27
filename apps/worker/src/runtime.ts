@@ -1,9 +1,12 @@
 import type { Logger } from 'pino';
 import type { WorkerEnv } from '@bridge/config';
+import { AlertManager, MetricsRegistry } from '@bridge/shared';
 import {
   DEAD_LETTER_QUEUE_NAME,
   TASK_QUEUE_NAME,
+  createQueueMetricsCollector,
   createTaskWorker,
+  type QueueMetricsCollector,
   type TaskHandlers,
   type TaskWorkerHandle,
   type TaskWorkerMetrics,
@@ -17,6 +20,7 @@ import {
   type WorkerRuntimeState,
 } from './health.js';
 import { createTaskLoggerAdapter, createWorkerLogger, errorLogFields } from './logger.js';
+import { createWorkerAlertManager } from './observability.js';
 
 type EventedBackend = {
   on?: (event: string, listener: () => void) => void;
@@ -27,6 +31,10 @@ export interface WorkerRuntimeOptions {
   env: WorkerEnv;
   handlers: TaskHandlers;
   logger?: Logger;
+  /** Registry metrik; default dibuat dari `APP_NAME`. */
+  metricsRegistry?: MetricsRegistry;
+  /** Mesin alert kustom (mis. untuk pengujian); default memakai konfigurasi env + log/webhook. */
+  alertManager?: AlertManager;
   /** Override port server health (0 = ephemeral, untuk pengujian). */
   healthPort?: number;
   /** Override host server health. */
@@ -35,6 +43,10 @@ export interface WorkerRuntimeOptions {
   queueName?: string;
   /** Override nama antrean DLQ. */
   dlqQueueName?: string;
+  /** Override interval polling kedalaman antrean (ms). */
+  queueMetricsIntervalMs?: number;
+  /** Paksa kolektor metrik antrean aktif/nonaktif (default aktif bila memakai worker nyata). */
+  enableQueueMetrics?: boolean;
   /** Faktori kustom untuk pengujian unit tanpa Redis. */
   createWorkerHandle?: (options: TaskWorkerOptions) => TaskWorkerHandle;
 }
@@ -43,6 +55,8 @@ export interface WorkerRuntime {
   readonly logger: Logger;
   readonly state: WorkerRuntimeState;
   readonly metrics: TaskWorkerMetrics;
+  readonly metricsRegistry: MetricsRegistry;
+  readonly alertManager: AlertManager;
   readonly healthInfo: HealthServerListenInfo | null;
   start(): Promise<HealthServerListenInfo>;
   waitUntilReady(): Promise<void>;
@@ -65,6 +79,10 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
   const { env, handlers } = options;
   const logger = options.logger ?? createWorkerLogger(env);
   const taskLogger = createTaskLoggerAdapter(logger);
+  const metricsRegistry =
+    options.metricsRegistry ?? new MetricsRegistry({ service: env.APP_NAME });
+  const alertManager =
+    options.alertManager ?? createWorkerAlertManager(env, metricsRegistry, logger);
   const queueName = options.queueName ?? TASK_QUEUE_NAME;
   const dlqQueueName = options.dlqQueueName ?? DEAD_LETTER_QUEUE_NAME;
   const requestedHealthPort = options.healthPort ?? env.WORKER_PORT;
@@ -75,6 +93,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
   let handle: TaskWorkerHandle | null = null;
   let healthServer: HealthServerHandle | null = null;
   let healthInfo: HealthServerListenInfo | null = null;
+  let queueMetrics: QueueMetricsCollector | null = null;
   let redisReady = false;
   let startPromise: Promise<HealthServerListenInfo> | null = null;
   let stopPromise: Promise<void> | null = null;
@@ -181,6 +200,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
       serviceName: env.APP_NAME,
       logger,
       getSnapshot: getHealthSnapshot,
+      metricsRegistry,
     });
     healthServer = server;
 
@@ -201,9 +221,33 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
         handlers,
         logger: taskLogger,
         serviceName: env.APP_NAME,
+        metricsRegistry,
+        alertManager,
       });
       attachWorkerLifecycle(handle);
+
+      const shouldCollectQueueMetrics =
+        options.enableQueueMetrics ?? options.createWorkerHandle === undefined;
+      if (shouldCollectQueueMetrics) {
+        queueMetrics = createQueueMetricsCollector({
+          redisUrl: env.REDIS_URL,
+          queueName,
+          dlqQueueName,
+          intervalMs: options.queueMetricsIntervalMs ?? env.QUEUE_METRICS_INTERVAL_MS,
+          metricsRegistry,
+          logger: taskLogger,
+        });
+        queueMetrics.start();
+      }
     } catch (err) {
+      if (queueMetrics) {
+        await queueMetrics.stop().catch(() => undefined);
+        queueMetrics = null;
+      }
+      if (handle) {
+        await handle.close().catch(() => undefined);
+        handle = null;
+      }
       await server.close().catch(() => undefined);
       healthServer = null;
       healthInfo = null;
@@ -277,6 +321,22 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
 
     let closeError: unknown;
 
+    if (queueMetrics) {
+      try {
+        await queueMetrics.stop();
+      } catch (err) {
+        logger.warn(
+          {
+            event: 'worker_queue_metrics_close_error',
+            queue: queueName,
+            ...errorLogFields(err),
+          },
+          'Gagal menutup kolektor metrik antrean',
+        );
+      }
+      queueMetrics = null;
+    }
+
     if (healthServer) {
       try {
         await healthServer.close();
@@ -315,6 +375,8 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
 
     redisReady = false;
     state = 'stopped';
+
+    await alertManager.flush().catch(() => undefined);
 
     logger.info(
       {
@@ -365,6 +427,8 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
     get metrics() {
       return handle?.metrics ?? ZERO_METRICS;
     },
+    metricsRegistry,
+    alertManager,
     get healthInfo() {
       return healthInfo;
     },
