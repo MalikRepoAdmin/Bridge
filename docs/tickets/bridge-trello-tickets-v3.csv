@@ -1,0 +1,1121 @@
+﻿List Name,Card Name,Description,Labels
+API/Worker Tickets,[T-ARC-01] Siapkan struktur monorepo SRS + pemisahan workspace TS/PHP (packages/ai dikecualikan dari npm workspace),"**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai, frontend
+**Fase:** 1
+**Dependensi:** -
+
+**Kriteria Selesai:**
+Struktur folder sesuai §2; `npm ci` & `composer install` terpisah berhasil",backend-api
+API/Worker Tickets,"[T-ARC-02] Kontrak awal: backend.openapi.yaml, orchestrator.openapi.yaml, schemas/, examples/","**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai, frontend
+**Fase:** 1
+**Dependensi:** T-ARC-01
+
+**Kriteria Selesai:**
+Kontrak memuat endpoint Lampiran A + endpoint internal AI; direview 3 role",backend-api
+API/Worker Tickets,"[T-ARC-03] Bootstrap Express + middleware (helmet, CORS, request-id, error handler, Zod)","**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 1
+**Dependensi:** T-ARC-01
+
+**Kriteria Selesai:**
+`/health` OK; format galat seragam; request-id di respons",backend-api
+API/Worker Tickets,"[T-ARC-04] Prisma schema awal 23 tabel + tambahan v2.1 (coverage, mandatory_status, cvs.deleted_at, notifications) + pgvector","**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 1
+**Dependensi:** T-ARC-01
+
+**Kriteria Selesai:**
+Migrasi dari nol berhasil di PostgreSQL + pgvector; seed admin",backend-api
+API/Worker Tickets,[T-ARC-05] Autentikasi JWT cookie + refresh rotasi + CSRF + RBAC guard,"**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 1
+**Dependensi:** T-ARC-03, T-ARC-04
+
+**Kriteria Selesai:**
+Cookie HttpOnly; refresh rotasi; 403 untuk peran salah (AC-03)",backend-api
+API/Worker Tickets,"[T-ARC-06] packages/queue: tipe 12 job, policy retry/backoff/DLQ, producer, worker glue","**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 3
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Job idempoten, retry 3x → DLQ, `GET /tasks/{id}` pemilik",backend-api
+API/Worker Tickets,[T-ARC-07] Bootstrap apps/worker + graceful shutdown + log terstruktur,"**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 3
+**Dependensi:** T-ARC-06
+
+**Kriteria Selesai:**
+Worker start/stop bersih; log JSON dengan task_id/request_id",backend-api
+API/Worker Tickets,[T-ARC-08] packages/storage adapter Cloudinary (private + signed URL + delete),"**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 3
+**Dependensi:** T-ARC-03
+
+**Kriteria Selesai:**
+Upload/ambil signed URL/hapus teruji; validasi MIME/ukuran",backend-api
+AI Tickets,[T-ARC-09] packages/ai bootstrap Laravel 13 + laravel/ai + auth SERVICE_TOKEN + /health,"**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 3
+**Dependensi:** T-ARC-02
+
+**Kriteria Selesai:**
+Endpoint internal menolak tanpa token; health OK",backend-ai
+API/Worker Tickets,[T-ARC-10] Docker + CI/CD per project + aturan dependensi CI + pemindaian dependensi,"**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai, frontend
+**Fase:** 1
+**Dependensi:** T-ARC-01
+
+**Kriteria Selesai:**
+Workflow `frontend.yml`, `backend.yml`, `ai.yml`/`contracts.yml` jalan",backend-api
+API/Worker Tickets,[T-ARC-11] Observabilitas: log JSON + metrik dasar + alert DLQ/error/biaya,"**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 3
+**Dependensi:** T-ARC-07
+
+**Kriteria Selesai:**
+Metrik antrean/latensi tampil; alert DLQ teruji",backend-api
+API/Worker Tickets,"[T-ARC-12] Prosedur backup DB harian + uji restore (RPO 24j, RTO 4j) + seed admin","**Sumber TRD:** TRD-00-Arsitektur
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 1
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Skrip backup & restore terdokumentasi; seed admin idempoten",backend-api
+API/Worker Tickets,[T-AUT-01] Schema Prisma users + refresh_tokens + password_reset_tokens + migrasi,"**Sumber TRD:** TRD-01-Autentikasi
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 1
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Migrasi jalan; email unik; `consent_at` wajib",backend-api
+API/Worker Tickets,[T-AUT-02] Endpoint registrasi + validasi Zod + hash argon2id + dedup email lowercase,"**Sumber TRD:** TRD-01-Autentikasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 1
+**Dependensi:** T-AUT-01
+
+**Kriteria Selesai:**
+AC-01 & AC-02 lolos; sandi tak pernah tersimpan/log asli",backend-api
+API/Worker Tickets,[T-AUT-03] Endpoint login + JWT access/refresh cookie + rotasi + logout + reuse detection,"**Sumber TRD:** TRD-01-Autentikasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 1
+**Dependensi:** T-AUT-01, T-ARC-05
+
+**Kriteria Selesai:**
+Cookie HttpOnly; refresh rotasi; reuse mencabut family",backend-api
+API/Worker Tickets,[T-AUT-04] Middleware RBAC + requireAuth + requireRole + cek deleted_at,"**Sumber TRD:** TRD-01-Autentikasi
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 1
+**Dependensi:** T-AUT-03
+
+**Kriteria Selesai:**
+AC-03 lolos (403); endpoint terproteksi",backend-api
+API/Worker Tickets,[T-AUT-05] Rate limit login gagal 5x/15m + audit login,"**Sumber TRD:** TRD-01-Autentikasi
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 1
+**Dependensi:** T-AUT-03
+
+**Kriteria Selesai:**
+429 setelah 5 gagal; audit `auth.login` tercatat",backend-api
+API/Worker Tickets,[T-AUT-06] Lupa & reset kata sandi + email Brevo,"**Sumber TRD:** TRD-01-Autentikasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 1
+**Dependensi:** T-AUT-03, T-NOT-02
+
+**Kriteria Selesai:**
+Token sekali pakai; respons forgot generik",backend-api
+API/Worker Tickets,[T-AUT-07] Seed admin internal + perintah seed:admin,"**Sumber TRD:** TRD-01-Autentikasi
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 1
+**Dependensi:** T-AUT-01
+
+**Kriteria Selesai:**
+Admin tidak bisa registrasi publik (FR-AUT-12)",backend-api
+API/Worker Tickets,[T-AUT-08] Hapus akun (soft delete + purge data + hapus file CV) + ekspor data,"**Sumber TRD:** TRD-01-Autentikasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend, backend-api (storage)
+**Fase:** 2
+**Dependensi:** T-AUT-03, TRD-03, TRD-14
+
+**Kriteria Selesai:**
+AC-17 lolos; `audit_logs.user_id` NULL; file CV terhapus dalam retensi",backend-api
+Frontend Tickets,"[T-AUT-09] UI registrasi, login, lupa/reset sandi, konfirmasi hapus akun, ekspor data","**Sumber TRD:** TRD-01-Autentikasi
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 1
+**Dependensi:** T-AUT-02/03/06/08
+
+**Kriteria Selesai:**
+Form validasi & pesan galat sesuai NFR-USA-03; label AI & aksesibilitas",frontend
+API/Worker Tickets,[T-PRF-01] Schema Prisma & migrasi 7 tabel profil + relasi ke users,"**Sumber TRD:** TRD-02-Profil-dan-Verifikasi
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 1
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Migrasi + constraint level/years/unique berjalan",backend-api
+API/Worker Tickets,[T-PRF-02] API profil pencari kerja + CRUD pendidikan/pengalaman/sertifikasi,"**Sumber TRD:** TRD-02-Profil-dan-Verifikasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 1
+**Dependensi:** T-PRF-01
+
+**Kriteria Selesai:**
+CRUD lengkap, otorisasi pemilik, validasi tanggal",backend-api
+API/Worker Tickets,[T-PRF-03] API /me/skills + katalog skill admin + pencarian GET /skills,"**Sumber TRD:** TRD-02-Profil-dan-Verifikasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 1
+**Dependensi:** T-PRF-01
+
+**Kriteria Selesai:**
+Transaksi ganti skill; skill unik; admin CRUD",backend-api
+API/Worker Tickets,[T-PRF-04] Visibilitas is_searchable + audit log perubahan,"**Sumber TRD:** TRD-02-Profil-dan-Verifikasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 1
+**Dependensi:** T-PRF-01, T-ANA-02
+
+**Kriteria Selesai:**
+Default false; ubah tercatat audit; AC-04",backend-api
+API/Worker Tickets,[T-PRF-05] Profil perusahaan + pengajuan & keputusan verifikasi + notifikasi,"**Sumber TRD:** TRD-02-Profil-dan-Verifikasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 2
+**Dependensi:** T-PRF-01, T-NOT-02
+
+**Kriteria Selesai:**
+Alur pending/verified/rejected; email/in-app terkirim",backend-api
+API/Worker Tickets,[T-PRF-06] Endpoint kelengkapan profil + ringkasan kompetensi opsional (AI),"**Sumber TRD:** TRD-02-Profil-dan-Verifikasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend, backend-ai
+**Fase:** 3 & 5
+**Dependensi:** T-PRF-02/03
+
+**Kriteria Selesai:**
+Persentase & missing sections; ringkasan AI berlabel",backend-api
+Frontend Tickets,"[T-PRF-07] UI profil seeker, katalog skill admin, profil & verifikasi perusahaan","**Sumber TRD:** TRD-02-Profil-dan-Verifikasi
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 1–2
+**Dependensi:** T-PRF-02..05
+
+**Kriteria Selesai:**
+Form lengkap, pesan galat jelas, aksesibilitas",frontend
+API/Worker Tickets,"[T-CV-01] Schema Prisma cvs (+ deleted_at, embedding, embedding_model_version) + index pgvector","**Sumber TRD:** TRD-03-CV
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 3
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Migrasi + HNSW index; `deleted_at` tersedia",backend-api
+API/Worker Tickets,"[T-CV-02] API POST /cvs (multipart), validasi MIME/magic bytes/ukuran, upload Cloudinary, enqueue parse_cv, GET /tasks","**Sumber TRD:** TRD-03-CV
+**Role Utama:** backend-api
+**Role Pendukung:** frontend, backend-api (storage/queue)
+**Fase:** 3
+**Dependensi:** T-CV-01, T-ARC-08, T-ARC-06
+
+**Kriteria Selesai:**
+AC-18 (202 < 2 dtk); file privat & signed URL",backend-api
+API/Worker Tickets,[T-CV-03] Worker parse_cv: ekstraksi PDF/DOCX + OCR opsional + pemanggilan /internal/v1/cv/parse + validasi + retry 1x,"**Sumber TRD:** TRD-03-CV
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 3
+**Dependensi:** T-CV-02, T-AI-02
+
+**Kriteria Selesai:**
+AC-06, AC-07, AC-05; NFR-KIN-03",backend-api
+API/Worker Tickets,"[T-CV-04] API GET/PUT /cvs/{id}/review, POST /cvs/{id}/approve (merge field terpilih ke profil)","**Sumber TRD:** TRD-03-CV
+**Role Utama:** backend-api
+**Role Pendukung:** frontend, (TRD-02)
+**Fase:** 3
+**Dependensi:** T-CV-03
+
+**Kriteria Selesai:**
+AC-05 lolos; hanya field disetujui menimpa profil",backend-api
+API/Worker Tickets,[T-CV-05] Worker embed_cv: sanitasi atribut dilindungi + panggil embedding + simpan cvs.embedding + enqueue match,"**Sumber TRD:** TRD-03-CV
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 4
+**Dependensi:** T-CV-04, T-AI-03
+
+**Kriteria Selesai:**
+Vektor tersimpan; sinyal `cv_ready` masuk antrean",backend-api
+API/Worker Tickets,[T-CV-06] CV builder (build_cv) + review + ekspor PDF opsional,"**Sumber TRD:** TRD-03-CV
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai, frontend
+**Fase:** 4–5
+**Dependensi:** T-CV-05, T-AI-02
+
+**Kriteria Selesai:**
+FR-CV-02, 14; pengguna meninjau sebelum simpan",backend-api
+API/Worker Tickets,"[T-CV-07] Manajemen banyak CV, hapus CV (soft/hard), akses file HR","**Sumber TRD:** TRD-03-CV
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 3
+**Dependensi:** T-CV-04
+
+**Kriteria Selesai:**
+FR-CV-13, O-18; HR hanya CV pelamar",backend-api
+Frontend Tickets,"[T-CV-08] UI unggah CV, status async, halaman tinjau berdampingan, CV builder, daftar CV","**Sumber TRD:** TRD-03-CV
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 3–4
+**Dependensi:** T-CV-02/04/06/07
+
+**Kriteria Selesai:**
+Bidang kosong ditandai; alur gagal → CV builder",frontend
+API/Worker Tickets,"[T-LOW-01] Schema Prisma jobs, job_skills, job_criteria (+ is_remote, index FTS & pgvector)","**Sumber TRD:** TRD-04-Lowongan
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 2
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Migrasi & constraint gaji/level/bobot berjalan",backend-api
+API/Worker Tickets,[T-LOW-02] API CRUD lowongan draf + PUT /skills + PUT /criteria (bobot awal FR-LOW-05),"**Sumber TRD:** TRD-04-Lowongan
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 2
+**Dependensi:** T-LOW-01
+
+**Kriteria Selesai:**
+Validasi gaji, bobot 0–100, total bobot dilaporkan",backend-api
+API/Worker Tickets,"[T-LOW-03] API publikasi: validasi lengkap FR-LOW-06/07, transisi open, pemicu embedding/risk/match","**Sumber TRD:** TRD-04-Lowongan
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 2–4
+**Dependensi:** T-LOW-02
+
+**Kriteria Selesai:**
+AC-08 & AC-09 lolos; semua alasan gagal ditampilkan",backend-api
+API/Worker Tickets,"[T-LOW-04] Worker embed_job (panggil backend-ai embeddings, simpan jobs.embedding, enqueue match & risk)","**Sumber TRD:** TRD-04-Lowongan
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 4
+**Dependensi:** T-LOW-03, T-AI-03
+
+**Kriteria Selesai:**
+Vektor tersimpan; `match` & `assess_job_risk` terpicu",backend-api
+API/Worker Tickets,[T-LOW-05] Worker analyze_job (usulan deskripsi & indikator AI),"**Sumber TRD:** TRD-04-Lowongan
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 5
+**Dependensi:** T-LOW-02, T-AI-04
+
+**Kriteria Selesai:**
+Hasil berupa usulan, tidak menimpa otomatis",backend-api
+API/Worker Tickets,[T-LOW-06] Pencarian lowongan publik (FTS + filter) & detail lowongan,"**Sumber TRD:** TRD-04-Lowongan
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 2
+**Dependensi:** T-LOW-01
+
+**Kriteria Selesai:**
+Filter q/lokasi/job_type/gaji/remote; hanya `open`",backend-api
+API/Worker Tickets,[T-LOW-07] Penutupan lowongan + perubahan kriteria pada lowongan open (rematch + audit),"**Sumber TRD:** TRD-04-Lowongan
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 2–4
+**Dependensi:** T-LOW-03, TRD-05
+
+**Kriteria Selesai:**
+FR-LOW-09/10; audit tercatat",backend-api
+Frontend Tickets,"[T-LOW-08] UI Job Builder (form deskripsi, skill, indikator & bobot interaktif, toggle remote) & pencarian lowongan","**Sumber TRD:** TRD-04-Lowongan
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 2
+**Dependensi:** T-LOW-02/03/06
+
+**Kriteria Selesai:**
+Total bobot real-time; pesan gagal publikasi lengkap",frontend
+API/Worker Tickets,"[T-MAT-01] Schema Prisma match_results (+ coverage, mandatory_status), match_criterion_scores, match_failures + indeks ranking","**Sumber TRD:** TRD-05-Matching-dan-Ranking
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 4
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Migrasi; constraint unik (job_id, seeker_id); enum wajib",backend-api
+API/Worker Tickets,"[T-MAT-02] Implementasi 5.1: pemicu, cakupan, saringan lowongan open & kandidat berhak","**Sumber TRD:** TRD-05-Matching-dan-Ranking
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 4
+**Dependensi:** T-MAT-01, TRD-02/03/04
+
+**Kriteria Selesai:**
+Semua pemicu FR-MAT-01/02 berfungsi; FR-MAT-03/04 lolos",backend-api
+API/Worker Tickets,"[T-MAT-03] Pra-seleksi pgvector 5.1.4 (N=50, ambang, pelamar dipertahankan, pakai HNSW)","**Sumber TRD:** TRD-05-Matching-dan-Ranking
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 4
+**Dependensi:** T-MAT-02, T-CV-05, T-LOW-04
+
+**Kriteria Selesai:**
+FR-MAT-05 & NFR-SKL-03 teruji dengan data seed",backend-api
+AI Tickets,"[T-MAT-04] backend-ai: endpoint POST /internal/v1/match/evaluate-indicators (prompt berversi, validasi skema, retry 2x, cek bukti)","**Sumber TRD:** TRD-05-Matching-dan-Ranking
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-ARC-09, T-AI-01
+
+**Kriteria Selesai:**
+AC-11 lolos; skema SRS §8.3; tanpa bobot/skor akhir",backend-ai
+API/Worker Tickets,[T-MAT-05] Sanitasi atribut dilindungi sebelum kirim ke AI (FR-MAT-17),"**Sumber TRD:** TRD-05-Matching-dan-Ranking
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 4
+**Dependensi:** T-MAT-02
+
+**Kriteria Selesai:**
+AC-16 lolos; daftar atribut terkonfigurasi",backend-api
+API/Worker Tickets,[T-MAT-06] Implementasi 5.3: computeWeightedScore + coverage + mandatory_status + upsert hasil & rincian,"**Sumber TRD:** TRD-05-Matching-dan-Ranking
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 4
+**Dependensi:** T-MAT-01
+
+**Kriteria Selesai:**
+AC-10, AC-12 lolos; unit test cakupan ≥70%",backend-api
+API/Worker Tickets,"[T-MAT-07] Worker match: orkestrasi batch, per-pair failure handling, retry/DLQ, logging biaya","**Sumber TRD:** TRD-05-Matching-dan-Ranking
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 4
+**Dependensi:** T-MAT-03/04/06, T-ARC-06
+
+**Kriteria Selesai:**
+FR-MAT-07/18 & NFR-KIN-04; satu pair gagal tidak gagalkan batch",backend-api
+API/Worker Tickets,"[T-MAT-08] API ranking & rekomendasi: /me/recommendations, /jobs/{id}/candidates, detail, compare, rematch, refresh","**Sumber TRD:** TRD-05-Matching-dan-Ranking
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 4
+**Dependensi:** T-MAT-06, T-MAT-07
+
+**Kriteria Selesai:**
+FR-MAT-13..16, 19; otorisasi objek lolos",backend-api
+Frontend Tickets,"[T-MAT-09] UI peringkat kandidat, detail skor+alasan+bukti+cakupan, perbandingan, rekomendasi lowongan berlabel AI","**Sumber TRD:** TRD-05-Matching-dan-Ranking
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-MAT-08
+
+**Kriteria Selesai:**
+Alasan/bukti/missing info tampil; pasangan gagal ""belum dinilai""",frontend
+API/Worker Tickets,"[T-LAM-01] Schema Prisma applications, application_status_history, application_drafts + unique (job_id, seeker_id)","**Sumber TRD:** TRD-06-Lamaran-dan-Autofill
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 2
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Migrasi; unique & index lamaran berjalan",backend-api
+API/Worker Tickets,[T-LAM-02] API kirim lamaran (validasi CV/lowongan/duplikat/approval) + riwayat awal + trigger match & notifikasi,"**Sumber TRD:** TRD-06-Lamaran-dan-Autofill
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 2
+**Dependensi:** T-LAM-01, TRD-03, TRD-14
+
+**Kriteria Selesai:**
+AC-13 lolos; 202/201 sesuai; sinyal matching & notifikasi terpicu",backend-api
+API/Worker Tickets,[T-LAM-03] Worker draft_cover_letter + integrasi backend-ai,"**Sumber TRD:** TRD-06-Lamaran-dan-Autofill
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 4
+**Dependensi:** T-LAM-02, T-AI-05
+
+**Kriteria Selesai:**
+Draf dihasilkan via AI; tidak terkirim otomatis",backend-api
+API/Worker Tickets,[T-LAM-04] API application-drafts autofill + diff + tahan klaim UNVERIFIED_CLAIM + invalidasi approval saat berubah,"**Sumber TRD:** TRD-06-Lamaran-dan-Autofill
+**Role Utama:** backend-api
+**Role Pendukung:** frontend, backend-api (claims)
+**Fase:** 4
+**Dependensi:** T-LAM-01, TRD-11
+
+**Kriteria Selesai:**
+AC-23, AC-24 lolos; tanpa fakta tambahan dari AI",backend-api
+API/Worker Tickets,[T-LAM-05] API ubah status HR (state machine + kepemilikan) + riwayat + audit + notifikasi email/in-app,"**Sumber TRD:** TRD-06-Lamaran-dan-Autofill
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 2
+**Dependensi:** T-LAM-01, T-ANA-02, T-NOT-03
+
+**Kriteria Selesai:**
+AC-14, AC-15 lolos; FR-LAM-14 terkirim",backend-api
+API/Worker Tickets,[T-LAM-06] API daftar pelamar HR + detail + pelacakan & riwayat seeker + saran tindak lanjut,"**Sumber TRD:** TRD-06-Lamaran-dan-Autofill
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 2–5
+**Dependensi:** T-LAM-02, TRD-05
+
+**Kriteria Selesai:**
+FR-LAM-06, 12, 13; data skor & CV ditampilkan sesuai hak",backend-api
+Frontend Tickets,"[T-LAM-07] UI Diff Review (+/~/-), kontrol terima/ubah/tolak, lepas klaim ditahan satu per satu, form lamaran, pelacakan lamaran","**Sumber TRD:** TRD-06-Lamaran-dan-Autofill
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-LAM-04/06
+
+**Kriteria Selesai:**
+Diff tampil jelas; approval batal saat edit; label klaim",frontend
+Frontend Tickets,[T-LAM-08] UI daftar pelamar HR & ubah status + riwayat,"**Sumber TRD:** TRD-06-Lamaran-dan-Autofill
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 2
+**Dependensi:** T-LAM-05/06
+
+**Kriteria Selesai:**
+Transisi terbatas di UI; catatan & konfirmasi tampil",frontend
+API/Worker Tickets,[T-AST-01] API & logika skill gap deterministik + katalog saran belajar (kolom skills.learning_resources/config),"**Sumber TRD:** TRD-07-Asisten-Karier
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 5
+**Dependensi:** TRD-02, TRD-04
+
+**Kriteria Selesai:**
+FR-AST-02 teruji unit; tidak ada panggilan LLM; daftar gap akurat",backend-api
+API/Worker Tickets,[T-AST-02] API POST /assistant/cv-analysis + worker analyze_cv + integrasi backend-ai,"**Sumber TRD:** TRD-07-Asisten-Karier
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 5
+**Dependensi:** T-ARC-06, T-AI-06
+
+**Kriteria Selesai:**
+Async 202; hasil sesuai skema; label AI & penafian",backend-api
+API/Worker Tickets,"[T-AST-03] API latihan wawancara (questions, feedback) + integrasi backend-ai","**Sumber TRD:** TRD-07-Asisten-Karier
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 5
+**Dependensi:** T-AI-07
+
+**Kriteria Selesai:**
+Sinkron dengan timeout; tidak menyimpan riwayat",backend-api
+API/Worker Tickets,[T-AST-04] API POST /assistant/chat (konteks profil tersanitasi) + penafian + stateless,"**Sumber TRD:** TRD-07-Asisten-Karier
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 5
+**Dependensi:** T-AI-07, TRD-02
+
+**Kriteria Selesai:**
+Tidak ada tabel/penyimpanan riwayat; disclaimer ada",backend-api
+API/Worker Tickets,[T-AST-05] Kuota AI harian 20/user/hari (Redis) + error 429 + reset_at,"**Sumber TRD:** TRD-07-Asisten-Karier
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 5
+**Dependensi:** T-ARC-03
+
+**Kriteria Selesai:**
+FR-AST-05 teruji; skill gap tidak memakai kuota",backend-api
+Frontend Tickets,"[T-AST-06] UI asisten karier: skill gap, analisis CV, wawancara, chat, penafian & status kuota","**Sumber TRD:** TRD-07-Asisten-Karier
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 5
+**Dependensi:** T-AST-01..05
+
+**Kriteria Selesai:**
+Penafian tampil; tidak ada riwayat persisten",frontend
+API/Worker Tickets,[T-ANA-01] Schema Prisma audit_logs + trigger/REVOKE append-only + indeks,"**Sumber TRD:** TRD-08-Analitik-dan-Audit
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 1
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+UPDATE/DELETE ditolak DB; index terpasang",backend-api
+API/Worker Tickets,[T-ANA-02] Modul core/audit: antarmuka record() + integrasi ke modul auth/profiles/jobs/applications,"**Sumber TRD:** TRD-08-Analitik-dan-Audit
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 1
+**Dependensi:** T-ANA-01
+
+**Kriteria Selesai:**
+Event FR-ANA-06 tercatat; tidak ada PII mentah",backend-api
+API/Worker Tickets,[T-ANA-03] API GET /admin/audit-logs dengan filter & paginasi (admin only),"**Sumber TRD:** TRD-08-Analitik-dan-Audit
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 4
+**Dependensi:** T-ANA-01/02
+
+**Kriteria Selesai:**
+FR-ANA-05, 07 lolos; 403 untuk non-admin",backend-api
+API/Worker Tickets,"[T-ANA-04] API GET /analytics/recruitment (lowongan, pelamar, status, rata-rata skor, waktu per tahap)","**Sumber TRD:** TRD-08-Analitik-dan-Audit
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 5
+**Dependensi:** TRD-05, TRD-06
+
+**Kriteria Selesai:**
+FR-ANA-01..03; hanya data perusahaan sendiri (AC terkait)",backend-api
+API/Worker Tickets,[T-ANA-05] API GET /analytics/market-skills dengan ambang minimum 5 & tanpa PII,"**Sumber TRD:** TRD-08-Analitik-dan-Audit
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 5
+**Dependensi:** TRD-04
+
+**Kriteria Selesai:**
+FR-ANA-04; kelompok < 5 tidak muncul",backend-api
+Frontend Tickets,[T-ANA-06] UI dasbor analitik HR + halaman log audit admin,"**Sumber TRD:** TRD-08-Analitik-dan-Audit
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 4–5
+**Dependensi:** T-ANA-03/04/05
+
+**Kriteria Selesai:**
+Filter & paginasi; angka sesuai query",frontend
+API/Worker Tickets,[T-ADM-01] Kolom users.disabled_at + pengecekan akun nonaktif di login/middleware + pencabutan sesi,"**Sumber TRD:** TRD-09-Administrasi
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 5
+**Dependensi:** TRD-01
+
+**Kriteria Selesai:**
+Akun nonaktif ditolak login & token dicabut",backend-api
+API/Worker Tickets,[T-ADM-02] Endpoint admin disable/enable akun + audit + notifikasi,"**Sumber TRD:** TRD-09-Administrasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 5
+**Dependensi:** T-ADM-01, T-ANA-02, T-NOT-02
+
+**Kriteria Selesai:**
+FR-ADM-01 teruji; audit `admin.user_disabled`",backend-api
+API/Worker Tickets,[T-ADM-03] Endpoint admin tutup lowongan melanggar (moderasi manual) + notifikasi pihak terkait + audit,"**Sumber TRD:** TRD-09-Administrasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 5
+**Dependensi:** TRD-04, T-ANA-02, T-NOT-02
+
+**Kriteria Selesai:**
+FR-ADM-02; lowongan `closed`; alasan tercatat",backend-api
+Frontend Tickets,[T-ADM-04] UI admin: aksi nonaktifkan akun & moderasi/tutup lowongan beserta alasan,"**Sumber TRD:** TRD-09-Administrasi
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 5
+**Dependensi:** T-ADM-02/03
+
+**Kriteria Selesai:**
+Konfirmasi & alasan wajib; perilaku sesuai soal",frontend
+API/Worker Tickets,[T-GJR-01] Schema Prisma job_risk_assessments + risk_clarifications + enum risk_level,"**Sumber TRD:** TRD-10-Ghost-Job-Risk
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 4
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Migrasi jalan; index level/computed_at",backend-api
+API/Worker Tickets,[T-GJR-02] Implementasi kalkulator sinyal & Risk Score deterministik + konfigurasi bobot (O-21),"**Sumber TRD:** TRD-10-Ghost-Job-Risk
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 4
+**Dependensi:** T-GJR-01, TRD-04, TRD-06
+
+**Kriteria Selesai:**
+AC-19 & AC-20 lolos; unit test tiap sinyal; tidak sentuh match_results",backend-api
+API/Worker Tickets,[T-GJR-03] Worker assess_job_risk (trigger publish + cron harian) + integrasi pencatatan,"**Sumber TRD:** TRD-10-Ghost-Job-Risk
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 4
+**Dependensi:** T-GJR-02, T-ARC-06
+
+**Kriteria Selesai:**
+Assessment tersimpan saat publish & terjadwal",backend-api
+API/Worker Tickets,[T-GJR-04] API publik risiko + antrean admin + klarifikasi perusahaan,"**Sumber TRD:** TRD-10-Ghost-Job-Risk
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 4
+**Dependensi:** T-GJR-03
+
+**Kriteria Selesai:**
+FR-GJR-03..05; 404 untuk non-open",backend-api
+Frontend Tickets,"[T-GJR-05] UI tampilan risiko lowongan (badge, alasan sinyal, disclaimer) + antrean admin + form klarifikasi","**Sumber TRD:** TRD-10-Ghost-Job-Risk
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-GJR-04
+
+**Kriteria Selesai:**
+Teks ""data belum cukup""; disclaimer indikator bukan tuduhan",frontend
+API/Worker Tickets,"[T-CLM-01] Schema Prisma cv_claims, evidence_requests + enum + index","**Sumber TRD:** TRD-11-Claim-Guard
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 3
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Migrasi; unique/dedup klaim; token_hash unik",backend-api
+API/Worker Tickets,[T-CLM-02] Worker classify_claims + integrasi backend-ai /internal/v1/claims/split + paksa status UNVERIFIED_CLAIM,"**Sumber TRD:** TRD-11-Claim-Guard
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 3
+**Dependensi:** T-CLM-01, T-AI-08, TRD-03
+
+**Kriteria Selesai:**
+AC-21 lolos; LLM tidak bisa menaikkan status",backend-api
+API/Worker Tickets,[T-CLM-03] API daftar klaim + PUT /claims/{id}/proof (→ PROOF_LINK) + audit,"**Sumber TRD:** TRD-11-Claim-Guard
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 3
+**Dependensi:** T-CLM-01
+
+**Kriteria Selesai:**
+FR-CLM-01/03; URL tervalidasi",backend-api
+API/Worker Tickets,[T-CLM-04] API permintaan bukti: draft → approve → token sekali pakai → job send_evidence_request (Brevo),"**Sumber TRD:** TRD-11-Claim-Guard
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai? (tidak), frontend
+**Fase:** 3
+**Dependensi:** T-CLM-01, T-NOT-04
+
+**Kriteria Selesai:**
+AC-22 lolos; email belum terkirim sebelum approve; token hash tersimpan",backend-api
+API/Worker Tickets,"[T-CLM-05] Endpoint publik referensi GET/POST /evidence/{token} (validasi expiry, sekali pakai, jawaban tersimpan)","**Sumber TRD:** TRD-11-Claim-Guard
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 3
+**Dependensi:** T-CLM-04
+
+**Kriteria Selesai:**
+FR-CLM-05; token kedaluwarsa/dipakai ditolak 410",backend-api
+Frontend Tickets,"[T-CLM-06] UI klaim CV pengguna, tambah tautan bukti, modal permintaan bukti, halaman referensi publik, tampilan status di HR","**Sumber TRD:** TRD-11-Claim-Guard
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 3–4
+**Dependensi:** T-CLM-03/04/05
+
+**Kriteria Selesai:**
+Modal persetujuan sebelum kirim; label klaim jelas",frontend
+API/Worker Tickets,"[T-AGT-01] Schema Prisma agent_runs, agent_actions + enum state/risk_class + index","**Sumber TRD:** TRD-12-Agent-dan-HITL
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 4
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Migrasi; enum sesuai SRS §6.4",backend-api
+API/Worker Tickets,"[T-AGT-02] Registry alat (allowlist, JSON Schema, kelas risiko) + validasi argumen Zod + otorisasi","**Sumber TRD:** TRD-12-Agent-dan-HITL
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 4
+**Dependensi:** T-AGT-01
+
+**Kriteria Selesai:**
+Alat terlarang tidak bisa dipanggil (AC-26); validasi schema ketat",backend-api
+AI Tickets,"[T-AGT-03] backend-ai: endpoint POST /internal/v1/agent/propose (tool calling terkendali, batas langkah 8)","**Sumber TRD:** TRD-12-Agent-dan-HITL
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-ARC-09, T-AI-01
+
+**Kriteria Selesai:**
+Mengembalikan usulan sesuai skema; menghormati allowlist",backend-ai
+API/Worker Tickets,"[T-AGT-04] Orkestrasi run agen: buat run/actions, eksekusi read/draft, penjadwalan expiry 24 jam","**Sumber TRD:** TRD-12-Agent-dan-HITL
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 4
+**Dependensi:** T-AGT-02/03
+
+**Kriteria Selesai:**
+FR-AGT-01, 02, 07; state machine valid",backend-api
+API/Worker Tickets,"[T-AGT-05] API HITL: list/detail aksi, approve/reject (hanya pemilik), transisi atomik + enqueue agent_action","**Sumber TRD:** TRD-12-Agent-dan-HITL
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 4
+**Dependensi:** T-AGT-04, T-ARC-06
+
+**Kriteria Selesai:**
+AC-25 lolos; admin tidak bisa approve; expiry 410",backend-api
+API/Worker Tickets,[T-AGT-06] Worker agent_action: eksekusi send_application/send_evidence_request idempoten + catat hasil/audit,"**Sumber TRD:** TRD-12-Agent-dan-HITL
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 4
+**Dependensi:** T-AGT-05, TRD-06, TRD-11
+
+**Kriteria Selesai:**
+Keputusan tidak dieksekusi dua kali; audit `agent.action_executed`",backend-api
+Frontend Tickets,"[T-AGT-07] UI Agent HITL Console (antrean persetujuan, detail argumen, approve/reject, jejak aksi, mode admin read-only)","**Sumber TRD:** TRD-12-Agent-dan-HITL
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-AGT-05
+
+**Kriteria Selesai:**
+Approval frontend–backend; admin hanya lihat",frontend
+AI Tickets,"[T-AI-01] Bootstrap packages/ai: Laravel 13 + laravel/ai, struktur folder, config provider, hapus pemakaian agent_conversations","**Sumber TRD:** TRD-13-Backend-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 3
+**Dependensi:** T-ARC-09
+
+**Kriteria Selesai:**
+Aplikasi jalan mandiri; `/health`; tidak ada migrasi conversation aktif",backend-ai
+AI Tickets,"[T-AI-02] Infrastruktur prompt & schema berversi + LlmService (validasi skema, retry, temperature, timeout, anti injection)","**Sumber TRD:** TRD-13-Backend-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 3
+**Dependensi:** T-AI-01
+
+**Kriteria Selesai:**
+Prompt/skema di repo; `WrapUserData`; retry sesuai konfigurasi",backend-ai
+AI Tickets,[T-AI-03] Endpoint POST /internal/v1/embeddings + EmbeddingService + provider abstraction,"**Sumber TRD:** TRD-13-Backend-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-AI-01
+
+**Kriteria Selesai:**
+Mengembalikan vektor + `model_version`; tidak menyimpan data; dimensi konsisten",backend-ai
+AI Tickets,"[T-AI-04] Endpoint POST /internal/v1/cv/parse, cv/build, jobs/analyze + schema validation","**Sumber TRD:** TRD-13-Backend-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 3–5
+**Dependensi:** T-AI-02
+
+**Kriteria Selesai:**
+AC-06 & AC-07 didukung; skema sesuai SRS §8.3",backend-ai
+AI Tickets,[T-AI-05] Endpoint POST /internal/v1/match/evaluate-indicators + EvidenceVerifier (FR-MAT-08) + retry 2x,"**Sumber TRD:** TRD-13-Backend-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-AI-02
+
+**Kriteria Selesai:**
+AC-11 lolos; schema tanpa total score; suhu rendah",backend-ai
+AI Tickets,"[T-AI-06] Endpoint POST /internal/v1/applications/cover-letter, assistant/cv-analysis","**Sumber TRD:** TRD-13-Backend-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 4–5
+**Dependensi:** T-AI-02
+
+**Kriteria Selesai:**
+Skema valid; tidak menyimpan konten",backend-ai
+AI Tickets,"[T-AI-07] Endpoint POST /internal/v1/assistant/interview/questions, interview/feedback, assistant/chat (stateless)","**Sumber TRD:** TRD-13-Backend-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 5
+**Dependensi:** T-AI-02
+
+**Kriteria Selesai:**
+Tidak ada penyimpanan riwayat (O-05); disclaimer diteruskan",backend-ai
+AI Tickets,[T-AI-08] Endpoint POST /internal/v1/claims/split (tanpa field status),"**Sumber TRD:** TRD-13-Backend-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 3
+**Dependensi:** T-AI-02
+
+**Kriteria Selesai:**
+Skema klaim hanya tipe/teks/kutipan; tidak menentukan status",backend-ai
+AI Tickets,"[T-AI-09] Endpoint POST /internal/v1/agent/propose (tool calling terkendali, maks 8 langkah, validasi argumen)","**Sumber TRD:** TRD-13-Backend-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-AI-02
+
+**Kriteria Selesai:**
+Hanya mengusulkan alat dari allowlist; AC-26 didukung",backend-ai
+AI Tickets,[T-AI-10] Observabilitas biaya/token + evaluasi dataset (php artisan ai:eval) + CI ai.yml,"**Sumber TRD:** TRD-13-Backend-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 4–5
+**Dependensi:** T-AI-02, T-ARC-10
+
+**Kriteria Selesai:**
+Laporan biaya/token dan evaluasi tersedia; CI PHP lolos",backend-ai
+API/Worker Tickets,[T-NOT-01] Schema Prisma notifications + enum channel/status + index,"**Sumber TRD:** TRD-14-Notifikasi
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 1
+**Dependensi:** T-ARC-04
+
+**Kriteria Selesai:**
+Migrasi jalan; index user/channel/created_at",backend-api
+API/Worker Tickets,"[T-NOT-02] Adapter Brevo (sendEmail) + template email inti (registrasi, reset sandi, verifikasi, lamaran, status) + konfigurasi env","**Sumber TRD:** TRD-14-Notifikasi
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 1–2
+**Dependensi:** T-NOT-01
+
+**Kriteria Selesai:**
+Email terkirim via Brevo; gagal tercatat & tidak memblokir aksi utama",backend-api
+API/Worker Tickets,[T-NOT-03] Antarmuka NotificationPort.notifyInApp + integrasi trigger aplikasi & status lamaran & verifikasi,"**Sumber TRD:** TRD-14-Notifikasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 2
+**Dependensi:** T-NOT-01
+
+**Kriteria Selesai:**
+Notifikasi in-app tersimpan untuk pemicu terkait",backend-api
+API/Worker Tickets,[T-NOT-04] Integrasi email permintaan bukti ke referensi (tautan sekali pakai) + konfirmasi akun/hapus akun,"**Sumber TRD:** TRD-14-Notifikasi
+**Role Utama:** backend-api
+**Role Pendukung:** -
+**Fase:** 2–3
+**Dependensi:** T-NOT-02, TRD-11
+
+**Kriteria Selesai:**
+Email referensi terkirim hanya setelah approval; tautan benar",backend-api
+API/Worker Tickets,"[T-NOT-05] API in-app notifications (GET /me/notifications, PATCH .../read, read-all)","**Sumber TRD:** TRD-14-Notifikasi
+**Role Utama:** backend-api
+**Role Pendukung:** frontend
+**Fase:** 2
+**Dependensi:** T-NOT-03
+
+**Kriteria Selesai:**
+Hanya notifikasi milik pengguna; readAt terisi",backend-api
+Frontend Tickets,"[T-NOT-06] UI daftar notifikasi in-app (unread badge, tandai dibaca) + penanganan status pengiriman","**Sumber TRD:** TRD-14-Notifikasi
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 2
+**Dependensi:** T-NOT-05
+
+**Kriteria Selesai:**
+Badge & daftar akurat; aksesibilitas OK",frontend
+Frontend Tickets,"[T-UI-01] Design system packages/ui + AppShell + komponen dasar (Button, Input, Modal, ConfirmDialog, Toast, Badge, Tabs, DataTable) + token responsif/a11y","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** -
+**Fase:** 1
+**Dependensi:** T-ARC-01
+
+**Kriteria Selesai:**
+Komponen lolos audit kontras & keyboard; responsif 360px",frontend
+Frontend Tickets,[T-UI-02] API client dari OpenAPI + refresh interceptor + CSRF + route guard peran + halaman 401/403/404,"**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 1
+**Dependensi:** T-UI-01, T-ARC-02/05
+
+**Kriteria Selesai:**
+Sesi cookie jalan; refresh single-flight; 403/404 tampil benar",frontend
+Frontend Tickets,"[T-UI-03] Halaman publik & auth: beranda, daftar/detail lowongan + filter, login, register + consent, lupa/reset sandi","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 1
+**Dependensi:** T-UI-02, TRD-01, TRD-04
+
+**Kriteria Selesai:**
+Form validasi & pesan galat NFR-USA-03; LCP ≤ 3 dtk 4G",frontend
+Frontend Tickets,"[T-UI-04] Profil pencari kerja, kelengkapan profil, visibilitas is_searchable, pengaturan (hapus akun, ekspor data), pusat notifikasi","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 1–2
+**Dependensi:** T-UI-02, TRD-02, TRD-01, TRD-14
+
+**Kriteria Selesai:**
+Semua form & konfirmasi aksi kritis; toggle privasi jelas",frontend
+Frontend Tickets,"[T-UI-05] Manajemen CV: unggah, daftar multi-CV, status async (AsyncTaskStatus), tinjau ekstraksi berdampingan, CV builder, unduh PDF","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api, backend-ai
+**Fase:** 3–4
+**Dependensi:** T-UI-02, TRD-03
+
+**Kriteria Selesai:**
+Bidang kosong ditandai; alur gagal → CV builder; 202 polling",frontend
+Frontend Tickets,"[T-UI-06] Claim Guard UI: daftar klaim, badge status, modal tautan bukti, modal permintaan bukti (konfirmasi), halaman publik /evidence/:token","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 3
+**Dependensi:** T-UI-05, TRD-11
+
+**Kriteria Selesai:**
+AC-22 UI; state expired/used jelas",frontend
+Frontend Tickets,"[T-UI-07] Lamaran & Autofill Diff Review: diff +/~/-, klaim ditahan, terima/ubah/tolak, cover letter AI, modal konfirmasi kirim, invalidasi approval saat edit, pelacakan lamaran","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api, backend-ai
+**Fase:** 4
+**Dependensi:** T-UI-05, TRD-06
+
+**Kriteria Selesai:**
+AC-23, AC-24 UI; diff tidak hanya warna",frontend
+Frontend Tickets,[T-UI-08] Employer: profil perusahaan + status verifikasi + ajukan verifikasi,"**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 1–2
+**Dependensi:** T-UI-02, TRD-02
+
+**Kriteria Selesai:**
+Status pending/verified/rejected & alasan tampil",frontend
+Frontend Tickets,"[T-UI-09] Employer: Job Builder (form lowongan, toggle remote, skill, editor indikator & bobot total live 100%, bobot awal, panel usulan AI, publish checklist 422)","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api, backend-ai
+**Fase:** 2–5
+**Dependensi:** T-UI-08, TRD-04
+
+**Kriteria Selesai:**
+AC-08/AC-09 UI; total bobot real-time; seluruh alasan gagal tampil",frontend
+Frontend Tickets,"[T-UI-10] Employer: Ranking kandidat, detail skor/alasan/bukti/cakupan/status wajib, ""belum dinilai"", perbandingan kandidat, rematch, label AI","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-UI-09, TRD-05
+
+**Kriteria Selesai:**
+AC-10/AC-11 tampil; 2–4 kandidat compare; pasangan gagal ""belum dinilai""",frontend
+Frontend Tickets,"[T-UI-11] Employer: daftar pelamar + detail kandidat (CV signed URL, surat, klaim), ubah status HR sesuai transisi + catatan + riwayat","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 2
+**Dependensi:** T-UI-08, TRD-06
+
+**Kriteria Selesai:**
+Hanya transisi sah; AC-14/AC-15 UI; klaim belum terverifikasi tidak dipenalti",frontend
+Frontend Tickets,"[T-UI-12] Employer: dasbor analitik rekrutmen & analitik pasar skill (grafik/tabel, filter tanggal)","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 5
+**Dependensi:** T-UI-08, TRD-08
+
+**Kriteria Selesai:**
+FR-ANA-01..04 tampil; kelompok <5 tidak ada",frontend
+Frontend Tickets,"[T-UI-13] Admin: antrean verifikasi, katalog skill, log audit (filter/paginasi), moderasi lowongan & nonaktifkan akun (alasan wajib)","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 1–5
+**Dependensi:** T-UI-02, TRD-02, TRD-08, TRD-09
+
+**Kriteria Selesai:**
+Role guard admin; konfirmasi & alasan wajib",frontend
+Frontend Tickets,"[T-UI-14] HITL Console /agent/actions: antrean approval, detail argumen, approve/reject dengan konfirmasi, expiry countdown, jejak aksi, mode admin read-only; integrasi NotificationBell","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api, backend-ai
+**Fase:** 4
+**Dependensi:** T-UI-02, TRD-12, TRD-14
+
+**Kriteria Selesai:**
+AC-25 UI; admin tidak punya tombol approve; expired disabled",frontend
+Frontend Tickets,"[T-UI-15] Tampilan Risk Score (badge + alasan sinyal + disclaimer ""bukan tuduhan""/""data belum cukup"") + klarifikasi perusahaan + antrean admin","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-UI-03, TRD-10
+
+**Kriteria Selesai:**
+AC-19/AC-20 tampil; teks disclaimer selalu ada",frontend
+Frontend Tickets,"[T-UI-16] Asisten Karier UI: tab skill gap, analisis CV async, latihan wawancara, chat stateless, penafian, indikator kuota & 429","**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api, backend-ai
+**Fase:** 5
+**Dependensi:** T-UI-02, TRD-07
+
+**Kriteria Selesai:**
+Disclaimer & ""riwayat tidak disimpan"" tampil; kuota X/20",frontend
+Frontend Tickets,[T-UI-17] Uji E2E lintas peran (Playwright) + audit aksesibilitas WCAG 2.1 AA + uji responsif 360px,"**Sumber TRD:** TRD-15-Frontend-UI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api, backend-ai
+**Fase:** 1–5
+**Dependensi:** T-UI-01..16
+
+**Kriteria Selesai:**
+Skenario utama 3 peran & evidence page lulus; laporan audit a11y",frontend
+AI Tickets,"[T-ORC-01] Kontrak orkestrasi: orchestrator.openapi.yaml, JSON Schema per tugas, contoh payload, review lintas sisi","**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api, frontend
+**Fase:** 1
+**Dependensi:** T-ARC-01
+
+**Kriteria Selesai:**
+Semua endpoint internal & schema disepakati dan direview; CI kontrak lolos",backend-ai
+AI Tickets,[T-ORC-02] Prompt & schema registry berversi + format model_version,"**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 3
+**Dependensi:** T-ARC-09, T-ORC-01
+
+**Kriteria Selesai:**
+Semua prompt/skema di repo; `model_version` konsisten dikembalikan",backend-ai
+AI Tickets,[T-ORC-03] Abstraksi provider LLM/embedding + konfigurasi model & timeout,"**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** -
+**Fase:** 3
+**Dependensi:** T-AI-01
+
+**Kriteria Selesai:**
+Provider dapat diganti lewat config (NFR-POR-02); tanpa hardcode SDK di controller",backend-ai
+API/Worker Tickets,"[T-ORC-04] AiClient HTTP di backend-api (service token, X-Request-ID, timeout, klasifikasi error transient vs permanen)","**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 3
+**Dependensi:** T-ORC-01, T-ARC-03
+
+**Kriteria Selesai:**
+Timeout & error mapping sesuai §7; request-id diteruskan",backend-api
+API/Worker Tickets,[T-ORC-05] Orkestrasi pipeline matching: pra-seleksi pgvector → evaluate-indicators → skor deterministik → persistensi,"**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 4
+**Dependensi:** TRD-05, T-ORC-04
+
+**Kriteria Selesai:**
+AC-10/AC-11/AC-12 lolos; bobot tidak pernah dikirim ke AI",backend-api
+API/Worker Tickets,"[T-ORC-06] Orkestrasi embedding & pra-seleksi vektor (kirim teks tersanitasi, simpan vektor, HNSW query, re-embed)","**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 4
+**Dependensi:** TRD-03, TRD-04, T-ORC-04
+
+**Kriteria Selesai:**
+FR-CV-11, FR-LOW-08, FR-MAT-05; NFR-SKL-03",backend-api
+AI Tickets,[T-ORC-07] Pipeline guardrail: sanitasi atribut dilindungi + wrap data + EvidenceVerifier + guard semantik,"**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 4
+**Dependensi:** T-ORC-02
+
+**Kriteria Selesai:**
+AC-07, AC-11, AC-16 lolos; tidak ada field skor akhir/status dari LLM",backend-ai
+API/Worker Tickets,"[T-ORC-08] Retry/backoff/DLQ lintas service + penanganan status ""tertunda"" & per-pair failure","**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 4
+**Dependensi:** T-ARC-06, T-ORC-04
+
+**Kriteria Selesai:**
+NFR-AND-02/03/04; FR-MAT-07; satu pasangan gagal tidak menggagalkan batch",backend-api
+API/Worker Tickets,[T-ORC-09] Kuota asisten harian + cost/token logging via header X-AI-* + alert ambang biaya,"**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai
+**Fase:** 5
+**Dependensi:** T-ORC-04, TRD-07
+
+**Kriteria Selesai:**
+FR-AST-05; NFR-OBS-02/03; token/biaya tercatat per tugas",backend-api
+AI Tickets,[T-ORC-10] Evaluasi dataset berlabel (php artisan ai:eval) + hook pemantauan bias,"**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** backend-ai
+**Role Pendukung:** backend-api
+**Fase:** 4–5
+**Dependensi:** T-ORC-02
+
+**Kriteria Selesai:**
+Laporan evaluasi tersedia; gate sebelum ganti prompt/model (NFR-AI-07/09)",backend-ai
+API/Worker Tickets,"[T-ORC-11] Orkestrasi tool calling & HITL: allowlist, validasi argumen, state machine, enqueue agent_action idempoten","**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** backend-api
+**Role Pendukung:** backend-ai, frontend
+**Fase:** 4
+**Dependensi:** TRD-12, T-ORC-04
+
+**Kriteria Selesai:**
+AC-25/AC-26; keputusan tidak dieksekusi dua kali",backend-api
+Frontend Tickets,"[T-ORC-12] Integrasi frontend untuk AI: AsyncTaskStatus, label AI & penafian, penanganan AI_UNAVAILABLE/429","**Sumber TRD:** TRD-16-Orkestrasi-AI
+**Role Utama:** frontend
+**Role Pendukung:** backend-api, backend-ai
+**Fase:** 3–5
+**Dependensi:** TRD-15, T-ORC-04
+
+**Kriteria Selesai:**
+Status async/tertunda & disclaimer tampil di seluruh layar AI",frontend
