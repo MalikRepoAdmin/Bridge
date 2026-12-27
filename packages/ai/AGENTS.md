@@ -1,47 +1,223 @@
+# packages/ai (backend-ai)
+
+Layanan AI internal: stateless, sinkron, tanpa database domain, tanpa antrean, tanpa endpoint publik.
+Baca: `docs/trd/TRD-13-Backend-AI.md`, `docs/trd/TRD-16-Orkestrasi-AI.md`, `AI-COMPONENTS.md`.
+Kontrak: `packages/contracts/orchestrator.openapi.yaml`.
+
+## Aturan keras
+- LLM mengekstrak dan menilai; kode backend yang menghitung dan memutuskan. Jangan hasilkan skor total, coverage, Risk Score, status klaim, atau status lamaran.
+- Bobot indikator tidak boleh masuk prompt.
+- Teks pengguna selalu lewat `WrapUserData`; atribut dilindungi dibuang lewat `SanitizeInput`.
+- Setiap keluaran LLM divalidasi skema. Ulang: `indicator_scoring` 2x, lainnya 1x.
+- Skor tanpa kutipan bukti yang ada di data kandidat menjadi `null`.
+- Agen hanya mengusulkan alat dari allowlist request (maks 8). Tidak pernah mengeksekusi.
+- Jangan menyimpan atau me-log isi CV, pesan, atau respons model. Log hanya metadata.
+- Prompt dan skema berversi di `resources/`; perubahan yang sudah dipakai menjadi `v2`.
+- Jangan pakai tabel `agent_conversations`.
+- Konfigurasi proyek ada di `config/bridge_ai.php`; `config/ai.php` milik `laravel/ai`.
+- Galat: 401 token salah, 422 `AI_OUTPUT_INVALID`, 503 `AI_UNAVAILABLE` (termasuk rate limit provider).
+- Timeout LLM 25 detik, di bawah timeout pemanggil (cek tabel TRD-16; sebagian endpoint hanya 20 detik).
+
+## Status
+Selesai (`php tests/check_ai.php` lulus semua):
+- Prompt + skema 11 tugas di `resources/`
+- Guardrail, `PromptLoader`, `SchemaValidator`, `LlmService`, `IndicatorScoringService`
+- Interface `LlmProviderInterface` dan `EmbeddingProviderInterface`
+- Dataset contoh di `resources/ai/eval-dataset/`
+- `laravel/ai` terpasang
+- `orchestrator.openapi.yaml` dan skema di `packages/contracts`
+
+Belum, urut prioritas:
+1. Implementasi `LlmProviderInterface` dengan `laravel/ai`
+2. Satu panggilan asli `indicator_scoring` dengan CV fiktif
+3. Middleware `VerifyServiceToken`, `/health`, route `/internal/v1/*`
+4. `POST /internal/v1/match/evaluate-indicators` + feature test
+5. `cv/parse`, `claims/split`, `agent/propose`
+6. Embedding, endpoint lain, `CostLogger`, `ai:eval`, Dockerfile
+
+## Keterbatasan kode yang ada
+- `SanitizeInput` hanya membuang baris berlabel, bukan penyebutan di kalimat bebas.
+- `EvidenceVerifier` mencocokkan persis; TRD-13 juga menyebut fallback kemiripan.
+- `PromptLoader` memotong tiap variabel di 20.000 karakter.
+- `LlmService` belum punya perpindahan antarprovider dan belum mencatat token.
+- `ClaimFilter` dan `ProposalGuard` belum dipanggil service mana pun.
+
+## Keputusan terbuka
+- Provider dan model LLM (Charter mencantumkan DeepSeek Flash). Pastikan juga sumber embedding dan bahwa data tidak dipakai untuk melatih model (NFR-PRV-06).
+- State HITL: Charter memakai `EDIT_AND_APPROVED`, SRS v2/TRD-12 tidak.
+- Ghost job dihitung backend-api tanpa LLM. Demo Charter butuh agen memanggil alat; usul `get_job_risk` (belum ada di TRD-12).
+
+## Jadwal (Charter)
+Implementasi 27 Des 2026 sampai 1 Jan 2027, testing 2 Jan, perbaikan 3-5 Jan, demo dan pengumpulan 5-6 Jan.
+
+## Cara kerja
+- Sebelum memakai API `laravel/ai`, baca sumbernya di `vendor/laravel/ai`. Jangan menebak.
+- Satu langkah kecil tiap kali, sertakan test, jalankan, laporkan hasil apa adanya.
+- Test tidak boleh memanggil provider asli; pakai fake.
+
+===
+
 <laravel-boost-guidelines>
-# Laravel Application
+=== foundation rules ===
 
-This repository contains a Laravel application. Complete the following setup before working on the user's request.
+# Laravel Boost Guidelines
 
-## Prerequisites
+## Foundational Context
 
-Verify that PHP and Composer are available:
+This application is a Laravel application running on PHP 8.4. Always use the APIs that match the installed major version of each package — do not assume a version.
 
-```sh
-php -v
-composer -V
-```
+Before relying on a package's API, confirm its installed version:
+- PHP packages: run `composer show --direct` to list direct dependencies with versions, or `composer show <vendor/package>` for a single package.
+- JS packages: check `package.json` for the installed versions.
 
-If either command is unavailable, detect the user's operating system and install the prerequisites with the appropriate command:
+## Skills Activation
 
-macOS:
+This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain — don't wait until you're stuck.
 
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/mac/8.5)"
-```
+## Conventions
 
-Windows PowerShell:
+- You must follow all existing code conventions used in this application. When creating or editing a file, check sibling files for the correct structure, approach, and naming.
+- Use descriptive names for variables and methods. For example, `isRegisteredForDiscounts`, not `discount()`.
+- Check for existing components to reuse before writing a new one.
 
-```powershell
-Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://php.new/install/windows/8.5'))
-```
+## Verification Scripts
 
-Linux:
+- Do not create verification scripts or tinker when tests cover that functionality and prove they work. Unit and feature tests are more important.
 
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/linux/8.5)"
-```
+## Application Structure & Architecture
 
-After installation, ask the user to restart their terminal. If the agent needs the restarted shell to continue, ask the user to reopen their terminal and rerun their original prompt.
+- Stick to existing directory structure; don't create new base folders without approval.
+- Do not change the application's dependencies without approval.
 
-## Agent Setup
+## Frontend Bundling
 
-Install Laravel Boost from the application root before making application changes:
+- If a frontend change doesn't show in the UI or you get a "Unable to locate file in Vite manifest" error, run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
 
-```sh
-composer require laravel/boost --dev
-php artisan boost:install
-```
+## Documentation Files
 
-Boost replaces these bootstrap instructions with guidelines tailored to the application. After installation, read `AGENTS.md` again and continue with the user's original request using the generated guidelines.
+- You must only create documentation files if explicitly requested by the user.
+
+=== boost rules ===
+
+# Laravel Boost
+
+## Tools
+
+- Laravel Boost is an MCP server with tools designed specifically for this application. Prefer Boost tools over manual alternatives like shell commands or file reads.
+- Use `database-query` to run read-only queries against the database instead of writing raw SQL in tinker.
+- Use `database-schema` to inspect table structure before writing migrations or models.
+- Use `get-absolute-url` to resolve the correct scheme, domain, and port for project URLs. Always use this before sharing a URL with the user.
+- Use `browser-logs` to read browser logs, errors, and exceptions. Only recent logs are useful, ignore old entries.
+
+## Searching Documentation (IMPORTANT)
+
+- Use `search-docs` before changes that depend on Laravel ecosystem APIs, behavior, configuration, or version-specific syntax. Skip it for copy-only edits and other changes where package documentation is irrelevant. Reuse sufficient results already in context instead of searching again.
+- Pass a `packages` array to scope results when you know which packages are relevant.
+- Use multiple broad, topic-based queries: `['rate limiting', 'routing rate limiting', 'routing']`. Expect the most relevant results first.
+- Do not add package names to queries because package info is already shared. Use `test resource table`, not `filament 4 test resource table`.
+
+### Search Syntax
+
+1. Use words for auto-stemmed AND logic: `rate limit` matches both "rate" AND "limit".
+2. Use `"quoted phrases"` for exact position matching: `"infinite scroll"` requires adjacent words in order.
+3. Combine words and phrases for mixed queries: `middleware "rate limit"`.
+4. Use multiple queries for OR logic: `queries=["authentication", "middleware"]`.
+
+## Project Rules
+
+- This project contains committed, area-grouped rules in `.ai/rules` when that directory exists, including path-scoped framework guidelines under `.ai/rules/boost`. Before you enter plan mode or create/edit any file, you MUST first: open @.ai/rules/index.md (it maps file globs to rule files), read every rule file whose globs cover the path(s) in scope, and run `grep -rin 'keyword' .ai/rules` to catch what a path match alone misses. Do not write code until you have read and are following every matching rule. If `.ai/rules` does not exist, continue without it.
+
+## Artisan
+
+- Run Artisan commands directly via the command line (e.g., `php artisan route:list`). Use `php artisan list` to discover available commands and `php artisan [command] --help` to check parameters.
+- Inspect routes with `php artisan route:list`. Filter with: `--method=GET`, `--name=users`, `--path=api`, `--except-vendor`, `--only-vendor`.
+- Read configuration values using dot notation: `php artisan config:show app.name`, `php artisan config:show database.default`. Or read config files directly from the `config/` directory.
+
+## Tinker
+
+- Execute PHP in app context for debugging and testing code. Do not create models without user approval, prefer tests with factories instead. Prefer existing Artisan commands over custom tinker code.
+- Always use single quotes to prevent shell expansion: `php artisan tinker --execute 'Your::code();'`
+  - Double quotes for PHP strings inside: `php artisan tinker --execute 'User::where("active", true)->count();'`
+
+=== php rules ===
+
+# PHP
+
+- Always use curly braces for control structures, even for single-line bodies.
+- Use PHP 8 constructor property promotion: `public function __construct(public GitHub $github) { }`. Do not leave empty zero-parameter `__construct()` methods unless the constructor is private.
+- Use explicit return type declarations and type hints for all method parameters: `function isAccessible(User $user, ?string $path = null): bool`
+- Use TitleCase for Enum keys: `FavoritePerson`, `BestLake`, `Monthly`.
+- Prefer PHPDoc blocks over inline comments. Only add inline comments for exceptionally complex logic.
+- Use array shape type definitions in PHPDoc blocks.
+
+=== deployments rules ===
+
+# Deployment
+
+- Laravel can be deployed using [Laravel Cloud](https://cloud.laravel.com/), which is the fastest way to deploy and scale production Laravel applications.
+
+=== laravel/core rules ===
+
+# Do Things the Laravel Way
+
+- Use `php artisan make:` commands to create new files (i.e. migrations, controllers, models, etc.). You can list available Artisan commands using `php artisan list` and check their parameters with `php artisan [command] --help`.
+- If you're creating a generic PHP class, use `php artisan make:class`.
+- Pass `--no-interaction` to all Artisan commands to ensure they work without user input. You should also pass the correct `--options` to ensure correct behavior.
+
+### Model Creation
+
+- When creating new models, create useful factories and seeders for them too. Ask the user if they need any other things, using `php artisan make:model --help` to check the available options.
+
+## APIs & Eloquent Resources
+
+- For APIs, default to using Eloquent API Resources and API versioning unless existing API routes do not, then you should follow existing application convention.
+
+## URL Generation
+
+- When generating links to other pages, prefer named routes and the `route()` function.
+
+## Testing
+
+- When creating models for tests, use the factories for the models. Check if the factory has custom states that can be used before manually setting up the model.
+- Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
+- When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
+
+=== laravel/v13 rules ===
+
+# Laravel 13
+
+- Use `search-docs` for version-specific Laravel documentation and code examples before changes that depend on Laravel APIs or behavior.
+- This project uses the streamlined Laravel 11+ structure: register middleware, exceptions, and routing in `bootstrap/app.php` and service providers in `bootstrap/providers.php`. There is no `app/Http/Kernel.php` or `app/Console/Kernel.php`, and commands in `app/Console/Commands/` auto-register.
+
+## Database
+
+- When modifying a column, the migration must include all of the attributes that were previously defined on the column. Otherwise, they will be dropped and lost.
+
+- Laravel allows limiting eagerly loaded records natively, without external packages: `$query->latest()->limit(10);`.
+
+### Models
+
+- Casts can and likely should be set in a `casts()` method on a model rather than the `$casts` property. Follow existing conventions from other models.
+
+=== pint/core rules ===
+
+# Laravel Pint Code Formatter
+
+- If you have modified any PHP files, you must run `vendor/bin/pint --dirty --format agent` before finalizing changes to ensure your code matches the project's expected style.
+- Do not run `vendor/bin/pint --test --format agent`, simply run `vendor/bin/pint --format agent` to fix any formatting issues.
+
+=== phpunit/core rules ===
+
+# PHPUnit
+
+- This project uses PHPUnit. Create tests with `php artisan make:test --phpunit {name}`.
+- Do not include the test suite directory in `{name}`. Use `SomeFeatureTest`, not `Feature/SomeFeatureTest`.
+- Read the `testing-best-practices` skill for guidance on coverage, naming, structure, dependency isolation, and review.
+
+## Running Tests
+
+- Run the narrowest set of tests that covers the change. Pass a file path or `--filter=testName` to `php artisan test --compact`.
+- Rerun a test after each change to it.
+- Run `vendor/bin/phpunit` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
+
 </laravel-boost-guidelines>
