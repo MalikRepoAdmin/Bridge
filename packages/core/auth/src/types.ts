@@ -1,0 +1,69 @@
+export type UserRole = 'seeker' | 'employer' | 'admin';
+
+export interface PublicUser {
+  id: string;
+  email: string;
+  role: UserRole;
+}
+
+export interface UserRecord {
+  id: string;
+  email: string;
+  passwordHash: string;
+  role: UserRole;
+  deletedAt: Date | null;
+}
+
+export interface RefreshTokenRecord {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  familyId: string;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  replacedById: string | null;
+}
+
+export interface CreateRefreshTokenInput {
+  userId: string;
+  tokenHash: string;
+  familyId: string;
+  expiresAt: Date;
+}
+
+export interface RotateRefreshTokenInput {
+  oldTokenId: string;
+  oldRevokedAt: Date;
+  next: CreateRefreshTokenInput;
+}
+
+export interface AuthRepository {
+  findUserByEmail(email: string): Promise<UserRecord | null>;
+  findActiveUserById(id: string): Promise<UserRecord | null>;
+  createUser(input: {
+    email: string;
+    passwordHash: string;
+    role: UserRole;
+    consentAt: Date;
+  }): Promise<UserRecord>;
+  createRefreshToken(input: CreateRefreshTokenInput): Promise<RefreshTokenRecord>;
+  findRefreshTokenByHash(tokenHash: string): Promise<RefreshTokenRecord | null>;
+  /** Atomically klaim (revoke) token lama, buat token baru, dan isi replaced_by_id. Null bila token lama sudah tidak aktif. */
+  rotateRefreshToken(input: RotateRefreshTokenInput): Promise<RefreshTokenRecord | null>;
+  revokeRefreshTokenFamily(familyId: string, revokedAt: Date): Promise<void>;
+  revokeRefreshToken(id: string, revokedAt: Date): Promise<void>;
+}
+
+export interface AuthSession {
+  user: PublicUser;
+  accessToken: string;
+  refreshToken: string;
+  csrfToken: string;
+  refreshExpiresAt: Date;
+}
+
+export interface AccessTokenPayload {
+  userId: string;
+  role: UserRole;
+  jti: string;
+}

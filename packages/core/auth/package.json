@@ -1,10 +1,18 @@
 {
-  "name": "@bridge/core/auth",
+  "name": "@bridge/auth",
   "version": "0.0.0",
   "private": true,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts"
-  }
+  },
+  "dependencies": {
+    "@bridge/database": "workspace:*",
+    "@bridge/shared": "workspace:*",
+    "argon2": "0.45.3",
+    "jose": "6.3.1",
+    "zod": "4.6.7"
+  },
+  "type": "module"
 }

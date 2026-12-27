@@ -1,23 +1,36 @@
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import pino, { type Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { AppEnv } from '@bridge/config';
 import { AppError } from '@bridge/shared';
+import { createAuthService, createPrismaAuthRepository, type AuthService } from '@bridge/auth';
+import { createDatabaseClient } from '@bridge/database';
 import { requestIdMiddleware } from './http/middleware/request-id.js';
 import { notFoundHandler } from './http/middleware/not-found.js';
 import { errorHandler } from './http/middleware/error-handler.js';
+import { csrfProtection } from './http/middleware/csrf.js';
 import { healthRouter } from './http/routes/health.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
 
 export function createLogger(env: AppEnv): Logger {
   return pino({
     level: env.LOG_LEVEL,
     base: { service: env.APP_NAME },
+    redact: {
+      paths: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
+      censor: '[REDACTED]',
+    },
   });
 }
 
-export function createApp(env: AppEnv): Express {
+export interface CreateAppDependencies {
+  authService?: AuthService;
+}
+
+export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Express {
   const app = express();
   app.disable('x-powered-by');
 
@@ -59,14 +72,28 @@ export function createApp(env: AppEnv): Express {
     }),
   );
 
-  // 4. Parser JSON global (upload multipart CV ditangani terpisah di modul CV).
+  // 4. Parser cookie & JSON global (upload multipart CV ditangani terpisah di modul CV).
+  app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
 
-  // 5. Routes.
-  app.use(healthRouter(env.APP_NAME));
-  // Modul berikutnya dipasang di sini: /auth, /me, /jobs, dst.
+  // 5. Proteksi CSRF double-submit untuk request yang mengubah state (NFR-SEC-09).
+  app.use(csrfProtection());
 
-  // 6. 404 dan error handler harus didaftarkan paling akhir.
+  // 6. Routes.
+  app.use(healthRouter(env.APP_NAME));
+
+  const authService =
+    deps.authService ??
+    createAuthService(createPrismaAuthRepository(createDatabaseClient({ connectionString: env.DATABASE_URL })), {
+      jwtSecret: env.JWT_SECRET,
+      accessTokenTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
+      refreshTokenTtlSeconds: env.REFRESH_TOKEN_TTL_SECONDS,
+    });
+
+  app.use('/api/v1/auth', createAuthRouter(authService, env));
+  // Modul berikutnya dipasang di sini: /me, /jobs, dst.
+
+  // 7. 404 dan error handler harus didaftarkan paling akhir.
   app.use(notFoundHandler);
   app.use(errorHandler);
 
