@@ -25,15 +25,28 @@ pnpm --filter @bridge/database prisma:deploy
 # Seed akun admin awal (idempoten, memakai argon2id)
 pnpm --filter @bridge/database seed:admin
 
+# Uji seed admin (unit; tambahkan TEST_DATABASE_URL untuk uji integrasi PostgreSQL)
+pnpm --filter @bridge/database test
+
 # Typecheck & build
 pnpm --filter @bridge/database typecheck
 pnpm --filter @bridge/database build
 ```
+
+## Backup, restore, dan seed admin (T-ARC-12)
+
+- Prosedur backup harian (RPO 24 jam), restore (RTO 4 jam), enkripsi at-rest, dan
+  uji restore berkala terdokumentasi di
+  [`docs/operations/backup-restore.md`](../../docs/operations/backup-restore.md).
+- Skrip ada di [`scripts/backend/`](../../scripts/backend/README.md):
+  `backup-db.sh`, `restore-db.sh`, `verify-restore.sh`, `restore-drill.sh`.
+- Dari root repo tersedia `pnpm run seed:admin`, `pnpm run db:backup`,
+  `pnpm run db:restore`, `pnpm run db:verify-restore`, dan `pnpm run db:restore-drill`.
 
 ## Catatan penting
 
 - Migrasi awal (`prisma/migrations/*_init/migration.sql`) membuat 24 tabel (23 tabel SRS + `notifications`) beserta enum, FK, indeks, `CHECK` constraint, dan indeks HNSW pgvector (`idx_cvs_embedding`, `idx_jobs_embedding`).
 - `CREATE EXTENSION IF NOT EXISTS vector;` ditulis manual di migrasi karena Prisma tidak menghasilkan ekstensi otomatis.
 - Kolom `cvs.embedding` dan `jobs.embedding` bertipe `Unsupported("vector(1536)")?` di Prisma; akses vektor dilakukan lewat query SQL mentah (`$queryRaw`).
-- `seed:admin` membuat akun admin lewat Prisma (bukan registrasi publik, FR-AUT-12) dan menyimpan hash `argon2id` (FR-AUT-05). Bila email sudah ada dengan peran `admin`, hash diperbarui; bila email terdaftar sebagai peran lain, seed ditolak.
+- `seed:admin` membuat akun admin lewat perintah internal (bukan registrasi publik, FR-AUT-12) dengan hash `argon2id` (FR-AUT-05). Perintah ini idempoten: bila admin sudah ada dengan sandi cocok dan aktif tidak ada perubahan; bila sandi berbeda atau akun soft-deleted, hash/`deleted_at` diperbarui; bila email terdaftar sebagai peran non-admin, seed ditolak tanpa mengubah pengguna. Sandi tidak pernah dicetak ke log.
 - Untuk operasi database, gunakan `createDatabaseClient()` / `getDatabaseClient()` / `disconnectDatabase()` dari `@bridge/database`.

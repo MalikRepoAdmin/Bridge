@@ -5,6 +5,11 @@
         "dev:web": "pnpm --filter @bridge/web dev",
         "dev:api": "pnpm --filter @bridge/api dev",
         "dev:worker": "pnpm --filter @bridge/worker dev",
+        "seed:admin": "pnpm --filter @bridge/database seed:admin",
+        "db:backup": "bash scripts/backend/backup-db.sh",
+        "db:restore": "bash scripts/backend/restore-db.sh",
+        "db:verify-restore": "bash scripts/backend/verify-restore.sh",
+        "db:restore-drill": "bash scripts/backend/restore-drill.sh",
         "typecheck": "pnpm -r --if-present typecheck",
         "build": "pnpm -r --if-present build"
     }

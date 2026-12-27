@@ -28,6 +28,11 @@ coverage/
 # Prisma / generated artifacts (if local)
 packages/database/generated/
 
+# Local database backups & restore temp
+/backups/
+*.dump
+*.dump.enc
+
 # OS & Editor
 .DS_Store
 Thumbs.db
