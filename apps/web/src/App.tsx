@@ -3,13 +3,17 @@ import { MotionConfig } from "motion/react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@bridge/ui";
+import { GuestOnlyRoute } from "@/components/auth/guest-only-route";
 import { ProtectedRoute } from "@/components/auth/protected-route";
 import { AppShell } from "@/components/layout/app-shell";
 import { useMockStore } from "@/mocks/mockStore";
 import { DesignSystemPreview } from "@/pages/design-system-preview";
 import { ErrorPage } from "@/pages/error-page";
+import { ForgotPasswordPage } from "@/pages/forgot-password-page";
 import { LoginPage } from "@/pages/login-page";
 import { PlaceholderPage } from "@/pages/placeholder-page";
+import { RegisterPage } from "@/pages/register-page";
+import { ResetPasswordPage } from "@/pages/reset-password-page";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } },
@@ -26,7 +30,14 @@ function AppRoutes() {
       {/* Sementara redirect ke /seeker/jobs — diganti Landing Page di Tahap 5 */}
       <Route path="/" element={<Navigate to="/seeker/jobs" replace />} />
       <Route path="/design-system" element={<DesignSystemPreview />} />
-      <Route path="/login" element={<LoginPage />} />
+
+      {/* Auth Routes (pengguna yang sudah login dialihkan otomatis ke dashboard perannya) */}
+      <Route element={<GuestOnlyRoute />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+      </Route>
 
       {/* Seeker Routes */}
       <Route element={<ProtectedRoute allowedRoles={["seeker"]} />}>
