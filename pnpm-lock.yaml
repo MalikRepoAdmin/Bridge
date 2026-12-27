@@ -1,0 +1,51 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  apps/api: {}
+
+  apps/web: {}
+
+  apps/worker: {}
+
+  packages/config: {}
+
+  packages/core/agent: {}
+
+  packages/core/analytics: {}
+
+  packages/core/applications: {}
+
+  packages/core/assistant: {}
+
+  packages/core/audit: {}
+
+  packages/core/auth: {}
+
+  packages/core/claims: {}
+
+  packages/core/cv: {}
+
+  packages/core/jobs: {}
+
+  packages/core/matching: {}
+
+  packages/core/profiles: {}
+
+  packages/core/risk: {}
+
+  packages/database: {}
+
+  packages/queue: {}
+
+  packages/shared: {}
+
+  packages/storage: {}
+
+  packages/ui: {}
