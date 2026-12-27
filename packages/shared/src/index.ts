@@ -1,0 +1,99 @@
+export type ErrorCode =
+  | 'VALIDATION_ERROR'
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'RATE_LIMITED'
+  | 'PAYLOAD_TOO_LARGE'
+  | 'UNSUPPORTED_MEDIA_TYPE'
+  | 'TASK_FAILED'
+  | 'AI_UNAVAILABLE'
+  | 'INTERNAL_ERROR'
+  | 'AI_OUTPUT_INVALID'
+  | 'DRAFT_NOT_APPROVED'
+  | 'INVALID_STATUS_TRANSITION'
+  | 'APPROVAL_EXPIRED'
+  | 'ACCOUNT_DISABLED';
+
+export interface ErrorDetail {
+  field?: string;
+  code?: string;
+  message?: string;
+}
+
+export interface ErrorResponseBody {
+  error: {
+    code: ErrorCode;
+    message: string;
+    details: ErrorDetail[];
+    request_id: string;
+  };
+}
+
+export interface AppErrorOptions {
+  status: number;
+  details?: ErrorDetail[];
+  cause?: unknown;
+}
+
+export class AppError extends Error {
+  readonly code: ErrorCode;
+  readonly status: number;
+  readonly details: ErrorDetail[];
+
+  constructor(code: ErrorCode, message: string, options: AppErrorOptions) {
+    super(message);
+    this.name = 'AppError';
+    this.code = code;
+    this.status = options.status;
+    this.details = options.details ?? [];
+    if (options.cause !== undefined) {
+      this.cause = options.cause;
+    }
+  }
+
+  static validation(message = 'Validasi input gagal', details: ErrorDetail[] = []): AppError {
+    return new AppError('VALIDATION_ERROR', message, { status: 422, details });
+  }
+
+  static unauthorized(message = 'Autentikasi diperlukan'): AppError {
+    return new AppError('UNAUTHORIZED', message, { status: 401 });
+  }
+
+  static forbidden(message = 'Akses ditolak'): AppError {
+    return new AppError('FORBIDDEN', message, { status: 403 });
+  }
+
+  static notFound(message = 'Sumber daya tidak ditemukan'): AppError {
+    return new AppError('NOT_FOUND', message, { status: 404 });
+  }
+
+  static conflict(message = 'Terjadi konflik data'): AppError {
+    return new AppError('CONFLICT', message, { status: 409 });
+  }
+
+  static rateLimited(message = 'Terlalu banyak permintaan', details: ErrorDetail[] = []): AppError {
+    return new AppError('RATE_LIMITED', message, { status: 429, details });
+  }
+
+  static internal(message = 'Terjadi kesalahan internal.'): AppError {
+    return new AppError('INTERNAL_ERROR', message, { status: 500 });
+  }
+}
+
+export function buildErrorResponse(
+  code: ErrorCode,
+  message: string,
+  requestId: string,
+  details: ErrorDetail[] = [],
+): ErrorResponseBody {
+  return {
+    error: {
+      code,
+      message,
+      details,
+      request_id: requestId,
+    },
+  };
+}
