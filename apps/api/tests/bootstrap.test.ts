@@ -16,6 +16,8 @@ const testEnv = loadConfig({
   CORS_ORIGINS: 'http://localhost:5173',
   LOG_LEVEL: 'silent',
   APP_NAME: 'bridge-api',
+  DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/bridge',
+  JWT_SECRET: 'test-secret-yang-panjangnya-minimal-32-karakter',
 });
 
 const app = createApp(testEnv);

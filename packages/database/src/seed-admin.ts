@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import argon2 from 'argon2';
+import { argon2id, hash } from 'argon2';
 import { createDatabaseClient } from './client.js';
 
 const PASSWORD_MIN_LENGTH = 8;
@@ -23,7 +23,7 @@ async function main(): Promise<void> {
   }
 
   const email = rawEmail.trim().toLowerCase();
-  const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+  const passwordHash = await hash(password, { type: argon2id });
   const prisma = createDatabaseClient();
 
   try {

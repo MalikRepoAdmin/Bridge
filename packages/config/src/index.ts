@@ -8,6 +8,10 @@ const envSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
   APP_NAME: z.string().min(1).default('bridge-api'),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL wajib diisi'),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET minimal 32 karakter'),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
