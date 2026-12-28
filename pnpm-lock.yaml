@@ -26,6 +26,9 @@ importers:
       '@bridge/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@bridge/notifications':
+        specifier: workspace:*
+        version: link:../../packages/notifications
       '@bridge/queue':
         specifier: workspace:*
         version: link:../../packages/queue
@@ -300,7 +303,24 @@ importers:
         specifier: 7.1.2
         version: 7.1.2
 
-  packages/notifications: {}
+  packages/notifications:
+    dependencies:
+      '@bridge/database':
+        specifier: workspace:*
+        version: link:../database
+      '@bridge/shared':
+        specifier: workspace:*
+        version: link:../shared
+      nodemailer:
+        specifier: 11.4.1
+        version: 11.4.1
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
 
   packages/queue:
     dependencies:
@@ -3323,6 +3343,10 @@ packages:
   node-releases@2.0.71:
     resolution: {integrity: sha512-cStaBkGexA4a3nKGgUOEwSMTmRkRtj6KQGFAPpa/erYWTA72Hkc63mAP1pAC+TA96cdXdGbX5mKDojzdqRR1Kg==}
     engines: {node: '>=18'}
+
+  nodemailer@11.4.1:
+    resolution: {integrity: sha512-Vfj6SpGMgdMBoWm9YD3Z90aNNc8Aln5fUYFeaBebKzcAsgTJ1oBqqW/QqtQOHVbBlyMkl+6W/1ms2B7tz7K+zg==}
+    engines: {node: '>=20.0.0'}
 
   object-assign@4.1.1:
     resolution: {integrity: sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==}
@@ -6926,6 +6950,8 @@ snapshots:
   node-gyp-build@4.8.4: {}
 
   node-releases@2.0.71: {}
+
+  nodemailer@11.4.1: {}
 
   object-assign@4.1.1: {}
 
