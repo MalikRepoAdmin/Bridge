@@ -1,0 +1,118 @@
+name: bridge-prod-apps
+
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:?Set VITE_API_BASE_URL in .env.production}
+        VITE_USE_MOCK: "false"
+    image: bridge-web:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    networks: [bridge-prod]
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/node-service.Dockerfile
+    image: bridge-api:local
+    command: ["pnpm", "--filter", "@bridge/api", "exec", "tsx", "src/index.ts"]
+    init: true
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      APP_NAME: bridge-api
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.production}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.production}
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env.production}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS in .env.production}
+      ORCHESTRATOR_URL: ${ORCHESTRATOR_URL:-http://ai-nginx:8080}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Set SERVICE_TOKEN in .env.production}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_CV_FOLDER: ${CLOUDINARY_CV_FOLDER:-bridge/cvs}
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-3000}:3000"
+    depends_on:
+      ai-nginx:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    networks: [bridge-prod]
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: infra/docker/node-service.Dockerfile
+    image: bridge-worker:local
+    command: ["pnpm", "--filter", "@bridge/worker", "exec", "tsx", "src/index.ts"]
+    init: true
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      APP_NAME: bridge-worker
+      WORKER_PORT: 3001
+      WORKER_HOST: 0.0.0.0
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env.production}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Set SERVICE_TOKEN in .env.production}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_CV_FOLDER: ${CLOUDINARY_CV_FOLDER:-bridge/cvs}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    networks: [bridge-prod]
+
+  ai-php:
+    build:
+      context: ../..
+      dockerfile: infra/docker/ai-php.Dockerfile
+    image: bridge-ai-php:local
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${AI_APP_KEY:?Set AI_APP_KEY in .env.production}
+      APP_URL: ${APP_URL:-http://ai-nginx:8080}
+      LOG_CHANNEL: stderr
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Set SERVICE_TOKEN in .env.production}
+      LLM_CHAIN: ${LLM_CHAIN:-gemini:gemini-4-hydrogen}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    networks: [bridge-prod]
+
+  ai-nginx:
+    build:
+      context: ../..
+      dockerfile: infra/docker/ai-nginx.Dockerfile
+    image: bridge-ai-nginx:local
+    restart: unless-stopped
+    depends_on:
+      - ai-php
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/up || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    networks: [bridge-prod]
+
+networks:
+  bridge-prod:
+    external: true
+    name: bridge-prod

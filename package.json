@@ -1,7 +1,14 @@
 {
     "name": "bridge",
     "private": false,
+    "packageManager": "pnpm@10.26.0",
     "scripts": {
+        "setup:dev": "bash scripts/dev-up.sh",
+        "stop:dev": "bash scripts/dev-down.sh",
+        "setup:prod:apps": "bash scripts/prod-apps.sh",
+        "setup:prod:data": "bash scripts/prod-data.sh",
+        "migrate:prod": "bash scripts/prod-migrate.sh",
+        "stop:prod": "bash scripts/prod-down.sh",
         "dev:web": "pnpm --filter @bridge/web dev",
         "dev:api": "pnpm --filter @bridge/api dev",
         "dev:worker": "pnpm --filter @bridge/worker dev",

@@ -1,0 +1,196 @@
+name: bridge-dev
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: bridge
+      POSTGRES_USER: bridge
+      POSTGRES_PASSWORD: bridge-dev-only
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - dev-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bridge -d bridge"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - dev-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/node-service.Dockerfile
+    command: ["pnpm", "--filter", "@bridge/api", "dev"]
+    env_file:
+      - path: ../../apps/api/.env
+        required: false
+    environment:
+      NODE_ENV: development
+      APP_NAME: bridge-api
+      PORT: 3000
+      DATABASE_URL: postgresql://bridge:bridge-dev-only@postgres:5432/bridge
+      JWT_SECRET: ${JWT_SECRET:-local-development-only-secret-change-before-deploy-000000}
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: http://localhost:5173
+      ORCHESTRATOR_URL: http://ai-nginx:8080
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-change-before-deploy}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai-nginx:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    develop:
+      watch:
+        - action: rebuild
+          path: ../../pnpm-lock.yaml
+        - action: rebuild
+          path: ../../apps/api/package.json
+        - action: sync
+          path: ../../apps/api/src
+          target: /workspace/apps/api/src
+        - action: sync
+          path: ../../packages
+          target: /workspace/packages
+          ignore:
+            - "**/node_modules/**"
+            - "**/.env*"
+            - ai/vendor/**
+            - ai/storage/logs/**
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: infra/docker/node-service.Dockerfile
+    command: ["pnpm", "--filter", "@bridge/worker", "dev"]
+    env_file:
+      - path: ../../apps/worker/.env
+        required: false
+    environment:
+      NODE_ENV: development
+      APP_NAME: bridge-worker
+      WORKER_PORT: 3001
+      WORKER_HOST: 0.0.0.0
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    develop:
+      watch:
+        - action: rebuild
+          path: ../../pnpm-lock.yaml
+        - action: rebuild
+          path: ../../apps/worker/package.json
+        - action: sync
+          path: ../../apps/worker/src
+          target: /workspace/apps/worker/src
+        - action: sync
+          path: ../../packages
+          target: /workspace/packages
+          ignore:
+            - "**/node_modules/**"
+            - "**/.env*"
+            - ai/vendor/**
+            - ai/storage/logs/**
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/node-service.Dockerfile
+    command: ["pnpm", "--filter", "@bridge/web", "exec", "vite", "--host", "0.0.0.0"]
+    environment:
+      NODE_ENV: development
+      VITE_API_BASE_URL: http://localhost:3000/api/v1
+      VITE_USE_MOCK: "false"
+    ports:
+      - "127.0.0.1:5173:5173"
+    develop:
+      watch:
+        - action: rebuild
+          path: ../../pnpm-lock.yaml
+        - action: rebuild
+          path: ../../apps/web/package.json
+        - action: sync
+          path: ../../apps/web/src
+          target: /workspace/apps/web/src
+        - action: sync
+          path: ../../apps/web/index.html
+          target: /workspace/apps/web/index.html
+        - action: sync
+          path: ../../packages/ui/src
+          target: /workspace/packages/ui/src
+
+  ai-php:
+    build:
+      context: ../..
+      dockerfile: infra/docker/ai-php.Dockerfile
+    env_file:
+      - path: ../../packages/ai/.env
+        required: false
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: ${AI_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      APP_URL: http://localhost:8000
+      LOG_CHANNEL: stderr
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-change-before-deploy}
+
+    develop:
+      watch:
+        - action: rebuild
+          path: ../../packages/ai/composer.lock
+        - action: sync
+          path: ../../packages/ai
+          target: /var/www/html
+          ignore:
+            - vendor/**
+            - .env*
+            - storage/logs/**
+            - bootstrap/cache/**
+
+  ai-nginx:
+    build:
+      context: ../..
+      dockerfile: infra/docker/ai-nginx.Dockerfile
+    ports:
+      - "127.0.0.1:8000:8080"
+    depends_on:
+      - ai-php
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/up || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  dev-postgres:
+  dev-redis:
