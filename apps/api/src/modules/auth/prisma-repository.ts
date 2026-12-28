@@ -7,7 +7,7 @@ import type {
   RotateRefreshTokenInput,
   UserRecord,
   UserRole,
-} from './types.js';
+} from '@bridge/auth';
 
 interface PrismaUserShape {
   id: string;
@@ -49,6 +49,12 @@ function toRefreshTokenRecord(token: PrismaRefreshTokenShape): RefreshTokenRecor
   };
 }
 
+/**
+ * Adapter Prisma untuk port `AuthRepository` milik `packages/core/auth`.
+ * Ditempatkan di `apps/api` sesuai SRS §2.7.4 #3: modul `core` tidak boleh
+ * bergantung langsung pada layanan luar (database); aplikasi menyambungkan
+ * adapter ke modul bisnis.
+ */
 export function createPrismaAuthRepository(prisma: DatabaseClient): AuthRepository {
   return {
     async findUserByEmail(email) {

@@ -43,6 +43,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Periksa aturan dependensi SRS §2.7.4
+        run: node scripts/ci/check-dependency-rules.mjs
       - run: pnpm --filter @bridge/web lint
       - run: pnpm --filter @bridge/web build
       - run: pnpm audit --audit-level high

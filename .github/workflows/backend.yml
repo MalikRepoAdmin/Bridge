@@ -55,6 +55,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Periksa aturan dependensi SRS §2.7.4
+        run: node scripts/ci/check-dependency-rules.mjs
       - name: Generate Prisma client
         run: DATABASE_URL=postgresql://bridge:bridge-ci@localhost:5432/bridge pnpm --filter @bridge/database prisma:generate
       - run: pnpm --filter @bridge/api test

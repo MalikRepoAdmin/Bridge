@@ -15,7 +15,7 @@ import {
   MetricsRegistry,
   type TaskQueuePort,
 } from '@bridge/shared';
-import { createAuthService, createPrismaAuthRepository, type AuthService } from '@bridge/auth';
+import { createAuthService, type AuthService } from '@bridge/auth';
 import { createDatabaseClient } from '@bridge/database';
 import { createLazyTaskQueue, type TaskLogger } from '@bridge/queue';
 import { requestIdMiddleware } from './http/middleware/request-id.js';
@@ -26,6 +26,7 @@ import { httpObservabilityMiddleware } from './http/middleware/http-metrics.js';
 import { healthRouter } from './http/routes/health.js';
 import { metricsRouter } from './http/routes/metrics.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createPrismaAuthRepository } from './modules/auth/prisma-repository.js';
 import { createTasksRouter } from './modules/tasks/tasks.routes.js';
 import { createApiAlertManager } from './observability/alerts.js';
 
