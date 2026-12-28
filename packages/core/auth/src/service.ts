@@ -1,4 +1,5 @@
 import { AppError } from '@bridge/shared';
+import { AUDIT_ACTIONS, type AuditRecorder } from '@bridge/core/audit';
 import { hashPassword, verifyPassword } from './passwords.js';
 import type { LoginInput, RegisterInput } from './schemas.js';
 import { hashToken } from './tokens.js';
@@ -15,6 +16,7 @@ export interface AuthServiceConfig {
   jwtSecret: string;
   accessTokenTtlSeconds: number;
   refreshTokenTtlSeconds: number;
+  audit?: AuditRecorder;
   now?: () => Date;
 }
 
@@ -93,7 +95,18 @@ export function createAuthService(repository: AuthRepository, config: AuthServic
         throw AppError.unauthorized('Email atau kata sandi salah');
       }
 
-      return issueSession(user, generateFamilyId());
+      const session = await issueSession(user, generateFamilyId());
+
+      if (config.audit) {
+        await config.audit.record({
+          userId: user.id,
+          action: AUDIT_ACTIONS.AUTH_LOGIN,
+          entity: 'users',
+          entityId: user.id,
+        });
+      }
+
+      return session;
     },
 
     async refresh(refreshToken: string): Promise<AuthSession> {
