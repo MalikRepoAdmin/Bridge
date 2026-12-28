@@ -556,12 +556,15 @@ model JobRiskAssessment {
 
 // ---------- Audit ----------
 
+/// Catatan audit append-only (TRD-08 §3). Trigger/REVOKE penolakan UPDATE/DELETE
+/// dikelola lewat migrasi SQL manual (T-ANA-01).
 model AuditLog {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String?  @map("user_id") @db.Uuid
   action    String   @db.VarChar(100)
   entity    String   @db.VarChar(100)
   entityId  String?  @map("entity_id") @db.Uuid
+  metadata  Json?    @db.JsonB
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)

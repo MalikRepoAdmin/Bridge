@@ -46,6 +46,7 @@ pnpm --filter @bridge/database build
 ## Catatan penting
 
 - Migrasi awal (`prisma/migrations/*_init/migration.sql`) membuat 24 tabel (23 tabel SRS + `notifications`) beserta enum, FK, indeks, `CHECK` constraint, dan indeks HNSW pgvector (`idx_cvs_embedding`, `idx_jobs_embedding`). Migrasi lanjutan menambahkan tabel pendukung `refresh_tokens` (T-ARC-05) dan `password_reset_tokens` (T-AUT-01, FR-AUT-14).
+- Migrasi `audit_logs` (T-ANA-01, TRD-08 §3) menambahkan kolom `metadata` JSONB, memasang trigger append-only (`trg_audit_append_only` dan `trg_audit_append_only_truncate`) yang menolak `UPDATE`/`DELETE`/`TRUNCATE`, serta mencabut hak `UPDATE, DELETE` dari `PUBLIC`. Satu-satunya `UPDATE` yang diizinkan adalah anonimisasi `user_id` menjadi `NULL` (mis. `ON DELETE SET NULL` saat akun dihapus) tanpa mengubah kolom lain.
 - `CREATE EXTENSION IF NOT EXISTS vector;` ditulis manual di migrasi karena Prisma tidak menghasilkan ekstensi otomatis.
 - Kolom `cvs.embedding` dan `jobs.embedding` bertipe `Unsupported("vector(1536)")?` di Prisma; akses vektor dilakukan lewat query SQL mentah (`$queryRaw`).
 - `seed:admin` membuat akun admin lewat perintah internal (bukan registrasi publik, FR-AUT-12) dengan hash `argon2id` (FR-AUT-05). Perintah ini idempoten: bila admin sudah ada dengan sandi cocok dan aktif tidak ada perubahan; bila sandi berbeda atau akun soft-deleted, hash/`deleted_at` diperbarui; bila email terdaftar sebagai peran non-admin, seed ditolak tanpa mengubah pengguna. Sandi tidak pernah dicetak ke log.
