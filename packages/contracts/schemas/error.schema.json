@@ -54,6 +54,11 @@
               },
               "message": {
                 "type": "string"
+              },
+              "reset_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Waktu reset (ISO 8601) untuk galat RATE_LIMITED."
               }
             },
             "additionalProperties": true

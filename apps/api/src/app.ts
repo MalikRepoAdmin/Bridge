@@ -15,7 +15,7 @@ import {
   MetricsRegistry,
   type TaskQueuePort,
 } from '@bridge/shared';
-import { createAuthService, type AuthService } from '@bridge/auth';
+import { createAuthService, type AuthService, type LoginRateLimiter } from '@bridge/auth';
 import { createAuditService, type AuditRecorder } from '@bridge/core/audit';
 import { createDatabaseClient } from '@bridge/database';
 import { createLazyTaskQueue, type TaskLogger } from '@bridge/queue';
@@ -28,6 +28,7 @@ import { healthRouter } from './http/routes/health.js';
 import { metricsRouter } from './http/routes/metrics.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createPrismaAuthRepository } from './modules/auth/prisma-repository.js';
+import { createRedisLoginRateLimiter } from './modules/auth/redis-login-rate-limiter.js';
 import { createPrismaAuditRepository } from './modules/audit/prisma-repository.js';
 import { createTasksRouter } from './modules/tasks/tasks.routes.js';
 import { createApiAlertManager } from './observability/alerts.js';
@@ -77,6 +78,7 @@ export function createTaskLogger(logger: Logger): TaskLogger {
 export interface CreateAppDependencies {
   authService?: AuthService;
   auditService?: AuditRecorder;
+  loginRateLimiter?: LoginRateLimiter;
   taskQueue?: TaskQueuePort;
   metricsRegistry?: MetricsRegistry;
   alertManager?: AlertManager;
@@ -159,7 +161,7 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Request-ID'],
-      exposedHeaders: ['X-Request-ID'],
+      exposedHeaders: ['X-Request-ID', 'Retry-After'],
     }),
   );
 
@@ -178,11 +180,29 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
   if (!authService) {
     const prisma = createDatabaseClient({ connectionString: env.DATABASE_URL });
     const auditService = deps.auditService ?? createAuditService(createPrismaAuditRepository(prisma));
+    const loginRateLimiter =
+      deps.loginRateLimiter ??
+      createRedisLoginRateLimiter({
+        redisUrl: env.REDIS_URL,
+        maxFailures: env.LOGIN_MAX_FAILED_ATTEMPTS,
+        windowSeconds: env.LOGIN_FAILURE_WINDOW_SECONDS,
+        onError: (error) => {
+          logger.warn(
+            {
+              event: 'login_rate_limiter_error',
+              error_name: error instanceof Error ? error.name : 'UnknownError',
+              error_message: error instanceof Error ? error.message : String(error),
+            },
+            'login_rate_limiter_error',
+          );
+        },
+      });
     authService = createAuthService(createPrismaAuthRepository(prisma), {
       jwtSecret: env.JWT_SECRET,
       accessTokenTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
       refreshTokenTtlSeconds: env.REFRESH_TOKEN_TTL_SECONDS,
       audit: auditService,
+      rateLimiter: loginRateLimiter,
     });
   }
 

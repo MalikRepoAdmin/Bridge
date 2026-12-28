@@ -4222,6 +4222,11 @@ components:
           schema:
             type: string
             minLength: 1
+        Retry-After:
+          description: Sisa waktu (detik) sebelum batas percobaan/kuota dapat dicoba lagi.
+          schema:
+            type: integer
+            minimum: 1
       content:
         application/json:
           schema:

@@ -34,7 +34,8 @@ export function createAuthRouter(authService: AuthService, env: AppEnv): Router 
         throw AppError.validation('Validasi input gagal');
       }
 
-      const session = await authService.login(body);
+      const ipAddress = req.ip ?? req.socket.remoteAddress ?? 'unknown';
+      const session = await authService.login(body, { ipAddress });
       setAuthCookies(res, session, env);
       res.status(200).json({ user: session.user });
     } catch (err) {
