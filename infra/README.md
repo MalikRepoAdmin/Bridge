@@ -43,4 +43,11 @@ Image Node saat ini menjalankan TypeScript workspace dengan `tsx` dan membawa de
 - `ai.yml`: test PHP AI, audit Composer, build PHP-FPM dan Nginx images.
 - `contracts.yml`: lint OpenAPI.
 
+Seluruh workflow menjalankan pemeriksaan aturan dependensi SRS §2.7.4 (NFR-PEM-07)
+melalui `node scripts/ci/check-dependency-rules.mjs` (lokal: `pnpm run check:deps`):
+tidak ada dependensi melingkar, `packages` tidak mengimpor `apps`, `apps` tidak saling
+mengimpor, modul `core` tidak mengimpor internal modul `core` lain atau adapter
+layanan luar, `packages/contracts` bebas kode, dan `packages/ai` tetap terpisah dari
+workspace Node.
+
 Workflow hanya memvalidasi/build image; tidak mendorong image ke registry atau deploy. Audit dependency akan menggagalkan workflow bila menemukan advisory sesuai ambang yang ditetapkan. Workflow butuh izin akses standar GitHub-hosted runner dan akses registry tidak dibutuhkan.
