@@ -15,6 +15,7 @@ import { PlaceholderPage } from "@/pages/placeholder-page";
 import { EvidenceVerifyPage } from "@/pages/public/evidence-verify-page";
 import { RegisterPage } from "@/pages/register-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
+import { SeekerApplyDiffPage } from "@/pages/seeker/apply-diff-page";
 import { SeekerCvPage } from "@/pages/seeker/cv-page";
 import { SeekerJobsPage } from "@/pages/seeker-jobs-page";
 
@@ -46,17 +47,7 @@ function AppRoutes() {
       <Route element={<ProtectedRoute allowedRoles={["seeker"]} />}>
         <Route element={<AppShell />}>
           <Route path="/seeker/jobs" element={<SeekerJobsPage />} />
-          <Route
-            path="/seeker/apply/:jobId"
-            element={
-              <PlaceholderPage
-                title="Siapkan Paket Lamaran (Diff Review & HITL)"
-                description="Tinjau autofill profil terverifikasi, diff surat lamaran, dan persetujuan HITL sebelum dikirim."
-                stageLabel="Tahap 2"
-                mockSummary="Siap menerima jobId dari halaman Lowongan untuk alur Safe Template Autofill + Diff Review."
-              />
-            }
-          />
+          <Route path="/seeker/apply/:jobId" element={<SeekerApplyDiffPage />} />
           <Route path="/seeker/cv" element={<SeekerCvPage />} />
           <Route
             path="/seeker/applications"

@@ -329,14 +329,16 @@ export function AppShell() {
           <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto">
             <SidebarTrigger className="-ml-1 shrink-0" />
             {!headerConfig.leftSlot ? <Separator orientation="vertical" className="h-4 shrink-0" /> : null}
-            <h1
-              className={cn(
-                "shrink-0 tracking-tight text-foreground",
-                headerConfig.leftSlot ? "text-lg font-bold" : "truncate text-base font-semibold",
-              )}
-            >
-              {headingTitle}
-            </h1>
+            {headingTitle ? (
+              <h1
+                className={cn(
+                  "shrink-0 tracking-tight text-foreground",
+                  headerConfig.leftSlot ? "text-lg font-bold" : "truncate text-base font-semibold",
+                )}
+              >
+                {headingTitle}
+              </h1>
+            ) : null}
             {headerConfig.leftSlot ? (
               <div className="flex shrink-0 items-center gap-2">{headerConfig.leftSlot}</div>
             ) : null}
