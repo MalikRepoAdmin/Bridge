@@ -36,7 +36,7 @@ Belum, urut prioritas:
 6. Embedding, endpoint lain, `CostLogger`, `ai:eval`, Dockerfile
 
 ## Keterbatasan kode yang ada
-- `SanitizeInput` hanya membuang baris berlabel, bukan penyebutan di kalimat bebas.
+- `SanitizeInput` juga menghapus kalimat dengan penanda atribut sensitif yang eksplisit; parafrasa tanpa penanda tersebut tidak dapat dideteksi secara menyeluruh.
 - `EvidenceVerifier` mencocokkan persis; TRD-13 juga menyebut fallback kemiripan.
 - `PromptLoader` memotong tiap variabel di 20.000 karakter.
 - `LlmService` belum punya perpindahan antarprovider dan belum mencatat token.

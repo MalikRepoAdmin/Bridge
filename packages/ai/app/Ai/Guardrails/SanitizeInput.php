@@ -14,10 +14,10 @@ final class SanitizeInput
         'disability', 'disabilitas',
     ];
 
-    private const LABELS = 'jenis\s*kelamin|gender|sex|agama|religion|suku|ethnicity|'
-        . 'tempat\s*(?:,|\/|dan|&)?\s*(?:tanggal|tgl\.?)\s*lahir|(?:tanggal|tgl\.?|tempat)\s*lahir|ttl|'
-        . 'date\s*of\s*birth|birth\s*date|usia|umur|age|'
-        . 'status\s*(?:pernikahan|perkawinan)|marital\s*status|disabilitas|disability|foto|photo';
+    private const LABELS = 'jenis\\s*kelamin|gender|sex|agama|religion|suku|ethnicity|'
+        .'tempat\\s*(?:,|\\/|dan|&)?\\s*(?:tanggal|tgl\\.?)\\s*lahir|(?:tanggal|tgl\\.?|tempat)\\s*lahir|ttl|'
+        .'date\\s*of\\s*birth|birth\\s*date|usia|umur|age|'
+        .'status\\s*(?:pernikahan|perkawinan)|marital\\s*status|disabilitas|disability|foto|photo';
 
     public static function filterArray(array $data): array
     {
@@ -36,11 +36,35 @@ final class SanitizeInput
         return array_is_list($data) ? array_values($clean) : $clean;
     }
 
-    /** Membuang baris berlabel, misalnya "Agama: ...". Penyebutan dalam kalimat bebas tidak terdeteksi. */
+    /** Membuang baris berlabel dan kalimat yang secara eksplisit menyebut atribut sensitif. */
     public static function redactText(string $text): string
     {
-        $pattern = '/^[ \t]*(?:[-*•][ \t]*)?(?:' . self::LABELS . ')[ \t]*[:：=].*(?:\R|$)/imu';
+        $text = mb_scrub($text, 'UTF-8');
+        $labelPattern = '/^[ \\t]*(?:[-*•][ \\t]*)?(?:'.self::LABELS.')[ \\t]*[:：=].*(?:\\R|$)/imu';
+        $text = preg_replace($labelPattern, '', $text) ?? '';
 
-        return preg_replace($pattern, '', mb_scrub($text, 'UTF-8')) ?? '';
+        $protectedStatementPattern = '/\\b(?:jenis\\s*kelamin|berjenis\\s*kelamin|gender|sex|agama|beragama|religion|suku|ethnicity|'
+            .'tanggal\\s*lahir|tgl\\.?\\s*lahir|tempat\\s*lahir|ttl|date\\s*of\\s*birth|birth\\s*date|'
+            .'usia|umur|age|berusia|status\\s*(?:pernikahan|perkawinan)|marital\\s*status|'
+            .'disabilitas|disability|difabel|foto|photo|born\\s+(?:on|in)|lahir\\s+(?:pada|tanggal)|'
+            .'(?:saya|aku)\\s+(?:adalah\\s+)?(?:perempuan|wanita|pria|laki[\\s-]laki|non-biner|nonbinary)|'
+            .'(?:saya|aku)\\s+(?:seorang\\s+)?(?:muslim(?:ah)?|islam|kristen|katolik|hindu|buddha|budha|konghucu)|'
+            .'(?:saya|aku)\\s+(?:sudah|belum)\\s+menikah|penyandang\\s+disabilitas)\\b/iu';
+
+        $lines = preg_split('/\\R/u', $text) ?: [];
+        $safeLines = [];
+        foreach ($lines as $line) {
+            $sentences = preg_split('/(?<=[.!?])\\s+(?=[\\p{Lu}\\p{N}])/u', $line) ?: [];
+            $safeSentences = array_filter(
+                $sentences,
+                static fn (string $sentence): bool => preg_match($protectedStatementPattern, $sentence) !== 1,
+            );
+
+            if ($safeSentences !== []) {
+                $safeLines[] = implode(' ', $safeSentences);
+            }
+        }
+
+        return implode(PHP_EOL, $safeLines);
     }
 }
