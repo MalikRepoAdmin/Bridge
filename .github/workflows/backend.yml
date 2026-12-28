@@ -1,0 +1,68 @@
+name: backend
+
+on:
+  pull_request:
+    paths:
+      - "apps/api/**"
+      - "apps/worker/**"
+      - "packages/config/**"
+      - "packages/core/**"
+      - "packages/database/**"
+      - "packages/notifications/**"
+      - "packages/queue/**"
+      - "packages/shared/**"
+      - "packages/storage/**"
+      - "infra/**"
+      - "scripts/**"
+      - ".dockerignore"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - ".github/workflows/backend.yml"
+  push:
+    branches: [develop, main]
+    paths:
+      - "apps/api/**"
+      - "apps/worker/**"
+      - "packages/config/**"
+      - "packages/core/**"
+      - "packages/database/**"
+      - "packages/notifications/**"
+      - "packages/queue/**"
+      - "packages/shared/**"
+      - "packages/storage/**"
+      - "infra/**"
+      - "scripts/**"
+      - ".dockerignore"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - ".github/workflows/backend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  node-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Generate Prisma client
+        run: DATABASE_URL=postgresql://bridge:bridge-ci@localhost:5432/bridge pnpm --filter @bridge/database prisma:generate
+      - run: pnpm --filter @bridge/api test
+      - run: pnpm --filter @bridge/worker test
+      - run: pnpm --filter @bridge/database test
+      - run: pnpm --filter @bridge/api build
+      - run: pnpm --filter @bridge/worker build
+      - run: pnpm --filter @bridge/database build
+      - run: pnpm audit --audit-level high
+      - run: docker build --file infra/docker/node-service.Dockerfile --tag bridge-api:ci .
+      - run: docker build --file infra/docker/node-service.Dockerfile --tag bridge-worker:ci .

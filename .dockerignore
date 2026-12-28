@@ -1,0 +1,14 @@
+**/.git
+**/node_modules
+**/vendor
+**/.env
+**/.env.*
+**/storage/logs/**
+**/bootstrap/cache/**
+**/dist
+packages/database/generated
+**/coverage
+**/.phpunit.result.cache
+backups
+*.dump
+*.dump.enc

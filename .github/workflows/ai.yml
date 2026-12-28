@@ -1,0 +1,51 @@
+name: ai
+
+on:
+  pull_request:
+    paths:
+      - "packages/ai/**"
+      - "packages/contracts/**"
+      - "infra/**"
+      - "scripts/**"
+      - ".dockerignore"
+      - ".github/workflows/ai.yml"
+  push:
+    branches: [develop, main]
+    paths:
+      - "packages/ai/**"
+      - "packages/contracts/**"
+      - "infra/**"
+      - "scripts/**"
+      - ".dockerignore"
+      - ".github/workflows/ai.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  php-ai:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, xml, sqlite3, pdo_sqlite
+          coverage: none
+      - uses: actions/cache@v4
+        with:
+          path: packages/ai/vendor
+          key: composer-${{ runner.os }}-${{ hashFiles('packages/ai/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: php tests/check_ai.php
+      - run: vendor/bin/phpunit
+      - run: composer audit --no-interaction
+      - name: Build AI PHP and Nginx images
+        working-directory: .
+        run: |
+          docker build --file infra/docker/ai-php.Dockerfile --tag bridge-ai-php:ci .
+          docker build --file infra/docker/ai-nginx.Dockerfile --tag bridge-ai-nginx:ci .
