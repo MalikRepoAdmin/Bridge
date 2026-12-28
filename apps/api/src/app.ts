@@ -16,6 +16,7 @@ import {
   type TaskQueuePort,
 } from '@bridge/shared';
 import { createAuthService, type AuthService } from '@bridge/auth';
+import { createAuditService, type AuditRecorder } from '@bridge/core/audit';
 import { createDatabaseClient } from '@bridge/database';
 import { createLazyTaskQueue, type TaskLogger } from '@bridge/queue';
 import { requestIdMiddleware } from './http/middleware/request-id.js';
@@ -27,6 +28,7 @@ import { healthRouter } from './http/routes/health.js';
 import { metricsRouter } from './http/routes/metrics.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createPrismaAuthRepository } from './modules/auth/prisma-repository.js';
+import { createPrismaAuditRepository } from './modules/audit/prisma-repository.js';
 import { createTasksRouter } from './modules/tasks/tasks.routes.js';
 import { createApiAlertManager } from './observability/alerts.js';
 
@@ -74,6 +76,7 @@ export function createTaskLogger(logger: Logger): TaskLogger {
 
 export interface CreateAppDependencies {
   authService?: AuthService;
+  auditService?: AuditRecorder;
   taskQueue?: TaskQueuePort;
   metricsRegistry?: MetricsRegistry;
   alertManager?: AlertManager;
@@ -171,13 +174,17 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
   app.use(healthRouter(env.APP_NAME));
   app.use(metricsRouter(metricsRegistry));
 
-  const authService =
-    deps.authService ??
-    createAuthService(createPrismaAuthRepository(createDatabaseClient({ connectionString: env.DATABASE_URL })), {
+  let authService = deps.authService;
+  if (!authService) {
+    const prisma = createDatabaseClient({ connectionString: env.DATABASE_URL });
+    const auditService = deps.auditService ?? createAuditService(createPrismaAuditRepository(prisma));
+    authService = createAuthService(createPrismaAuthRepository(prisma), {
       jwtSecret: env.JWT_SECRET,
       accessTokenTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
       refreshTokenTtlSeconds: env.REFRESH_TOKEN_TTL_SECONDS,
+      audit: auditService,
     });
+  }
 
   app.use('/api/v1/auth', createAuthRouter(authService, env));
 

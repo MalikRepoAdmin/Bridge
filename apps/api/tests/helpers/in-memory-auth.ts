@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   createAuthService,
   hashPassword,
@@ -15,10 +16,9 @@ export const TEST_PASSWORD = 'Rahasia123';
 export class InMemoryAuthRepository implements AuthRepository {
   users: UserRecord[] = [];
   tokens: RefreshTokenRecord[] = [];
-  private sequence = 1;
 
-  private nextId(prefix: string): string {
-    return `${prefix}-${this.sequence++}`;
+  private nextId(): string {
+    return randomUUID();
   }
 
   async findUserByEmail(email: string): Promise<UserRecord | null> {
@@ -36,7 +36,7 @@ export class InMemoryAuthRepository implements AuthRepository {
     consentAt: Date;
   }): Promise<UserRecord> {
     const user: UserRecord = {
-      id: this.nextId('user'),
+      id: this.nextId(),
       email: input.email,
       passwordHash: input.passwordHash,
       role: input.role,
@@ -48,7 +48,7 @@ export class InMemoryAuthRepository implements AuthRepository {
 
   async createRefreshToken(input: CreateRefreshTokenInput): Promise<RefreshTokenRecord> {
     const token: RefreshTokenRecord = {
-      id: this.nextId('rt'),
+      id: this.nextId(),
       userId: input.userId,
       tokenHash: input.tokenHash,
       familyId: input.familyId,
@@ -71,7 +71,7 @@ export class InMemoryAuthRepository implements AuthRepository {
     oldToken.revokedAt = input.oldRevokedAt;
 
     const nextToken: RefreshTokenRecord = {
-      id: this.nextId('rt'),
+      id: this.nextId(),
       userId: input.next.userId,
       tokenHash: input.next.tokenHash,
       familyId: input.next.familyId,

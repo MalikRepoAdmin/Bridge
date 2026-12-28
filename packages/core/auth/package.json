@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@bridge/core/audit": "workspace:*",
     "@bridge/shared": "workspace:*",
     "argon2": "0.45.3",
     "jose": "6.3.1",
