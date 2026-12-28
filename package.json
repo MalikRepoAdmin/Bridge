@@ -17,7 +17,14 @@
         "db:restore": "bash scripts/backend/restore-db.sh",
         "db:verify-restore": "bash scripts/backend/verify-restore.sh",
         "db:restore-drill": "bash scripts/backend/restore-drill.sh",
+        "check:deps": "node scripts/ci/check-dependency-rules.mjs",
         "typecheck": "pnpm -r --if-present typecheck",
         "build": "pnpm -r --if-present build"
+    },
+    "pnpm": {
+        "overrides": {
+            "effect": "3.22.6",
+            "mysql2": "3.25.0"
+        }
     }
 }
