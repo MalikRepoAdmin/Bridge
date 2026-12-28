@@ -1,4 +1,4 @@
-import { AlertCircle, Banknote, Briefcase, Check, Clock, MapPin } from "lucide-react";
+import { AlertTriangle, BadgeCheck, Banknote, Briefcase, Clock, Info, MapPin } from "lucide-react";
 import { Badge, cn } from "@bridge/ui";
 import { CompanyMark } from "@/features/jobs/company-mark";
 import type { DiscoveryJob, JobType, RiskLevel } from "@/mocks/mockStore";
@@ -108,7 +108,7 @@ export function JobCard({ job, selected, onSelect }: JobCardProps) {
         {selected ? (
           <div>
             <Badge variant="info" size="sm">
-              Dipilih untuk audit
+              <Info /> Dipilih untuk audit
             </Badge>
           </div>
         ) : null}
@@ -123,11 +123,11 @@ export function JobCard({ job, selected, onSelect }: JobCardProps) {
               <span className="text-[13px] font-medium text-text-secondary">{job.company}</span>
               {job.verifiedCompany ? (
                 <Badge variant="success" size="sm">
-                  <Check /> Terverifikasi
+                  <BadgeCheck /> Terverifikasi
                 </Badge>
               ) : (
                 <Badge variant="warning" size="sm">
-                  <AlertCircle /> Belum Terverifikasi
+                  <AlertTriangle /> Belum Terverifikasi
                 </Badge>
               )}
             </div>

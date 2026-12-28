@@ -1,31 +1,57 @@
-import { Ban, Bookmark, BookmarkCheck, Check, FileCheck2, RotateCcw } from "lucide-react";
+import {
+  AlertTriangle,
+  Archive,
+  BadgeCheck,
+  Ban,
+  Bookmark,
+  BookmarkCheck,
+  Check,
+  FileCheck2,
+  RotateCcw,
+  XCircle,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Separator, cn } from "@bridge/ui";
 import type { DiscoveryJob, RiskLevel } from "@/mocks/mockStore";
 
 const RISK_META: Record<
   RiskLevel,
-  { scoreTextClass: string; barFillClass: string; caption: string; captionClass: string }
+  {
+    label: string;
+    badgeVariant: "success" | "warning" | "destructive" | "neutral";
+    scoreTextClass: string;
+    barFillClass: string;
+    caption: string;
+    captionClass: string;
+  }
 > = {
   low: {
+    label: "Risiko Rendah",
+    badgeVariant: "success",
     scoreTextClass: "text-success-text",
     barFillClass: "bg-success",
     caption: "Dalam ambang aman (< 40)",
     captionClass: "text-success-text",
   },
   medium: {
+    label: "Risiko Sedang",
+    badgeVariant: "warning",
     scoreTextClass: "text-warning-text",
     barFillClass: "bg-warning",
     caption: "Perlu kewaspadaan (40–59)",
     captionClass: "text-warning-text",
   },
   high: {
+    label: "Risiko Tinggi",
+    badgeVariant: "destructive",
     scoreTextClass: "text-destructive-text",
     barFillClass: "bg-destructive",
     caption: "Di atas ambang aman (60)",
     captionClass: "text-destructive-text",
   },
   insufficient_data: {
+    label: "Data belum cukup",
+    badgeVariant: "neutral",
     scoreTextClass: "text-text-secondary",
     barFillClass: "bg-border-strong",
     caption: "Data belum cukup",
@@ -65,21 +91,24 @@ export function RiskAuditPanel({
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pb-4">
         {/* Header Lowongan Terpilih */}
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1.5">
         <h2 className="text-lg leading-snug font-bold tracking-tight text-foreground">
           {job.title}
         </h2>
-        <p className="text-xs text-text-secondary">
-          {job.company} · {job.location} ·{" "}
-          <span
-            className={cn(
-              "font-medium",
-              job.verifiedCompany ? "text-success-text" : "text-warning-text",
-            )}
-          >
-            {job.verifiedCompany ? "Terverifikasi" : "Belum Terverifikasi"}
+        <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+          <span>
+            {job.company} · {job.location}
           </span>
-        </p>
+          {job.verifiedCompany ? (
+            <Badge variant="success" size="sm">
+              <BadgeCheck /> Terverifikasi
+            </Badge>
+          ) : (
+            <Badge variant="warning" size="sm">
+              <AlertTriangle /> Belum Terverifikasi
+            </Badge>
+          )}
+        </div>
       </div>
 
       {/* 2 Blok Skor Terpisah Tegas (FR-GJR-01) */}
@@ -88,20 +117,32 @@ export function RiskAuditPanel({
         <div className="flex flex-col gap-2">
           <span className="text-xs font-medium text-text-secondary">Risiko Ghost-Job</span>
           {job.riskScore !== null ? (
-            <div className="flex items-baseline gap-1">
-              <span
-                className={cn(
-                  "font-mono text-2xl leading-none font-bold tabular-nums",
-                  riskMeta.scoreTextClass,
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-baseline gap-1">
+                <span
+                  className={cn(
+                    "font-mono text-2xl leading-none font-bold tabular-nums",
+                    riskMeta.scoreTextClass,
+                  )}
+                >
+                  {job.riskScore}
+                </span>
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">/ 100</span>
+              </div>
+              <Badge variant={riskMeta.badgeVariant} size="sm">
+                {job.riskLevel === "high" ? (
+                  <XCircle />
+                ) : job.riskLevel === "medium" ? (
+                  <AlertTriangle />
+                ) : (
+                  <BadgeCheck />
                 )}
-              >
-                {job.riskScore}
-              </span>
-              <span className="font-mono text-xs text-muted-foreground tabular-nums">/ 100</span>
+                {riskMeta.label}
+              </Badge>
             </div>
           ) : (
             <Badge variant="neutral" size="sm" className="w-fit">
-              Data belum cukup
+              <Archive /> Data belum cukup
             </Badge>
           )}
 

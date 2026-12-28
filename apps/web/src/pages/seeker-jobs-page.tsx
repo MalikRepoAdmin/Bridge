@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, CheckCircle2, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
+import { BadgeCheck, Check, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import {
+  Badge,
   Button,
   Input,
   Select,
@@ -101,10 +102,9 @@ export function SeekerJobsPage() {
         </>
       ),
       rightSlot: (
-        <span className="hidden h-7 items-center gap-1.5 rounded-full border border-success-border bg-success-bg px-2.5 text-xs font-medium text-success-text sm:inline-flex">
-          <CheckCircle2 className="size-3.5" strokeWidth={1.75} aria-hidden />
-          CV Aktif
-        </span>
+        <Badge variant="success" className="hidden sm:inline-flex">
+          <BadgeCheck /> CV Aktif
+        </Badge>
       ),
     }),
     [activeTab, savedCount, dismissedCount],
@@ -212,13 +212,15 @@ export function SeekerJobsPage() {
   const hasActiveFilter = Boolean(searchQuery.trim()) || filterChip !== "all" || lowRiskOnly;
 
   return (
-    <div className="mx-auto grid w-full max-w-[1360px] grid-cols-1 items-start gap-7 bg-card px-6 pt-1 pb-6 xl:grid-cols-[minmax(0,1fr)_400px]">
-      {/* Kolom Kiri: SATU-SATUNYA wadah abu-abu membulat (#F4F6F9), tanpa border luar */}
-      <section
-        aria-label="Daftar lowongan"
-        className="min-h-[calc(100svh-88px)] rounded-2xl border-0 bg-[#F4F6F9] p-4 lg:p-5"
-      >
-        {/* Bar Pencarian & Filter Kompak */}
+    <div className="w-full bg-card pt-1 pr-6 pb-6 pl-5 xl:pr-9">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(440px,0.8fr)]">
+        {/* Kolom Kiri: SATU-SATUNYA wadah abu-abu membulat (#F4F6F9), tanpa border luar */}
+        <section
+          aria-label="Daftar lowongan"
+          className="min-h-[calc(100svh-88px)] min-w-0 rounded-2xl border-0 bg-[#F4F6F9] px-6 pt-5 pb-8"
+        >
+          <div className="mx-auto w-full max-w-[800px]">
+            {/* Bar Pencarian & Filter Kompak */}
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative flex-1">
@@ -342,13 +344,14 @@ export function SeekerJobsPage() {
             ))}
           </div>
         )}
-      </section>
+          </div>
+        </section>
 
-      {/* Kolom Kanan Desktop (xl+): Panel Audit Risiko penuh hingga dasar viewport */}
-      <aside
-        aria-label="Panel audit risiko lowongan"
-        className="hidden xl:sticky xl:top-[68px] xl:flex xl:h-[calc(100vh-80px)] xl:flex-col xl:border-0 xl:bg-card xl:px-4 xl:pt-2 xl:shadow-none"
-      >
+        {/* Kolom Kanan Desktop (xl+): Panel Audit Risiko penuh hingga dasar viewport */}
+        <aside
+          aria-label="Panel audit risiko lowongan"
+          className="hidden xl:sticky xl:top-[76px] xl:flex xl:h-[calc(100vh-92px)] xl:flex-col xl:border-0 xl:bg-card xl:px-4 xl:pt-1 xl:shadow-none"
+        >
         {selectedJob ? (
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
@@ -372,7 +375,8 @@ export function SeekerJobsPage() {
             Pilih satu lowongan untuk melihat rincian audit risiko dan kecocokan skill.
           </div>
         )}
-      </aside>
+        </aside>
+      </div>
 
       {/* Panel Audit Risiko Mobile / Tablet (< xl) di dalam Sheet Kanan */}
       <Sheet open={mobileAuditOpen && Boolean(selectedJob)} onOpenChange={setMobileAuditOpen}>
