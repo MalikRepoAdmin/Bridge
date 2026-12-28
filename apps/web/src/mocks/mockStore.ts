@@ -1,8 +1,13 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import type { AsyncTaskState } from "@bridge/ui";
 import type { components } from "@/lib/api/openapi";
 
 export type ClaimStatus = components["schemas"]["ClaimStatus"];
+export type ClaimType = components["schemas"]["ClaimType"];
+export type ParseStatus = components["schemas"]["ParseStatus"];
+export type EvidenceStatus = components["schemas"]["EvidenceStatus"];
+export type EvidenceDecision = "VERIFIED" | "CLARIFIED" | "DECLINED";
 export type AgentActionState =
   | "PENDING_APPROVAL"
   | "EDIT_AND_APPROVED"
@@ -67,12 +72,75 @@ export interface MockCandidateProfile {
   isSearchable: boolean;
 }
 
+export interface MockCvData {
+  id: string;
+  fileName: string;
+  parseStatus: ParseStatus;
+  fullName: string;
+  headline: string;
+  email: string;
+  phone: string;
+  location: string;
+  linkedin: string;
+  summary: string;
+  internshipRole: string;
+  internshipPeriod: string;
+  internshipBullet1: string;
+  internshipBullet2Claim: string;
+  internshipBullet2Suffix: string;
+  projectTitle: string;
+  projectPeriod: string;
+  projectDescription: string;
+  projectProofLink: string;
+  certificationTitle: string;
+  certificationIssuer: string;
+  educationTitle: string;
+  educationPeriod: string;
+  skills: string[];
+  cvSyncedAt: string | null;
+}
+
 export interface MockCvClaim {
   id: string;
+  cv_id: string;
+  claim_type: ClaimType;
   text: string;
+  quote: string;
   status: ClaimStatus;
   source: string;
+  contextLabel: string;
+  credentialId?: string;
   evidenceUrl?: string;
+  ignored?: boolean;
+  evidenceToken?: string;
+  verificationNote?: string;
+}
+
+export interface MockEmptyField {
+  id: string;
+  label: string;
+  description: string;
+  placeholder: string;
+  value: string | null;
+  dismissed: boolean;
+}
+
+export interface MockEvidenceRequest {
+  id: string;
+  token: string;
+  claimId: string;
+  requesterName: string;
+  referenceLabel: string;
+  referenceName: string;
+  referenceEmail: string;
+  claimQuote: string;
+  message: string;
+  status: EvidenceStatus;
+  decision?: EvidenceDecision;
+  responseNote?: string;
+  expiresAt: string;
+  sentAt: string;
+  respondedAt?: string;
 }
 
 export interface MockCandidateRanking {
@@ -115,8 +183,98 @@ export interface MockAsyncTask {
 const DEFAULT_RISK_DISCLAIMER =
   "Skor risiko adalah indikator awal berbasis data publik dan aktivitas lowongan, bukan tuduhan hukum. Lowongan tetap dapat dilihat.";
 
+const INITIAL_CV_DATA: MockCvData = {
+  id: "cv_deco_01",
+  fileName: "CV_Deco_Akbar_2026.pdf",
+  parseStatus: "success",
+  fullName: "Deco Akbar",
+  headline: "Fresh Graduate Teknik Informatika • Backend Engineer",
+  email: "deco.akbar@ui.ac.id",
+  phone: "+62 812-3456-7890",
+  location: "Jakarta Selatan",
+  linkedin: "linkedin.com/in/decoakbar",
+  summary:
+    "Lulusan Teknik Informatika dengan fokus pengembangan backend Node.js, PostgreSQL, dan arsitektur cloud. Berpengalaman membangun layanan REST API serta integrasi pembayaran e-commerce.",
+  internshipRole: "Backend Developer Intern — TokoKita E-Commerce",
+  internshipPeriod: "Jun 2025 – Des 2025",
+  internshipBullet1:
+    "Merancang endpoint checkout dan integrasi pembayaran menggunakan Node.js dan PostgreSQL.",
+  internshipBullet2Claim: "Meningkatkan konversi checkout sebesar 40%",
+  internshipBullet2Suffix: " pada alur mobile.",
+  projectTitle: "REST API Marketplace — Proyek Mandiri",
+  projectPeriod: "Jan 2026",
+  projectDescription: "Membangun autentikasi JWT & katalog produk — ",
+  projectProofLink: "github.com/deco-akbar/bridge-api",
+  certificationTitle: "Google Cloud Associate",
+  certificationIssuer: "Bangkit Academy 2026 (ID Kredensial: GCP-2026-8841)",
+  educationTitle: "S1 Teknik Informatika — Universitas Indonesia",
+  educationPeriod: "2022 – 2026",
+  skills: ["Node.js", "PostgreSQL", "Express", "TypeScript", "REST API", "Git", "React (dasar)"],
+  cvSyncedAt: null,
+};
+
+const INITIAL_CV_CLAIMS: MockCvClaim[] = [
+  {
+    id: "clm_deco_01",
+    cv_id: "cv_deco_01",
+    claim_type: "certification",
+    text: "Google Cloud Associate — Bangkit 2026",
+    quote: "Google Cloud Associate — Bangkit Academy 2026 (ID Kredensial: GCP-2026-8841)",
+    status: "VERIFIED_CREDENTIAL",
+    source: "Sertifikat Terverifikasi",
+    contextLabel: "Sertifikasi • Bangkit Academy",
+    credentialId: "GCP-2026-8841",
+  },
+  {
+    id: "clm_deco_02",
+    cv_id: "cv_deco_01",
+    claim_type: "experience",
+    text: "Backend REST API Marketplace",
+    quote: "github.com/deco-akbar/bridge-api",
+    status: "PROOF_LINK",
+    source: "Tautan Repositori Publik",
+    contextLabel: "Proyek Mandiri • GitHub",
+    evidenceUrl: "https://github.com/deco-akbar/bridge-api",
+  },
+  {
+    id: "clm_deco_03",
+    cv_id: "cv_deco_01",
+    claim_type: "experience",
+    text: "Meningkatkan konversi checkout sebesar 40%",
+    quote: "Meningkatkan konversi checkout sebesar 40% pada proyek magang e-commerce TokoKita.",
+    status: "UNVERIFIED_CLAIM",
+    source: "Pengalaman Magang — perlu konfirmasi Mas Bangkit",
+    contextLabel: "Pengalaman Magang • TokoKita",
+  },
+];
+
+const INITIAL_EMPTY_FIELDS: MockEmptyField[] = [
+  {
+    id: "field_gpa",
+    label: "IPK / GPA",
+    description:
+      "Tidak ditemukan di berkas CV. Bidang kosong diperlakukan sebagai belum tersedia (null ≠ 0).",
+    placeholder: "Contoh: 3.78 / 4.00",
+    value: null,
+    dismissed: false,
+  },
+  {
+    id: "field_docker",
+    label: "Pengalaman / Level Docker",
+    description:
+      "Sering dibutuhkan pada posisi Backend Engineer, namun belum tercantum di CV Anda.",
+    placeholder: "Contoh: Menengah — containerize API & docker-compose",
+    value: null,
+    dismissed: false,
+  },
+];
+
 interface MockStoreState {
   candidate: MockCandidateProfile;
+  isDiscoverable: boolean;
+  cvData: MockCvData;
+  emptyFields: MockEmptyField[];
+  evidenceRequests: Record<string, MockEvidenceRequest>;
   jobs: DiscoveryJob[];
   /**
    * Peta status simpan/lewati sisi klien per jobId (fallback aman saat mode non-mock
@@ -143,432 +301,639 @@ interface MockStoreState {
   updateAgentActionState: (id: string, state: AgentActionState) => void;
   toggleSearchable: (value: boolean) => void;
   setTaskState: (task: MockAsyncTask) => void;
+
+  // CV & Claim Guard actions
+  updateCvData: (partial: Partial<MockCvData>) => void;
+  setCvSynced: (timestamp: string) => void;
+  toggleIgnoreClaim: (claimId: string, ignored: boolean) => void;
+  addProofLinkClaim: (title: string, url: string) => void;
+  fillEmptyField: (fieldId: string, value: string) => void;
+  dismissEmptyField: (fieldId: string) => void;
+  createAndApproveEvidenceRequest: (params: {
+    claimId: string;
+    referenceLabel: string;
+    referenceName: string;
+    referenceEmail: string;
+    message: string;
+  }) => MockEvidenceRequest;
+  respondEvidenceRequest: (
+    token: string,
+    decision: EvidenceDecision,
+    note?: string,
+  ) => MockEvidenceRequest | null;
+  resetDemoCvState: () => void;
 }
 
-export const useMockStore = create<MockStoreState>((set, get) => ({
-  candidate: {
-    id: "usr_deco_01",
-    name: "Deco Akbar",
-    email: "deco.akbar@gmail.com",
-    education: "S1 Teknik Informatika — Universitas Indonesia",
-    cvFileName: "CV_Deco_Akbar_2026.pdf",
-    mentorName: "Mas Bangkit",
-    mentorEmail: "bangkit@tokokita.id",
-    isSearchable: true,
-  },
+export const useMockStore = create<MockStoreState>()(
+  persist(
+    (set, get) => ({
+      candidate: {
+        id: "usr_deco_01",
+        name: "Deco Akbar",
+        email: "deco.akbar@ui.ac.id",
+        education: "S1 Teknik Informatika — Universitas Indonesia",
+        cvFileName: "CV_Deco_Akbar_2026.pdf",
+        mentorName: "Mas Bangkit",
+        mentorEmail: "bangkit@tokokita.id",
+        isSearchable: true,
+      },
+      isDiscoverable: true,
+      cvData: INITIAL_CV_DATA,
+      emptyFields: INITIAL_EMPTY_FIELDS,
+      evidenceRequests: {},
 
-  savedJobIds: {},
-  dismissedJobIds: {},
+      savedJobIds: {},
+      dismissedJobIds: {},
 
-  jobs: [
-    {
-      id: "job_ggl_101",
-      company_id: "cmp_ggl_01",
-      title: "Software Engineer (Backend)",
-      company: "Google",
-      companyBrand: "google",
-      verifiedCompany: true,
-      location: "Jakarta / Hybrid",
-      is_remote: false,
-      job_type: "full_time",
-      salary_min: 14_000_000,
-      salary_max: 20_000_000,
-      salaryLabel: "Rp 14–20 jt / bln",
-      postedLabel: "Diposting 2 hari lalu",
-      daysPosted: 2,
-      created_at: "2026-12-26T08:00:00Z",
-      fitScore: 88,
-      coverage: 90,
-      riskScore: 12,
-      riskLevel: "low",
-      riskSignals: [
+      jobs: [
         {
-          key: "company_verified",
-          label: "Verifikasi Perusahaan",
-          points: 0,
-          reason: "Entitas & domain rekruter Google terverifikasi resmi",
-          positive: true,
+          id: "job_ggl_101",
+          company_id: "cmp_ggl_01",
+          title: "Software Engineer (Backend)",
+          company: "Google",
+          companyBrand: "google",
+          verifiedCompany: true,
+          location: "Jakarta / Hybrid",
+          is_remote: false,
+          job_type: "full_time",
+          salary_min: 14_000_000,
+          salary_max: 20_000_000,
+          salaryLabel: "Rp 14–20 jt / bln",
+          postedLabel: "Diposting 2 hari lalu",
+          daysPosted: 2,
+          created_at: "2026-12-26T08:00:00Z",
+          fitScore: 88,
+          coverage: 90,
+          riskScore: 12,
+          riskLevel: "low",
+          riskSignals: [
+            {
+              key: "company_verified",
+              label: "Verifikasi Perusahaan",
+              points: 0,
+              reason: "Entitas & domain rekruter Google terverifikasi resmi",
+              positive: true,
+            },
+            {
+              key: "posting_freshness",
+              label: "Usia & Aktivitas Posting",
+              points: 4,
+              reason: "Aktif 2 hari · tidak ada pola repost berulang",
+              positive: true,
+            },
+            {
+              key: "applicant_response",
+              label: "Respons Pelamar",
+              points: 8,
+              reason: "Status pelamar diperbarui rutin dalam 7 hari terakhir",
+              positive: true,
+            },
+          ],
+          riskDisclaimer: DEFAULT_RISK_DISCLAIMER,
+          skillsMatched: ["Node.js", "PostgreSQL", "REST API", "Docker"],
+          skillsMissing: ["Kubernetes"],
+          recommendation:
+            "Risiko rendah dengan kecocokan skill sangat kuat. Prioritaskan lowongan ini untuk melamar.",
+          saved: false,
+          dismissed: false,
         },
         {
-          key: "posting_freshness",
-          label: "Usia & Aktivitas Posting",
-          points: 4,
-          reason: "Aktif 2 hari · tidak ada pola repost berulang",
-          positive: true,
+          id: "job_kd_204",
+          company_id: "cmp_kd_02",
+          title: "Fullstack Developer",
+          company: "CV Karya Digital",
+          companyBrand: "generic",
+          verifiedCompany: false,
+          location: "Remote (Indonesia)",
+          is_remote: true,
+          job_type: "full_time",
+          salary_min: 6_000_000,
+          salary_max: 12_000_000,
+          salaryLabel: "Rp 6–12 jt / bln",
+          postedLabel: "68 hari lalu · Repost 3x",
+          daysPosted: 68,
+          isStaleWarning: true,
+          created_at: "2026-10-21T09:00:00Z",
+          fitScore: 81,
+          coverage: 78,
+          riskScore: 76,
+          riskLevel: "high",
+          riskSignals: [
+            {
+              key: "posting_age_repost",
+              label: "Usia & Repost Posting",
+              points: 35,
+              reason: "Aktif 68 hari · di-repost 3x tanpa pembaruan",
+            },
+            {
+              key: "stale_applicants",
+              label: "Respons Pelamar",
+              points: 26,
+              reason: "Tidak ada perubahan status pelamar > 30 hari",
+            },
+            {
+              key: "generic_jd_salary",
+              label: "Deskripsi Pekerjaan & Gaji",
+              points: 15,
+              reason: "Spesifikasi sangat umum tanpa rincian tim & gaji lebar",
+            },
+          ],
+          riskDisclaimer: DEFAULT_RISK_DISCLAIMER,
+          skillsMatched: ["React", "Node.js", "REST API"],
+          skillsMissing: ["MongoDB", "GraphQL"],
+          recommendation:
+            "Rekomendasi: bandingkan dengan lowongan berisiko rendah seperti Google atau AWS sebelum melamar.",
+          saved: false,
+          dismissed: false,
         },
         {
-          key: "applicant_response",
-          label: "Respons Pelamar",
-          points: 8,
-          reason: "Status pelamar diperbarui rutin dalam 7 hari terakhir",
-          positive: true,
+          id: "job_aws_305",
+          company_id: "cmp_aws_03",
+          title: "Cloud Backend Intern",
+          company: "Amazon Web Services (AWS)",
+          companyBrand: "aws",
+          verifiedCompany: true,
+          location: "Jakarta / Hybrid",
+          is_remote: false,
+          job_type: "internship",
+          salary_min: 8_000_000,
+          salary_max: 11_000_000,
+          salaryLabel: "Rp 8–11 jt / bln",
+          postedLabel: "Diposting 5 hari lalu",
+          daysPosted: 5,
+          created_at: "2026-12-23T08:00:00Z",
+          fitScore: 79,
+          coverage: 82,
+          riskScore: 18,
+          riskLevel: "low",
+          riskSignals: [
+            {
+              key: "company_verified",
+              label: "Verifikasi Perusahaan",
+              points: 0,
+              reason: "Entitas & program magang AWS terverifikasi resmi",
+              positive: true,
+            },
+            {
+              key: "posting_freshness",
+              label: "Usia & Aktivitas Posting",
+              points: 8,
+              reason: "Aktif 5 hari · durasi & lingkup proyek magang jelas",
+              positive: true,
+            },
+            {
+              key: "description_clarity",
+              label: "Kejelasan Deskripsi & Gaji",
+              points: 10,
+              reason: "Rentang kompensasi & kriteria teknis terstruktur",
+              positive: true,
+            },
+          ],
+          riskDisclaimer: DEFAULT_RISK_DISCLAIMER,
+          skillsMatched: ["Go", "SQL", "Git"],
+          skillsMissing: ["AWS Lambda"],
+          recommendation:
+            "Lowongan magang berisiko rendah dari perusahaan terverifikasi. Siapkan bukti proyek Go/SQL Anda.",
+          saved: false,
+          dismissed: false,
+        },
+        {
+          id: "job_nlm_408",
+          company_id: "cmp_nlm_04",
+          title: "Business Development Associate",
+          company: "PT Nusantara Logistik Mandiri",
+          companyBrand: "nusantara",
+          verifiedCompany: true,
+          location: "Bandung / Hybrid",
+          is_remote: false,
+          job_type: "full_time",
+          salary_min: 7_000_000,
+          salary_max: 10_000_000,
+          salaryLabel: "Rp 7–10 jt / bln",
+          postedLabel: "Diposting 19 hari lalu · Repost 1x",
+          daysPosted: 19,
+          created_at: "2026-12-09T08:00:00Z",
+          fitScore: 64,
+          coverage: 68,
+          riskScore: 42,
+          riskLevel: "medium",
+          riskSignals: [
+            {
+              key: "posting_age_repost",
+              label: "Usia & Repost Posting",
+              points: 18,
+              reason: "Aktif 19 hari dengan 1x repost; masih dalam batas wajar namun perlu dipantau.",
+            },
+            {
+              key: "stale_applicants",
+              label: "Respons Pelamar",
+              points: 14,
+              reason: "Rata-rata pembaruan status pelamar membutuhkan 12–16 hari.",
+            },
+            {
+              key: "generic_jd_salary",
+              label: "Kejelasan Deskripsi & Gaji",
+              points: 10,
+              reason: "Target komisi disebutkan umum tanpa rincian skema bonus.",
+            },
+          ],
+          riskDisclaimer: DEFAULT_RISK_DISCLAIMER,
+          skillsMatched: ["Analisis Data", "Komunikasi"],
+          skillsMissing: ["B2B Sales", "CRM", "Negosiasi"],
+          recommendation:
+            "Peran lintas bidang dengan risiko sedang; tonjolkan pengalaman analisis data jika ingin melamar.",
+          saved: false,
+          dismissed: false,
         },
       ],
-      riskDisclaimer: DEFAULT_RISK_DISCLAIMER,
-      skillsMatched: ["Node.js", "PostgreSQL", "REST API", "Docker"],
-      skillsMissing: ["Kubernetes"],
-      recommendation:
-        "Risiko rendah dengan kecocokan skill sangat kuat. Prioritaskan lowongan ini untuk melamar.",
-      saved: false,
-      dismissed: false,
-    },
-    {
-      id: "job_kd_204",
-      company_id: "cmp_kd_02",
-      title: "Fullstack Developer",
-      company: "CV Karya Digital",
-      companyBrand: "generic",
-      verifiedCompany: false,
-      location: "Remote (Indonesia)",
-      is_remote: true,
-      job_type: "full_time",
-      salary_min: 6_000_000,
-      salary_max: 12_000_000,
-      salaryLabel: "Rp 6–12 jt / bln",
-      postedLabel: "68 hari lalu · Repost 3x",
-      daysPosted: 68,
-      isStaleWarning: true,
-      created_at: "2026-10-21T09:00:00Z",
-      fitScore: 81,
-      coverage: 78,
-      riskScore: 76,
-      riskLevel: "high",
-      riskSignals: [
+
+      cvClaims: INITIAL_CV_CLAIMS,
+
+      hrRankings: [
         {
-          key: "posting_age_repost",
-          label: "Usia & Repost Posting",
-          points: 35,
-          reason: "Aktif 68 hari · di-repost 3x tanpa pembaruan",
+          id: "usr_deco_01",
+          name: "Deco Akbar",
+          roleTitle: "Software Engineer (Backend)",
+          fitScore: 86,
+          coveragePercent: 85,
+          missingInfoCount: 1,
+          stage: "screening",
         },
         {
-          key: "stale_applicants",
-          label: "Respons Pelamar",
-          points: 26,
-          reason: "Tidak ada perubahan status pelamar > 30 hari",
+          id: "usr_nadia_02",
+          name: "Nadia Kusuma",
+          roleTitle: "Software Engineer (Backend)",
+          fitScore: 84,
+          coveragePercent: 92,
+          missingInfoCount: 0,
+          stage: "interview",
         },
         {
-          key: "generic_jd_salary",
-          label: "Deskripsi Pekerjaan & Gaji",
-          points: 15,
-          reason: "Spesifikasi sangat umum tanpa rincian tim & gaji lebar",
+          id: "usr_fajar_03",
+          name: "Fajar Ramadhan",
+          roleTitle: "Software Engineer (Backend)",
+          fitScore: 74,
+          coveragePercent: 80,
+          missingInfoCount: 1,
+          stage: "screening",
+        },
+        {
+          id: "usr_bagas_04",
+          name: "Bagas Pratama",
+          roleTitle: "Software Engineer (Backend)",
+          fitScore: 61,
+          coveragePercent: 72,
+          missingInfoCount: 2,
+          stage: "submitted",
         },
       ],
-      riskDisclaimer: DEFAULT_RISK_DISCLAIMER,
-      skillsMatched: ["React", "Node.js", "REST API"],
-      skillsMissing: ["MongoDB", "GraphQL"],
-      recommendation:
-        "Rekomendasi: bandingkan dengan lowongan berisiko rendah seperti Google atau AWS sebelum melamar.",
-      saved: false,
-      dismissed: false,
-    },
-    {
-      id: "job_aws_305",
-      company_id: "cmp_aws_03",
-      title: "Cloud Backend Intern",
-      company: "Amazon Web Services (AWS)",
-      companyBrand: "aws",
-      verifiedCompany: true,
-      location: "Jakarta / Hybrid",
-      is_remote: false,
-      job_type: "internship",
-      salary_min: 8_000_000,
-      salary_max: 11_000_000,
-      salaryLabel: "Rp 8–11 jt / bln",
-      postedLabel: "Diposting 5 hari lalu",
-      daysPosted: 5,
-      created_at: "2026-12-23T08:00:00Z",
-      fitScore: 79,
-      coverage: 82,
-      riskScore: 18,
-      riskLevel: "low",
-      riskSignals: [
+
+      hrPipelineSummary: {
+        total: 24,
+        screening: 8,
+        interview: 5,
+        submitted: 11,
+      },
+
+      agentAuditLogs: [
         {
-          key: "company_verified",
-          label: "Verifikasi Perusahaan",
-          points: 0,
-          reason: "Entitas & program magang AWS terverifikasi resmi",
-          positive: true,
+          id: "act_001",
+          timestamp: "2026-12-28T00:42:00Z",
+          actor: "usr_deco_01",
+          toolName: "prepare_application_diff",
+          entityId: "app_deco_101",
+          summary: "Menyiapkan draf autofill lamaran Google Backend — menunggu persetujuan",
+          state: "PENDING_APPROVAL",
         },
         {
-          key: "posting_freshness",
-          label: "Usia & Aktivitas Posting",
-          points: 8,
-          reason: "Aktif 5 hari · durasi & lingkup proyek magang jelas",
-          positive: true,
+          id: "act_002",
+          timestamp: "2026-12-28T00:38:00Z",
+          actor: "usr_deco_01",
+          toolName: "draft_evidence_request",
+          entityId: "clm_deco_03",
+          summary: "Draf permintaan bukti klaim checkout 40% ke bangkit@tokokita.id",
+          state: "PENDING_APPROVAL",
         },
         {
-          key: "description_clarity",
-          label: "Kejelasan Deskripsi & Gaji",
-          points: 10,
-          reason: "Rentang kompensasi & kriteria teknis terstruktur",
-          positive: true,
-        },
-      ],
-      riskDisclaimer: DEFAULT_RISK_DISCLAIMER,
-      skillsMatched: ["Go", "SQL", "Git"],
-      skillsMissing: ["AWS Lambda"],
-      recommendation:
-        "Lowongan magang berisiko rendah dari perusahaan terverifikasi. Siapkan bukti proyek Go/SQL Anda.",
-      saved: false,
-      dismissed: false,
-    },
-    {
-      id: "job_nlm_408",
-      company_id: "cmp_nlm_04",
-      title: "Business Development Associate",
-      company: "PT Nusantara Logistik Mandiri",
-      companyBrand: "nusantara",
-      verifiedCompany: true,
-      location: "Bandung / Hybrid",
-      is_remote: false,
-      job_type: "full_time",
-      salary_min: 7_000_000,
-      salary_max: 10_000_000,
-      salaryLabel: "Rp 7–10 jt / bln",
-      postedLabel: "Diposting 19 hari lalu · Repost 1x",
-      daysPosted: 19,
-      created_at: "2026-12-09T08:00:00Z",
-      fitScore: 64,
-      coverage: 68,
-      riskScore: 42,
-      riskLevel: "medium",
-      riskSignals: [
-        {
-          key: "posting_age_repost",
-          label: "Usia & Repost Posting",
-          points: 18,
-          reason: "Aktif 19 hari dengan 1x repost; masih dalam batas wajar namun perlu dipantau.",
+          id: "act_003",
+          timestamp: "2026-12-28T00:25:00Z",
+          actor: "usr_deco_01",
+          toolName: "submit_application",
+          entityId: "app_deco_101",
+          summary: "Surat lamaran disunting oleh kandidat lalu disetujui untuk dikirim",
+          state: "EDIT_AND_APPROVED",
         },
         {
-          key: "stale_applicants",
-          label: "Respons Pelamar",
-          points: 14,
-          reason: "Rata-rata pembaruan status pelamar membutuhkan 12–16 hari.",
+          id: "act_004",
+          timestamp: "2026-12-28T00:15:00Z",
+          actor: "usr_deco_01",
+          toolName: "verify_cv_claims",
+          entityId: "clm_deco_01",
+          summary: "Verifikasi kredensial Bangkit Academy 2026 disetujui",
+          state: "APPROVED",
         },
         {
-          key: "generic_jd_salary",
-          label: "Kejelasan Deskripsi & Gaji",
-          points: 10,
-          reason: "Target komisi disebutkan umum tanpa rincian skema bonus.",
+          id: "act_005",
+          timestamp: "2026-12-27T23:55:00Z",
+          actor: "usr_deco_01",
+          toolName: "prepare_application_diff",
+          entityId: "job_kd_204",
+          summary: "Pengajuan ke CV Karya Digital ditolak karena skor risiko 76/100",
+          state: "REJECTED",
+        },
+        {
+          id: "act_006",
+          timestamp: "2026-12-27T23:40:00Z",
+          actor: "system_agent",
+          toolName: "extract_cv_structured",
+          entityId: "cv_deco_01",
+          summary: "Timeout layanan ekstraksi OCR — dialihkan ke fallback terstruktur",
+          state: "FAILED",
+          fallbackNote:
+            "Fallback aman aktif: data profil sebelumnya dipertahankan tanpa kehilangan state.",
         },
       ],
-      riskDisclaimer: DEFAULT_RISK_DISCLAIMER,
-      skillsMatched: ["Analisis Data", "Komunikasi"],
-      skillsMissing: ["B2B Sales", "CRM", "Negosiasi"],
-      recommendation:
-        "Peran lintas bidang dengan risiko sedang; tonjolkan pengalaman analisis data jika ingin melamar.",
-      saved: false,
-      dismissed: false,
-    },
-  ],
 
-  cvClaims: [
-    {
-      id: "clm_deco_01",
-      text: "Google Cloud Associate — Bangkit Academy 2026",
-      status: "VERIFIED_CREDENTIAL",
-      source: "Sertifikat Terverifikasi",
-    },
-    {
-      id: "clm_deco_02",
-      text: "github.com/deco-akbar/bridge-api",
-      status: "PROOF_LINK",
-      source: "Tautan Repositori Publik",
-      evidenceUrl: "https://github.com/deco-akbar/bridge-api",
-    },
-    {
-      id: "clm_deco_03",
-      text: "Meningkatkan konversi checkout sebesar 40%",
-      status: "UNVERIFIED_CLAIM",
-      source: "Pengalaman Magang — perlu konfirmasi Mas Bangkit",
-    },
-  ],
+      notifications: [
+        {
+          id: "notif_01",
+          type: "application.status_changed",
+          title: "Status lamaran diperbarui",
+          body: "Lamaran Software Engineer (Backend) di Google masuk tahap Screening.",
+          createdAt: "12 menit lalu",
+          readAt: null,
+        },
+        {
+          id: "notif_02",
+          type: "claim.evidence_needed",
+          title: "1 klaim CV perlu bukti pendukung",
+          body: "Klaim peningkatan konversi checkout 40% belum terverifikasi. Siapkan draf ke Mas Bangkit.",
+          createdAt: "1 jam lalu",
+          readAt: null,
+        },
+        {
+          id: "notif_03",
+          type: "risk.high_alert",
+          title: "Peringatan risiko lowongan tinggi",
+          body: "CV Karya Digital — Fullstack Developer memiliki skor risiko 76/100 (Repost 3x).",
+          createdAt: "3 jam lalu",
+          readAt: "2026-12-27T22:00:00Z",
+        },
+      ],
 
-  hrRankings: [
-    {
-      id: "usr_deco_01",
-      name: "Deco Akbar",
-      roleTitle: "Software Engineer (Backend)",
-      fitScore: 86,
-      coveragePercent: 85,
-      missingInfoCount: 1,
-      stage: "screening",
-    },
-    {
-      id: "usr_nadia_02",
-      name: "Nadia Kusuma",
-      roleTitle: "Software Engineer (Backend)",
-      fitScore: 84,
-      coveragePercent: 92,
-      missingInfoCount: 0,
-      stage: "interview",
-    },
-    {
-      id: "usr_fajar_03",
-      name: "Fajar Ramadhan",
-      roleTitle: "Software Engineer (Backend)",
-      fitScore: 74,
-      coveragePercent: 80,
-      missingInfoCount: 1,
-      stage: "screening",
-    },
-    {
-      id: "usr_bagas_04",
-      name: "Bagas Pratama",
-      roleTitle: "Software Engineer (Backend)",
-      fitScore: 61,
-      coveragePercent: 72,
-      missingInfoCount: 2,
-      stage: "submitted",
-    },
-  ],
+      tasks: {
+        task_cv_parse_01: {
+          task_id: "task_cv_parse_01",
+          status: "success",
+          result: { parsed_claims: 3 },
+          error: null,
+        },
+      },
 
-  hrPipelineSummary: {
-    total: 24,
-    screening: 8,
-    interview: 5,
-    submitted: 11,
-  },
+      toggleSaveJob: (jobId) => {
+        const current =
+          get().savedJobIds[jobId] ?? get().jobs.find((j) => j.id === jobId)?.saved ?? false;
+        const next = !current;
+        set((state) => ({
+          savedJobIds: { ...state.savedJobIds, [jobId]: next },
+          jobs: state.jobs.map((j) => (j.id === jobId ? { ...j, saved: next } : j)),
+        }));
+        return next;
+      },
 
-  agentAuditLogs: [
+      setJobDismissed: (jobId, dismissed) =>
+        set((state) => ({
+          dismissedJobIds: { ...state.dismissedJobIds, [jobId]: dismissed },
+          jobs: state.jobs.map((j) => (j.id === jobId ? { ...j, dismissed } : j)),
+        })),
+
+      markNotificationRead: (id) =>
+        set((state) => ({
+          notifications: state.notifications.map((n) =>
+            n.id === id && !n.readAt ? { ...n, readAt: new Date().toISOString() } : n,
+          ),
+        })),
+
+      markAllNotificationsRead: () =>
+        set((state) => ({
+          notifications: state.notifications.map((n) =>
+            n.readAt ? n : { ...n, readAt: new Date().toISOString() },
+          ),
+        })),
+
+      updateAgentActionState: (id, nextState) =>
+        set((state) => ({
+          agentAuditLogs: state.agentAuditLogs.map((entry) =>
+            entry.id === id ? { ...entry, state: nextState } : entry,
+          ),
+        })),
+
+      toggleSearchable: (value) =>
+        set((state) => ({
+          isDiscoverable: value,
+          candidate: { ...state.candidate, isSearchable: value },
+        })),
+
+      setTaskState: (task) =>
+        set((state) => ({
+          tasks: { ...state.tasks, [task.task_id]: task },
+        })),
+
+      updateCvData: (partial) =>
+        set((state) => ({
+          cvData: { ...state.cvData, ...partial },
+          candidate: {
+            ...state.candidate,
+            name: partial.fullName ?? state.candidate.name,
+            cvFileName: partial.fileName ?? state.candidate.cvFileName,
+          },
+        })),
+
+      setCvSynced: (timestamp) =>
+        set((state) => ({
+          cvData: { ...state.cvData, cvSyncedAt: timestamp },
+          agentAuditLogs: [
+            {
+              id: `act_sync_${Date.now()}`,
+              timestamp,
+              actor: state.candidate.id,
+              toolName: "approve_cv_extraction",
+              entityId: state.cvData.id,
+              summary: `Data ekstraksi ${state.cvData.fileName} disetujui dan disinkronkan ke profil`,
+              state: "APPROVED",
+            },
+            ...state.agentAuditLogs,
+          ],
+        })),
+
+      toggleIgnoreClaim: (claimId, ignored) =>
+        set((state) => ({
+          cvClaims: state.cvClaims.map((c) => (c.id === claimId ? { ...c, ignored } : c)),
+        })),
+
+      addProofLinkClaim: (title, url) =>
+        set((state) => ({
+          cvClaims: [
+            ...state.cvClaims,
+            {
+              id: `clm_proof_${Date.now()}`,
+              cv_id: state.cvData.id,
+              claim_type: "experience",
+              text: title,
+              quote: url,
+              status: "PROOF_LINK",
+              source: "Tautan Bukti Tambahan",
+              contextLabel: "Portofolio • Tautan Bukti",
+              evidenceUrl: url,
+            },
+          ],
+        })),
+
+      fillEmptyField: (fieldId, value) =>
+        set((state) => ({
+          emptyFields: state.emptyFields.map((f) =>
+            f.id === fieldId ? { ...f, value, dismissed: false } : f,
+          ),
+        })),
+
+      dismissEmptyField: (fieldId) =>
+        set((state) => ({
+          emptyFields: state.emptyFields.map((f) =>
+            f.id === fieldId ? { ...f, dismissed: true } : f,
+          ),
+        })),
+
+      createAndApproveEvidenceRequest: ({
+        claimId,
+        referenceLabel,
+        referenceName,
+        referenceEmail,
+        message,
+      }) => {
+        const state = get();
+        const claim = state.cvClaims.find((c) => c.id === claimId);
+        const token = `ev_${Math.random().toString(36).slice(2, 10)}`;
+        const now = new Date();
+        const expires = new Date(now.getTime() + 7 * 86_400_000);
+
+        const req: MockEvidenceRequest = {
+          id: `evr_${Date.now()}`,
+          token,
+          claimId,
+          requesterName: state.cvData.fullName,
+          referenceLabel,
+          referenceName,
+          referenceEmail,
+          claimQuote:
+            claim?.quote ??
+            "Meningkatkan konversi checkout sebesar 40% pada proyek magang e-commerce TokoKita.",
+          message,
+          status: "sent",
+          expiresAt: expires.toISOString(),
+          sentAt: now.toISOString(),
+        };
+
+        set((prev) => ({
+          evidenceRequests: { ...prev.evidenceRequests, [token]: req },
+          cvClaims: prev.cvClaims.map((c) =>
+            c.id === claimId
+              ? { ...c, ignored: false, evidenceToken: token, verificationNote: undefined }
+              : c,
+          ),
+          agentAuditLogs: [
+            {
+              id: `act_ev_${Date.now()}`,
+              timestamp: now.toISOString(),
+              actor: prev.candidate.id,
+              toolName: "approve_evidence_request",
+              entityId: claimId,
+              summary: `Permintaan bukti disetujui & dikirim ke ${referenceEmail} (tautan 7 hari)`,
+              state: "APPROVED",
+            },
+            ...prev.agentAuditLogs,
+          ],
+        }));
+
+        return req;
+      },
+
+      respondEvidenceRequest: (token, decision, note) => {
+        const existing = get().evidenceRequests[token];
+        if (!existing || existing.status !== "sent") return null;
+
+        const nowIso = new Date().toISOString();
+        const nextStatus: EvidenceStatus = decision === "DECLINED" ? "declined" : "responded";
+        const updated: MockEvidenceRequest = {
+          ...existing,
+          status: nextStatus,
+          decision,
+          responseNote: note?.trim() || undefined,
+          respondedAt: nowIso,
+        };
+
+        set((prev) => ({
+          evidenceRequests: { ...prev.evidenceRequests, [token]: updated },
+          cvClaims: prev.cvClaims.map((c) => {
+            if (c.id !== existing.claimId) return c;
+            if (decision === "VERIFIED" || decision === "CLARIFIED") {
+              return {
+                ...c,
+                status: "VERIFIED_CREDENTIAL",
+                source:
+                  decision === "VERIFIED"
+                    ? `Dikonfirmasi oleh ${existing.referenceName}`
+                    : `Dikonfirmasi dengan catatan oleh ${existing.referenceName}`,
+                verificationNote: note?.trim() || undefined,
+              };
+            }
+            return {
+              ...c,
+              status: "UNVERIFIED_CLAIM",
+              verificationNote:
+                note?.trim() ||
+                `${existing.referenceName} memilih tidak mengonfirmasi klaim ini.`,
+            };
+          }),
+          agentAuditLogs: [
+            {
+              id: `act_ev_resp_${Date.now()}`,
+              timestamp: nowIso,
+              actor: existing.referenceEmail,
+              toolName: "public_evidence_response",
+              entityId: existing.claimId,
+              summary:
+                decision === "DECLINED"
+                  ? `Referensi (${existing.referenceName}) menolak mengonfirmasi klaim`
+                  : `Referensi (${existing.referenceName}) mengonfirmasi klaim (${decision})`,
+              state: decision === "DECLINED" ? "REJECTED" : "APPROVED",
+            },
+            ...prev.agentAuditLogs,
+          ],
+        }));
+
+        return updated;
+      },
+
+      resetDemoCvState: () =>
+        set({
+          cvData: INITIAL_CV_DATA,
+          cvClaims: INITIAL_CV_CLAIMS,
+          emptyFields: INITIAL_EMPTY_FIELDS,
+          evidenceRequests: {},
+        }),
+    }),
     {
-      id: "act_001",
-      timestamp: "2026-12-28T00:42:00Z",
-      actor: "usr_deco_01",
-      toolName: "prepare_application_diff",
-      entityId: "app_deco_101",
-      summary: "Menyiapkan draf autofill lamaran Google Backend — menunggu persetujuan",
-      state: "PENDING_APPROVAL",
+      name: "bridge-mock-store-v1",
+      partialize: (state) => ({
+        isDiscoverable: state.isDiscoverable,
+        cvData: state.cvData,
+        cvClaims: state.cvClaims,
+        emptyFields: state.emptyFields,
+        evidenceRequests: state.evidenceRequests,
+        savedJobIds: state.savedJobIds,
+        dismissedJobIds: state.dismissedJobIds,
+        agentAuditLogs: state.agentAuditLogs,
+      }),
     },
-    {
-      id: "act_002",
-      timestamp: "2026-12-28T00:38:00Z",
-      actor: "usr_deco_01",
-      toolName: "draft_evidence_request",
-      entityId: "clm_deco_03",
-      summary: "Draf permintaan bukti klaim checkout 40% ke bangkit@tokokita.id",
-      state: "PENDING_APPROVAL",
-    },
-    {
-      id: "act_003",
-      timestamp: "2026-12-28T00:25:00Z",
-      actor: "usr_deco_01",
-      toolName: "submit_application",
-      entityId: "app_deco_101",
-      summary: "Surat lamaran disunting oleh kandidat lalu disetujui untuk dikirim",
-      state: "EDIT_AND_APPROVED",
-    },
-    {
-      id: "act_004",
-      timestamp: "2026-12-28T00:15:00Z",
-      actor: "usr_deco_01",
-      toolName: "verify_cv_claims",
-      entityId: "clm_deco_01",
-      summary: "Verifikasi kredensial Bangkit Academy 2026 disetujui",
-      state: "APPROVED",
-    },
-    {
-      id: "act_005",
-      timestamp: "2026-12-27T23:55:00Z",
-      actor: "usr_deco_01",
-      toolName: "prepare_application_diff",
-      entityId: "job_kd_204",
-      summary: "Pengajuan ke CV Karya Digital ditolak karena skor risiko 76/100",
-      state: "REJECTED",
-    },
-    {
-      id: "act_006",
-      timestamp: "2026-12-27T23:40:00Z",
-      actor: "system_agent",
-      toolName: "extract_cv_structured",
-      entityId: "cv_deco_01",
-      summary: "Timeout layanan ekstraksi OCR — dialihkan ke fallback terstruktur",
-      state: "FAILED",
-      fallbackNote:
-        "Fallback aman aktif: data profil sebelumnya dipertahankan tanpa kehilangan state.",
-    },
-  ],
-
-  notifications: [
-    {
-      id: "notif_01",
-      type: "application.status_changed",
-      title: "Status lamaran diperbarui",
-      body: "Lamaran Software Engineer (Backend) di Google masuk tahap Screening.",
-      createdAt: "12 menit lalu",
-      readAt: null,
-    },
-    {
-      id: "notif_02",
-      type: "claim.evidence_needed",
-      title: "1 klaim CV perlu bukti pendukung",
-      body: "Klaim peningkatan konversi checkout 40% belum terverifikasi. Siapkan draf ke Mas Bangkit.",
-      createdAt: "1 jam lalu",
-      readAt: null,
-    },
-    {
-      id: "notif_03",
-      type: "risk.high_alert",
-      title: "Peringatan risiko lowongan tinggi",
-      body: "CV Karya Digital — Fullstack Developer memiliki skor risiko 76/100 (Repost 3x).",
-      createdAt: "3 jam lalu",
-      readAt: "2026-12-27T22:00:00Z",
-    },
-  ],
-
-  tasks: {
-    task_cv_parse_01: {
-      task_id: "task_cv_parse_01",
-      status: "success",
-      result: { parsed_claims: 3 },
-      error: null,
-    },
-  },
-
-  toggleSaveJob: (jobId) => {
-    const current = get().savedJobIds[jobId] ?? get().jobs.find((j) => j.id === jobId)?.saved ?? false;
-    const next = !current;
-    set((state) => ({
-      savedJobIds: { ...state.savedJobIds, [jobId]: next },
-      jobs: state.jobs.map((j) => (j.id === jobId ? { ...j, saved: next } : j)),
-    }));
-    return next;
-  },
-
-  setJobDismissed: (jobId, dismissed) =>
-    set((state) => ({
-      dismissedJobIds: { ...state.dismissedJobIds, [jobId]: dismissed },
-      jobs: state.jobs.map((j) => (j.id === jobId ? { ...j, dismissed } : j)),
-    })),
-
-  markNotificationRead: (id) =>
-    set((state) => ({
-      notifications: state.notifications.map((n) =>
-        n.id === id && !n.readAt ? { ...n, readAt: new Date().toISOString() } : n,
-      ),
-    })),
-
-  markAllNotificationsRead: () =>
-    set((state) => ({
-      notifications: state.notifications.map((n) =>
-        n.readAt ? n : { ...n, readAt: new Date().toISOString() },
-      ),
-    })),
-
-  updateAgentActionState: (id, nextState) =>
-    set((state) => ({
-      agentAuditLogs: state.agentAuditLogs.map((entry) =>
-        entry.id === id ? { ...entry, state: nextState } : entry,
-      ),
-    })),
-
-  toggleSearchable: (value) =>
-    set((state) => ({
-      candidate: { ...state.candidate, isSearchable: value },
-    })),
-
-  setTaskState: (task) =>
-    set((state) => ({
-      tasks: { ...state.tasks, [task.task_id]: task },
-    })),
-}));
+  ),
+);

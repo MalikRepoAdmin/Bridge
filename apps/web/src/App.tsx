@@ -12,8 +12,10 @@ import { ErrorPage } from "@/pages/error-page";
 import { ForgotPasswordPage } from "@/pages/forgot-password-page";
 import { LoginPage } from "@/pages/login-page";
 import { PlaceholderPage } from "@/pages/placeholder-page";
+import { EvidenceVerifyPage } from "@/pages/public/evidence-verify-page";
 import { RegisterPage } from "@/pages/register-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
+import { SeekerCvPage } from "@/pages/seeker/cv-page";
 import { SeekerJobsPage } from "@/pages/seeker-jobs-page";
 
 const queryClient = new QueryClient({
@@ -21,7 +23,6 @@ const queryClient = new QueryClient({
 });
 
 function AppRoutes() {
-  const claimsCount = useMockStore((s) => s.cvClaims.length);
   const hrTotal = useMockStore((s) => s.hrPipelineSummary.total);
   const auditCount = useMockStore((s) => s.agentAuditLogs.length);
 
@@ -30,6 +31,8 @@ function AppRoutes() {
       {/* Sementara redirect ke /seeker/jobs — diganti Landing Page di Tahap 5 */}
       <Route path="/" element={<Navigate to="/seeker/jobs" replace />} />
       <Route path="/design-system" element={<DesignSystemPreview />} />
+      {/* Portal Verifikasi Publik — tanpa login dan tanpa AppShell */}
+      <Route path="/evidence/:token" element={<EvidenceVerifyPage />} />
 
       {/* Auth Routes (pengguna yang sudah login dialihkan otomatis ke dashboard perannya) */}
       <Route element={<GuestOnlyRoute />}>
@@ -54,17 +57,7 @@ function AppRoutes() {
               />
             }
           />
-          <Route
-            path="/seeker/cv"
-            element={
-              <PlaceholderPage
-                title="CV & Claim Guard"
-                description="Tinjau hasil ekstraksi CV, status bukti klaim, dan draf permintaan bukti."
-                stageLabel="Tahap 2"
-                mockSummary={`${claimsCount} klaim CV terdeteksi untuk Deco Akbar (CV_Deco_Akbar_2026.pdf).`}
-              />
-            }
-          />
+          <Route path="/seeker/cv" element={<SeekerCvPage />} />
           <Route
             path="/seeker/applications"
             element={
