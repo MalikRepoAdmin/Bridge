@@ -5,12 +5,17 @@
 2. Ekstrak zip ini di akar repo.
 3. Hapus folder lama `packages/ai/prompts`, `packages/ai/schemas`, `packages/ai/evals`, dan `agent-orchestrator`.
 4. `cd packages/ai && php tests/check_ai.php`
-5. Tambahkan ke `.env.example`: `SERVICE_TOKEN`, `AI_PROVIDER`, `LLM_MODEL`, `EMBEDDING_MODEL`, `LLM_TIMEOUT_MS`.
+5. Isi `.env` dengan `SERVICE_TOKEN` dan `LLM_CHAIN` (default `gemini:gemini-4-hydrogen`); jangan commit kunci API.
 6. Dari akar repo (Node 22): `node --experimental-strip-types --test packages/core/risk/calculate-risk.test.ts`
 
+## Tersedia
+- Provider LLM Laravel AI dengan failover sesuai `LLM_CHAIN` dan pencatatan `model_version` dari provider yang menjawab.
+- Middleware token layanan, health check internal, serta endpoint `POST /internal/v1/match/evaluate-indicators`.
+- Prompt/schema `indicator_scoring` berversi, validasi skema, retry, timeout per tugas, sanitasi, pembungkus data, dan verifikasi bukti.
+
 ## Belum ada
-- Implementasi `LlmProviderInterface` dan `EmbeddingProviderInterface` dengan `laravel/ai`.
-- Middleware token, route `/internal/v1/*`, controller, `/health`, `CostLogger`, perintah `ai:eval`.
+- Implementasi konkret `EmbeddingProviderInterface` dengan `laravel/ai`.
+- Endpoint internal use case selain matching, `CostLogger`, dan perintah `ai:eval`.
 - Sisi TypeScript: registry alat agen, state machine HITL, status klaim, kuota, worker, Prisma.
 
 ## Perlu diputuskan tim
