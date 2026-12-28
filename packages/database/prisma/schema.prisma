@@ -1,5 +1,6 @@
-// Prisma schema Bridge — mengikuti SRS v2.1 (24 tabel: 23 tabel awal + notifications)
-// dan keputusan T-ARC-04. Kolom embedding memakai pgvector (dikelola lewat migrasi SQL manual).
+// Prisma schema Bridge — mengikuti SRS v2.1 (23 tabel awal + notifications)
+// serta tabel pendukung refresh_tokens dan password_reset_tokens (TRD-01).
+// Kolom embedding memakai pgvector (dikelola lewat migrasi SQL manual).
 
 generator client {
   provider = "prisma-client"
@@ -170,6 +171,7 @@ model User {
   decidedAgentActions      AgentAction[]
   notifications            Notification[]
   refreshTokens            RefreshToken[]
+  passwordResetTokens      PasswordResetToken[]
 
   @@map("users")
 }
@@ -189,6 +191,23 @@ model RefreshToken {
   @@index([userId])
   @@index([familyId])
   @@map("refresh_tokens")
+}
+
+/// Token reset kata sandi sekali pakai untuk FR-AUT-14 (TRD-01 §3 & §5.4).
+/// Hanya hash SHA-256 token yang disimpan; token asli dikirim ke email pengguna.
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 model SeekerProfile {
