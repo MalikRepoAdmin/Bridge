@@ -115,6 +115,7 @@ fi
 count_rows_sql="
 SELECT 'users', count(*) FROM users
 UNION ALL SELECT 'refresh_tokens', count(*) FROM refresh_tokens
+UNION ALL SELECT 'password_reset_tokens', count(*) FROM password_reset_tokens
 UNION ALL SELECT 'seeker_profiles', count(*) FROM seeker_profiles
 UNION ALL SELECT 'companies', count(*) FROM companies
 UNION ALL SELECT 'educations', count(*) FROM educations

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verifikasi database hasil restore Bridge: koneksi, 24 tabel inti, ekstensi
+# Verifikasi database hasil restore Bridge: koneksi, 26 tabel inti, ekstensi
 # pgvector, dan indeks HNSW (T-ARC-12, NFR-AND-05).
 set -Eeuo pipefail
 
@@ -61,6 +61,7 @@ WITH required(name) AS (
   VALUES
     ('users'),
     ('refresh_tokens'),
+    ('password_reset_tokens'),
     ('seeker_profiles'),
     ('companies'),
     ('educations'),
@@ -106,4 +107,4 @@ if [[ "$hnsw_count" != "2" ]]; then
 fi
 
 admin_count="$(psql_query "SELECT count(*) FROM users WHERE role = 'admin'")"
-log "OK: 25 tabel inti ada, ekstensi vector aktif, 2 indeks HNSW ada, admin=${admin_count:-0}"
+log "OK: 26 tabel inti ada, ekstensi vector aktif, 2 indeks HNSW ada, admin=${admin_count:-0}"

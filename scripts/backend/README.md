@@ -7,7 +7,7 @@ PostgreSQL + pgvector (T-ARC-12, TRD-00 §6, NFR-AND-05).
 |---|---|
 | `backup-db.sh` | Backup harian `pg_dump --format=custom`, checksum SHA-256, manifest JSON, enkripsi AES-256-CBC opsional, retensi, symlink `latest` |
 | `restore-db.sh` | Restore aman: verifikasi checksum, dekripsi, `pg_restore --single-transaction`, verifikasi hasil |
-| `verify-restore.sh` | Verifikasi 25 tabel inti, ekstensi `vector`, dan 2 indeks HNSW |
+| `verify-restore.sh` | Verifikasi 26 tabel inti, ekstensi `vector`, dan 2 indeks HNSW |
 | `restore-drill.sh` | Uji restore berkala + cek umur backup ≤ RPO 24 jam dan durasi restore ≤ RTO 4 jam |
 
 Perintah cepat:

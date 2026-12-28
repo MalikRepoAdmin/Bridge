@@ -9,7 +9,7 @@
 
 ## 1. Ringkasan dan target
 
-- **Cakupan backup:** seluruh database PostgreSQL 16 `bridge` — skema, data 25 tabel
+- **Cakupan backup:** seluruh database PostgreSQL 16 `bridge` — skema, data 26 tabel
   domain (termasuk `_prisma_migrations`), enum, constraint, kolom `vector(1536)`,
   ekstensi `pgvector`, dan indeks HNSW `idx_cvs_embedding` / `idx_jobs_embedding`.
 - **RPO (Recovery Point Objective):** maksimal **24 jam** — backup dijadwalkan
@@ -30,8 +30,8 @@
 |---|---|
 | [`scripts/backend/backup-db.sh`](../../scripts/backend/backup-db.sh) | Dump custom `pg_dump` (termasuk pgvector), checksum SHA-256, manifest JSON, enkripsi opsional, retensi, symlink `latest` |
 | [`scripts/backend/restore-db.sh`](../../scripts/backend/restore-db.sh) | Verifikasi checksum, dekripsi bila `.enc`, `pg_restore --single-transaction --clean --if-exists --exit-on-error`, lalu verifikasi |
-| [`scripts/backend/verify-restore.sh`](../../scripts/backend/verify-restore.sh) | Cek koneksi, 25 tabel inti, ekstensi `vector`, 2 indeks HNSW, jumlah admin |
-| [`scripts/backend/restore-drill.sh`](../../scripts/backend/restore-drill.sh) | Uji restore berkala: backup → restore ke DB drill → bandingkan jumlah baris 25 tabel → cek RPO & RTO |
+| [`scripts/backend/verify-restore.sh`](../../scripts/backend/verify-restore.sh) | Cek koneksi, 26 tabel inti, ekstensi `vector`, 2 indeks HNSW, jumlah admin |
+| [`scripts/backend/restore-drill.sh`](../../scripts/backend/restore-drill.sh) | Uji restore berkala: backup → restore ke DB drill → bandingkan jumlah baris 26 tabel → cek RPO & RTO |
 | [`infra/backup/backup.env.example`](../../infra/backup/backup.env.example) | Contoh environment file backup (mode `600`) |
 | [`infra/backup/crontab.example`](../../infra/backup/crontab.example) | Contoh jadwal cron backup harian + restore drill mingguan |
 | [`scripts/backend/README.md`](../../scripts/backend/README.md) | Ringkasan perintah skrip |
@@ -161,7 +161,7 @@ Restore memakai `--clean --if-exists --no-owner --no-privileges --exit-on-error
    - memverifikasi SHA-256 (kecuali `VERIFY_CHECKSUM=0`);
    - mendekripsi ke berkas sementara mode `600` (dihapus otomatis saat selesai);
    - menjalankan `pg_restore` dalam satu transaksi;
-   - menjalankan `verify-restore.sh` (25 tabel inti, ekstensi `vector`, 2 indeks HNSW);
+   - menjalankan `verify-restore.sh` (26 tabel inti, ekstensi `vector`, 2 indeks HNSW);
    - mencetak `restore_ok duration_seconds=...` untuk bukti RTO.
 5. **Verifikasi lanjutan** bila diperlukan:
    - `VERIFY_DATABASE_URL=... scripts/backend/verify-restore.sh`
@@ -179,7 +179,7 @@ Restore memakai `--clean --if-exists --no-owner --no-privileges --exit-on-error
 
 Gunakan database drill terisolasi (`RESTORE_DATABASE_URL` tidak boleh sama dengan
 sumber; skrip menolaknya). Drill membuat backup segar (atau memakai `DRILL_BACKUP_FILE`),
-me-restore ke target, memverifikasi skema + HNSW, membandingkan jumlah baris 25 tabel,
+me-restore ke target, memverifikasi skema + HNSW, membandingkan jumlah baris 26 tabel,
 lalu menilai batas RPO (`RPO_MAX_SECONDS`, default 86400) dan RTO (`RTO_MAX_SECONDS`,
 default 14400).
 
