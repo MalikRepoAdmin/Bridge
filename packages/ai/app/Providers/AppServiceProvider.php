@@ -2,6 +2,13 @@
 
 namespace App\Providers;
 
+use App\Ai\Prompts\PromptLoader;
+use App\Ai\Providers\LaravelAiLlmProvider;
+use App\Ai\Providers\LlmProviderInterface;
+use App\Ai\Support\LlmProviderRetryMiddleware;
+use App\Ai\Support\TaskTimeouts;
+use App\Services\LlmService;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -11,7 +18,18 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(LlmProviderInterface::class, fn (): LaravelAiLlmProvider => new LaravelAiLlmProvider(
+            (string) config('bridge_ai.llm_chain'),
+        ));
+
+        $this->app->bind(PromptLoader::class, fn (): PromptLoader => new PromptLoader(resource_path()));
+
+        $this->app->bind(LlmService::class, fn ($app): LlmService => new LlmService(
+            $app->make(LlmProviderInterface::class),
+            $app->make(PromptLoader::class),
+            (array) config('bridge_ai.retries', []),
+            $app->make(TaskTimeouts::class),
+        ));
     }
 
     /**
@@ -19,6 +37,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Http::globalMiddleware(new LlmProviderRetryMiddleware(
+            (string) config('bridge_ai.llm_chain'),
+            (array) config('ai.providers', []),
+        ));
     }
 }
