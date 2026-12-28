@@ -23,5 +23,16 @@ export const LoginSchema = z.object({
   password: z.string().min(1, 'Kata sandi wajib diisi'),
 });
 
+export const ForgotPasswordSchema = z.object({
+  email: emailSchema,
+});
+
+export const ResetPasswordSchema = z.object({
+  token: z.string().trim().min(1, 'Token reset wajib diisi'),
+  new_password: passwordSchema,
+});
+
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 export type LoginInput = z.infer<typeof LoginSchema>;
+export type ForgotPasswordInput = z.infer<typeof ForgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof ResetPasswordSchema>;

@@ -1,6 +1,7 @@
 export const EMAIL_TEMPLATES = [
   'registration_confirmation',
   'password_reset',
+  'password_reset_confirmation',
   'company_verification',
   'application_submitted',
   'application_status_changed',

@@ -31,6 +31,28 @@ export interface CreateRefreshTokenInput {
   expiresAt: Date;
 }
 
+export interface PasswordResetTokenRecord {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface CreatePasswordResetTokenInput {
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+}
+
+export interface ResetPasswordWithTokenInput {
+  tokenId: string;
+  userId: string;
+  passwordHash: string;
+  usedAt: Date;
+}
+
 export interface RotateRefreshTokenInput {
   oldTokenId: string;
   oldRevokedAt: Date;
@@ -52,6 +74,15 @@ export interface AuthRepository {
   rotateRefreshToken(input: RotateRefreshTokenInput): Promise<RefreshTokenRecord | null>;
   revokeRefreshTokenFamily(familyId: string, revokedAt: Date): Promise<void>;
   revokeRefreshToken(id: string, revokedAt: Date): Promise<void>;
+  createPasswordResetToken(input: CreatePasswordResetTokenInput): Promise<PasswordResetTokenRecord>;
+  findPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetTokenRecord | null>;
+  /**
+   * Atomically menandai token reset terpakai (belum dipakai & belum kedaluwarsa),
+   * memperbarui hash kata sandi pengguna, mencabut seluruh refresh token pengguna,
+   * dan menginvalidasi token reset lain yang belum terpakai. Mengembalikan false
+   * bila token tidak valid/race/kedaluwarsa (tanpa mengubah data apa pun).
+   */
+  resetPasswordWithToken(input: ResetPasswordWithTokenInput): Promise<boolean>;
 }
 
 export interface AuthSession {

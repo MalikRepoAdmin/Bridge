@@ -13,11 +13,18 @@ import {
   AlertManager,
   AppError,
   MetricsRegistry,
+  type NotificationPort,
   type TaskQueuePort,
 } from '@bridge/shared';
 import { createAuthService, type AuthService, type LoginRateLimiter } from '@bridge/auth';
 import { createAuditService, type AuditRecorder } from '@bridge/core/audit';
 import { createDatabaseClient } from '@bridge/database';
+import {
+  createEmailProviderFromEnv,
+  createNotificationService,
+  createPrismaNotificationRepository,
+  type NotificationLogger,
+} from '@bridge/notifications';
 import { createLazyTaskQueue, type TaskLogger } from '@bridge/queue';
 import { requestIdMiddleware } from './http/middleware/request-id.js';
 import { notFoundHandler } from './http/middleware/not-found.js';
@@ -75,10 +82,20 @@ export function createTaskLogger(logger: Logger): TaskLogger {
   };
 }
 
+export function createNotificationLogger(logger: Logger): NotificationLogger {
+  return {
+    debug: (data, message) => logger.debug(data, message),
+    info: (data, message) => logger.info(data, message),
+    warn: (data, message) => logger.warn(data, message),
+    error: (data, message) => logger.error(data, message),
+  };
+}
+
 export interface CreateAppDependencies {
   authService?: AuthService;
   auditService?: AuditRecorder;
   loginRateLimiter?: LoginRateLimiter;
+  notificationService?: NotificationPort;
   taskQueue?: TaskQueuePort;
   metricsRegistry?: MetricsRegistry;
   alertManager?: AlertManager;
@@ -197,12 +214,22 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
           );
         },
       });
+    const notificationService =
+      deps.notificationService ??
+      createNotificationService({
+        provider: createEmailProviderFromEnv(env),
+        repository: createPrismaNotificationRepository(prisma),
+        logger: createNotificationLogger(logger),
+      });
     authService = createAuthService(createPrismaAuthRepository(prisma), {
       jwtSecret: env.JWT_SECRET,
       accessTokenTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
       refreshTokenTtlSeconds: env.REFRESH_TOKEN_TTL_SECONDS,
       audit: auditService,
       rateLimiter: loginRateLimiter,
+      notifications: notificationService,
+      frontendUrl: env.FRONTEND_URL,
+      passwordResetTokenTtlSeconds: env.PASSWORD_RESET_TOKEN_TTL_SECONDS,
     });
   }
 
