@@ -38,36 +38,36 @@ const RISK_PANEL_STYLE: Record<
 };
 
 function FitScoreRing({ score }: { score: number }) {
-  const radius = 31;
+  const radius = 27;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, score));
   const offset = circumference - (clamped / 100) * circumference;
 
   return (
-    <div className="relative flex size-[76px] items-center justify-center">
-      <svg className="size-[76px] -rotate-90" viewBox="0 0 76 76" aria-hidden>
+    <div className="relative flex size-[68px] items-center justify-center">
+      <svg className="size-[68px] -rotate-90" viewBox="0 0 68 68" aria-hidden>
         <circle
-          cx="38"
-          cy="38"
+          cx="34"
+          cy="34"
           r={radius}
           fill="none"
           stroke="rgba(255,255,255,0.14)"
-          strokeWidth="5.5"
+          strokeWidth="5"
         />
         <circle
-          cx="38"
-          cy="38"
+          cx="34"
+          cy="34"
           r={radius}
           fill="none"
           stroke="#34D399"
-          strokeWidth="5.5"
+          strokeWidth="5"
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
           className="transition-[stroke-dashoffset] duration-300 ease-out"
         />
       </svg>
-      <span className="absolute font-mono text-lg font-bold text-white tabular-nums">
+      <span className="absolute font-mono text-base font-bold text-white tabular-nums">
         {clamped}%
       </span>
     </div>
@@ -97,14 +97,14 @@ export function JobCard({ job, selected, onSelect }: JobCardProps) {
       tabIndex={0}
       aria-pressed={selected}
       className={cn(
-        "group grid cursor-pointer grid-cols-1 overflow-hidden rounded-xl border bg-card transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:grid-cols-[minmax(0,1fr)_216px]",
+        "group grid cursor-pointer grid-cols-1 overflow-hidden rounded-xl border bg-card transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:grid-cols-[minmax(0,1fr)_184px]",
         selected
           ? "border-primary ring-1 ring-primary/20 shadow-card"
           : "border-border/80 hover:border-border-strong",
       )}
     >
       {/* Kiri Kartu: Identitas, Metadata 2x2 & Skill */}
-      <div className="flex min-w-0 flex-col gap-4 p-5 lg:p-6">
+      <div className="flex min-w-0 flex-col gap-3.5 p-4 lg:p-5">
         {selected ? (
           <div>
             <Badge variant="info" size="sm">
@@ -113,14 +113,14 @@ export function JobCard({ job, selected, onSelect }: JobCardProps) {
           </div>
         ) : null}
 
-        <div className="flex items-start gap-3.5">
+        <div className="flex items-start gap-3">
           <CompanyMark brand={job.companyBrand} />
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-lg leading-snug font-semibold text-foreground">
+            <h2 className="truncate text-base leading-snug font-semibold text-foreground">
               {job.title}
             </h2>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium text-text-secondary">{job.company}</span>
+              <span className="text-[13px] font-medium text-text-secondary">{job.company}</span>
               {job.verifiedCompany ? (
                 <Badge variant="success" size="sm">
                   <Check /> Terverifikasi
@@ -134,42 +134,42 @@ export function JobCard({ job, selected, onSelect }: JobCardProps) {
           </div>
         </div>
 
-        <dl className="grid grid-cols-1 gap-x-5 gap-y-2.5 text-sm text-text-secondary sm:grid-cols-2">
-          <div className="flex items-center gap-2">
-            <MapPin className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-[13px] text-text-secondary sm:grid-cols-2">
+          <div className="flex items-center gap-1.5">
+            <MapPin className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
             <span className="truncate">{job.location}</span>
           </div>
-          <div className="flex items-center gap-2">
-            <Briefcase className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+          <div className="flex items-center gap-1.5">
+            <Briefcase className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
             <span className="truncate">{JOB_TYPE_LABELS[job.job_type]}</span>
           </div>
-          <div className="flex items-center gap-2">
-            <Banknote className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-            <span className="truncate font-mono text-[13px] tabular-nums">{job.salaryLabel}</span>
+          <div className="flex items-center gap-1.5">
+            <Banknote className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+            <span className="truncate font-mono text-xs tabular-nums">{job.salaryLabel}</span>
           </div>
           <div
             className={cn(
-              "flex items-center gap-2",
+              "flex items-center gap-1.5",
               job.isStaleWarning ? "font-medium text-destructive-text" : "text-text-secondary",
             )}
           >
             <Clock
               className={cn(
-                "size-4 shrink-0",
+                "size-3.5 shrink-0",
                 job.isStaleWarning ? "text-destructive" : "text-muted-foreground",
               )}
               strokeWidth={1.5}
               aria-hidden
             />
-            <span className="truncate font-mono text-[13px] tabular-nums">{job.postedLabel}</span>
+            <span className="truncate font-mono text-xs tabular-nums">{job.postedLabel}</span>
           </div>
         </dl>
 
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
           {visibleSkills.map((skill) => (
             <span
               key={skill}
-              className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-text-secondary"
+              className="rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium text-text-secondary"
             >
               {skill}
             </span>
@@ -180,23 +180,23 @@ export function JobCard({ job, selected, onSelect }: JobCardProps) {
       {/* Kanan Kartu: Panel Skor Gelap (#0F172A + gradasi semantik tipis, Fit vs Risk terpisah) */}
       <div
         style={{ background: riskStyle.gradient }}
-        className="flex shrink-0 flex-row items-center justify-between gap-4 border-t border-border p-5 text-white sm:w-[216px] sm:flex-col sm:justify-center sm:gap-3.5 sm:border-t-0 sm:border-l sm:border-slate-800"
+        className="flex shrink-0 flex-row items-center justify-between gap-4 border-t border-border p-4 text-white sm:w-[184px] sm:flex-col sm:justify-center sm:gap-3 sm:border-t-0 sm:border-l sm:border-slate-800"
       >
-        <div className="flex flex-col items-center gap-2">
+        <div className="flex flex-col items-center gap-1.5">
           <FitScoreRing score={job.fitScore} />
-          <span className="font-mono text-[11px] font-medium tracking-wider text-slate-400">
+          <span className="font-mono text-[10px] font-medium tracking-wider text-slate-400">
             FIT SCORE
           </span>
         </div>
 
-        <div className="h-12 w-px bg-white/10 sm:h-px sm:w-full" aria-hidden />
+        <div className="h-10 w-px bg-white/10 sm:h-px sm:w-full" aria-hidden />
 
         <div className="flex flex-col items-end gap-0.5 sm:items-center">
           <span className={cn("text-xs font-medium", riskStyle.textClass)}>
             {riskStyle.label}
           </span>
           {job.riskScore !== null ? (
-            <span className="font-mono text-sm font-semibold text-white tabular-nums">
+            <span className="font-mono text-xs font-semibold text-white tabular-nums">
               {job.riskScore} <span className="text-slate-400">/ 100</span>
             </span>
           ) : (

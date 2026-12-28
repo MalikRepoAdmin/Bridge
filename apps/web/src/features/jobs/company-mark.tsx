@@ -6,9 +6,9 @@ export function CompanyMark({ brand }: { brand: DiscoveryJob["companyBrand"] }) 
     return (
       <div
         aria-hidden
-        className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-card"
+        className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card"
       >
-        <svg viewBox="0 0 24 24" className="size-6">
+        <svg viewBox="0 0 24 24" className="size-5">
           <path
             fill="#4285F4"
             d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -34,9 +34,9 @@ export function CompanyMark({ brand }: { brand: DiscoveryJob["companyBrand"] }) 
     return (
       <div
         aria-hidden
-        className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-card"
+        className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card"
       >
-        <svg viewBox="0 0 40 28" className="h-6 w-9">
+        <svg viewBox="0 0 40 28" className="h-5 w-8">
           <text
             x="20"
             y="14"
@@ -72,9 +72,9 @@ export function CompanyMark({ brand }: { brand: DiscoveryJob["companyBrand"] }) 
     return (
       <div
         aria-hidden
-        className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-card"
+        className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card"
       >
-        <svg viewBox="0 0 28 28" className="size-6">
+        <svg viewBox="0 0 28 28" className="size-5">
           <path
             d="M14 3.5L23 8.5V19.5L14 24.5L5 19.5V8.5L14 3.5Z"
             fill="#E0F2FE"
@@ -105,7 +105,7 @@ export function CompanyMark({ brand }: { brand: DiscoveryJob["companyBrand"] }) 
   return (
     <div
       aria-hidden
-      className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-muted-foreground"
+      className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-muted-foreground"
     >
       <Building2 className="size-5" strokeWidth={1.5} />
     </div>

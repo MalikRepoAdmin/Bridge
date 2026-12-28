@@ -212,11 +212,11 @@ export function SeekerJobsPage() {
   const hasActiveFilter = Boolean(searchQuery.trim()) || filterChip !== "all" || lowRiskOnly;
 
   return (
-    <div className="grid grid-cols-1 items-start gap-8 bg-card px-5 pt-1 pb-6 xl:grid-cols-[minmax(0,1fr)_450px] 2xl:grid-cols-[minmax(0,1fr)_480px]">
+    <div className="mx-auto grid w-full max-w-[1360px] grid-cols-1 items-start gap-7 bg-card px-6 pt-1 pb-6 xl:grid-cols-[minmax(0,1fr)_400px]">
       {/* Kolom Kiri: SATU-SATUNYA wadah abu-abu membulat (#F4F6F9), tanpa border luar */}
       <section
         aria-label="Daftar lowongan"
-        className="min-h-[calc(100svh-88px)] rounded-2xl border-0 bg-[#F4F6F9] p-5 lg:p-6"
+        className="min-h-[calc(100svh-88px)] rounded-2xl border-0 bg-[#F4F6F9] p-4 lg:p-5"
       >
         {/* Bar Pencarian & Filter Kompak */}
         <div className="flex flex-col gap-2.5">
@@ -295,9 +295,9 @@ export function SeekerJobsPage() {
 
         {/* Daftar Kartu Lowongan */}
         {isLoading ? (
-          <div className="mt-4 flex flex-col gap-4">
-            <Skeleton className="h-48 w-full rounded-xl" />
-            <Skeleton className="h-48 w-full rounded-xl" />
+          <div className="mt-4 flex flex-col gap-3.5">
+            <Skeleton className="h-44 w-full rounded-xl" />
+            <Skeleton className="h-44 w-full rounded-xl" />
           </div>
         ) : filteredJobs.length === 0 ? (
           <div className="mt-4 flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
@@ -331,7 +331,7 @@ export function SeekerJobsPage() {
             ) : null}
           </div>
         ) : (
-          <div className="mt-4 flex flex-col gap-4">
+          <div className="mt-4 flex flex-col gap-3.5">
             {filteredJobs.map((job) => (
               <JobCard
                 key={job.id}
@@ -344,10 +344,10 @@ export function SeekerJobsPage() {
         )}
       </section>
 
-      {/* Kolom Kanan Desktop (xl+): Panel Audit Risiko langsung di atas latar putih (tanpa kotak/border) */}
+      {/* Kolom Kanan Desktop (xl+): Panel Audit Risiko penuh hingga dasar viewport */}
       <aside
         aria-label="Panel audit risiko lowongan"
-        className="hidden xl:sticky xl:top-[68px] xl:block xl:max-h-[calc(100vh-80px)] xl:overflow-y-auto xl:border-0 xl:bg-card xl:px-5 xl:pt-2 xl:shadow-none"
+        className="hidden xl:sticky xl:top-[68px] xl:flex xl:h-[calc(100vh-80px)] xl:flex-col xl:border-0 xl:bg-card xl:px-4 xl:pt-2 xl:shadow-none"
       >
         {selectedJob ? (
           <AnimatePresence mode="wait" initial={false}>
@@ -357,6 +357,7 @@ export function SeekerJobsPage() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="flex min-h-0 flex-1 flex-col"
             >
               <RiskAuditPanel
                 job={selectedJob}
@@ -375,13 +376,13 @@ export function SeekerJobsPage() {
 
       {/* Panel Audit Risiko Mobile / Tablet (< xl) di dalam Sheet Kanan */}
       <Sheet open={mobileAuditOpen && Boolean(selectedJob)} onOpenChange={setMobileAuditOpen}>
-        <SheetContent side="right" className="w-full max-w-md overflow-y-auto p-5">
+        <SheetContent side="right" className="flex w-full max-w-md flex-col p-5">
           <SheetTitle className="sr-only">Audit Risiko Lowongan</SheetTitle>
           <SheetDescription className="sr-only">
             Rincian skor risiko ghost-job, sinyal terdeteksi, dan kecocokan profil.
           </SheetDescription>
           {selectedJob ? (
-            <div className="pt-4">
+            <div className="flex min-h-0 flex-1 flex-col pt-4">
               <RiskAuditPanel
                 job={selectedJob}
                 onDismiss={handleDismiss}

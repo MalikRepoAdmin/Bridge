@@ -62,8 +62,9 @@ export function RiskAuditPanel({
   const isHighRisk = job.riskScore !== null && job.riskScore >= 60;
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Header Lowongan Terpilih */}
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pb-4">
+        {/* Header Lowongan Terpilih */}
       <div className="flex flex-col gap-1">
         <h2 className="text-lg leading-snug font-bold tracking-tight text-foreground">
           {job.title}
@@ -216,9 +217,10 @@ export function RiskAuditPanel({
 
         <p className="text-xs leading-5 text-text-secondary">{job.recommendation}</p>
       </div>
+      </div>
 
-      {/* Tombol Aksi Interaktif */}
-      <div className="flex flex-col gap-2 pt-1">
+      {/* Tombol Aksi Interaktif + Disclaimer menempel rapi di bawah */}
+      <div className="mt-auto flex shrink-0 flex-col gap-2 border-t border-slate-100 bg-card pt-4">
         {isHighRisk ? (
           <>
             {job.dismissed ? (
