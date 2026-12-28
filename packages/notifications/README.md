@@ -40,6 +40,7 @@ const result = await service.sendEmail({
 |---|---|---|
 | `registration_confirmation` | Registrasi berhasil (FR-AUT-06) | `name?`, `role?`, `loginUrl?` |
 | `password_reset` | Lupa/reset kata sandi (FR-AUT-14) | `name?`, `resetUrl` (wajib, http/https), `expiresMinutes?` (default 30) |
+| `password_reset_confirmation` | Konfirmasi kata sandi berhasil diubah (FR-AUT-14) | `name?` |
 | `company_verification` | Hasil verifikasi perusahaan (FR-PRF-11) | `companyName`, `status` (`verified`/`rejected`), `reason?`, `dashboardUrl?` |
 | `application_submitted` | Lamaran terkirim/ditolak (FR-LAM-05) | `jobTitle`, `companyName?`, `seekerName?`, `status?`, `reason?`, `applicationUrl?` |
 | `application_status_changed` | Status lamaran berubah (FR-LAM-14) | `jobTitle`, `newStatus`, `previousStatus?`, `companyName?`, `note?`, `applicationUrl?` |

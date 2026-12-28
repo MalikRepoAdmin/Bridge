@@ -54,12 +54,14 @@ alert mencegah banjir notifikasi.
 | `NODE_ENV` | `development` | `development` \| `test` \| `production` |
 | `PORT` | `3000` | Port HTTP API |
 | `CORS_ORIGINS` | `http://localhost:5173` | Daftar origin dipisah koma |
+| `FRONTEND_URL` | `http://localhost:5173` | Base URL frontend untuk tautan email (mis. `/reset-password?token=...`) |
 | `LOG_LEVEL` | `info` | Level pino (`fatal`..`silent`) |
 | `APP_NAME` | `bridge-api` | Nilai field `service` pada log |
 | `DATABASE_URL` | (wajib) | URL PostgreSQL |
 | `JWT_SECRET` | (wajib, ≥32 karakter) | Rahasia penandatanganan JWT |
 | `ACCESS_TOKEN_TTL_SECONDS` | `900` | Umur access token |
 | `REFRESH_TOKEN_TTL_SECONDS` | `604800` | Umur refresh token |
+| `PASSWORD_RESET_TOKEN_TTL_SECONDS` | `1800` | Umur token reset kata sandi (maks 86400) |
 | `REDIS_URL` | `redis://localhost:6379` | Koneksi Redis/BullMQ |
 | `WORKER_CONCURRENCY` | `5` | Konkurensi worker umum |
 | `MATCH_WORKER_CONCURRENCY` | `2` | Konkurensi pool `match` |

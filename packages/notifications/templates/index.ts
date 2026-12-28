@@ -4,6 +4,7 @@ import { renderApplicationStatusChanged } from './application-status-changed.js'
 import { renderApplicationSubmitted } from './application-submitted.js';
 import { renderCompanyVerification } from './company-verification.js';
 import { renderPasswordReset } from './password-reset.js';
+import { renderPasswordResetConfirmation } from './password-reset-confirmation.js';
 import { renderRegistrationConfirmation } from './registration-confirmation.js';
 import type { RenderedTemplateContent } from './types.js';
 
@@ -35,6 +36,8 @@ export function renderEmailTemplate(
       return renderRegistrationConfirmation(params);
     case 'password_reset':
       return renderPasswordReset(params);
+    case 'password_reset_confirmation':
+      return renderPasswordResetConfirmation(params);
     case 'company_verification':
       return renderCompanyVerification(params);
     case 'application_submitted':

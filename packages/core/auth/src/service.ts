@@ -1,4 +1,4 @@
-import { AppError } from '@bridge/shared';
+import { AppError, type NotificationPort, type SendEmailInput } from '@bridge/shared';
 import { AUDIT_ACTIONS, type AuditRecorder } from '@bridge/core/audit';
 import { hashPassword, verifyPassword } from './passwords.js';
 import {
@@ -7,7 +7,12 @@ import {
   type LoginRateLimitBlock,
   type LoginRateLimiter,
 } from './rate-limiter.js';
-import type { LoginInput, RegisterInput } from './schemas.js';
+import type {
+  ForgotPasswordInput,
+  LoginInput,
+  RegisterInput,
+  ResetPasswordInput,
+} from './schemas.js';
 import { hashToken } from './tokens.js';
 import {
   generateCsrfToken,
@@ -18,13 +23,29 @@ import {
 } from './tokens.js';
 import type { AuthRepository, AuthSession, PublicUser, UserRecord } from './types.js';
 
+export const DEFAULT_FRONTEND_URL = 'http://localhost:5173';
+export const DEFAULT_PASSWORD_RESET_TOKEN_TTL_SECONDS = 1800;
+export const PASSWORD_RESET_REQUEST_MESSAGE =
+  'Jika email terdaftar, tautan atur ulang kata sandi telah dikirim.';
+export const PASSWORD_RESET_SUCCESS_MESSAGE = 'Kata sandi berhasil diperbarui.';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NEW_PASSWORD_PATTERN = /^(?=.*[A-Za-z])(?=.*\d).+$/;
+
 export interface AuthServiceConfig {
   jwtSecret: string;
   accessTokenTtlSeconds: number;
   refreshTokenTtlSeconds: number;
   audit?: AuditRecorder;
   rateLimiter?: LoginRateLimiter;
+  notifications?: NotificationPort;
+  frontendUrl?: string;
+  passwordResetTokenTtlSeconds?: number;
   now?: () => Date;
+}
+
+export interface PasswordResetContext {
+  requestId?: string;
 }
 
 export interface AuthService {
@@ -33,10 +54,55 @@ export interface AuthService {
   refresh(refreshToken: string): Promise<AuthSession>;
   logout(refreshToken?: string): Promise<void>;
   authenticate(accessToken: string): Promise<PublicUser>;
+  forgotPassword(
+    input: ForgotPasswordInput,
+    context?: PasswordResetContext,
+  ): Promise<{ message: string }>;
+  resetPassword(
+    input: ResetPasswordInput,
+    context?: PasswordResetContext,
+  ): Promise<{ message: string }>;
 }
 
 function toPublicUser(user: UserRecord): PublicUser {
   return { id: user.id, email: user.email, role: user.role };
+}
+
+function invalidResetTokenError(): AppError {
+  return AppError.validation('Token atur ulang kata sandi tidak valid atau sudah kedaluwarsa', [
+    {
+      field: 'token',
+      code: 'INVALID_RESET_TOKEN',
+      message: 'Token tidak valid, sudah dipakai, atau sudah kedaluwarsa',
+    },
+  ]);
+}
+
+function validateForgotEmail(value: unknown): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw AppError.validation('Validasi input gagal', [
+      { field: 'email', code: 'invalid_email', message: 'Format email tidak valid' },
+    ]);
+  }
+  const email = value.trim().toLowerCase();
+  if (!EMAIL_PATTERN.test(email)) {
+    throw AppError.validation('Validasi input gagal', [
+      { field: 'email', code: 'invalid_email', message: 'Format email tidak valid' },
+    ]);
+  }
+  return email;
+}
+
+function validateNewPassword(value: unknown): void {
+  if (typeof value !== 'string' || value.length < 8 || !NEW_PASSWORD_PATTERN.test(value)) {
+    throw AppError.validation('Validasi input gagal', [
+      {
+        field: 'new_password',
+        code: 'invalid_password',
+        message: 'Kata sandi minimal 8 karakter dan harus memuat huruf dan angka',
+      },
+    ]);
+  }
 }
 
 function loginRateLimitedError(block: LoginRateLimitBlock): AppError {
@@ -58,6 +124,15 @@ function loginRateLimitedError(block: LoginRateLimitBlock): AppError {
 
 export function createAuthService(repository: AuthRepository, config: AuthServiceConfig): AuthService {
   const now = config.now ?? (() => new Date());
+
+  async function sendNotificationSafely(input: SendEmailInput): Promise<void> {
+    if (!config.notifications) return;
+    try {
+      await config.notifications.sendEmail(input);
+    } catch {
+      // Kegagalan email tidak boleh menggagalkan aksi utama (TRD-01 §5.4).
+    }
+  }
 
   async function failLogin(rateLimitKey: string | null): Promise<never> {
     if (config.rateLimiter && rateLimitKey) {
@@ -113,6 +188,95 @@ export function createAuthService(repository: AuthRepository, config: AuthServic
       });
 
       return toPublicUser(user);
+    },
+
+    async forgotPassword(
+      input: ForgotPasswordInput,
+      context: PasswordResetContext = {},
+    ): Promise<{ message: string }> {
+      const email = validateForgotEmail(input?.email);
+      const user = await repository.findUserByEmail(email);
+
+      if (user && user.deletedAt === null) {
+        const ttlSeconds =
+          config.passwordResetTokenTtlSeconds ?? DEFAULT_PASSWORD_RESET_TOKEN_TTL_SECONDS;
+        const issuedAt = now();
+        const rawToken = generateOpaqueToken(32);
+        const expiresAt = new Date(issuedAt.getTime() + ttlSeconds * 1000);
+
+        await repository.createPasswordResetToken({
+          userId: user.id,
+          tokenHash: hashToken(rawToken),
+          expiresAt,
+        });
+
+        const baseUrl = (config.frontendUrl ?? DEFAULT_FRONTEND_URL).replace(/\/+$/, '');
+        const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+
+        await sendNotificationSafely({
+          to: user.email,
+          template: 'password_reset',
+          params: {
+            resetUrl,
+            expiresMinutes: Math.max(1, Math.round(ttlSeconds / 60)),
+          },
+          userId: user.id,
+          type: 'auth.password_reset',
+          entityId: user.id,
+          idempotencyKey: `auth.password_reset:${user.id}:${expiresAt.getTime()}`,
+          ...(context.requestId ? { requestId: context.requestId } : {}),
+        });
+      }
+
+      return { message: PASSWORD_RESET_REQUEST_MESSAGE };
+    },
+
+    async resetPassword(
+      input: ResetPasswordInput,
+      context: PasswordResetContext = {},
+    ): Promise<{ message: string }> {
+      const rawToken = typeof input?.token === 'string' ? input.token.trim() : '';
+      if (!rawToken) {
+        throw invalidResetTokenError();
+      }
+      validateNewPassword(input.new_password);
+
+      const stored = await repository.findPasswordResetTokenByHash(hashToken(rawToken));
+      const currentTime = now();
+
+      if (!stored || stored.usedAt !== null || stored.expiresAt.getTime() <= currentTime.getTime()) {
+        throw invalidResetTokenError();
+      }
+
+      const user = await repository.findActiveUserById(stored.userId);
+      if (!user) {
+        throw invalidResetTokenError();
+      }
+
+      const passwordHash = await hashPassword(input.new_password);
+      const updated = await repository.resetPasswordWithToken({
+        tokenId: stored.id,
+        userId: user.id,
+        passwordHash,
+        usedAt: currentTime,
+      });
+
+      if (!updated) {
+        throw invalidResetTokenError();
+      }
+
+      await sendNotificationSafely({
+        to: user.email,
+        template: 'password_reset_confirmation',
+        params: {},
+        userId: user.id,
+        type: 'auth.password_reset_confirmed',
+        entityId: user.id,
+        idempotencyKey: `auth.password_reset_confirmation:${stored.id}`,
+        ...(context.requestId ? { requestId: context.requestId } : {}),
+      });
+
+      return { message: PASSWORD_RESET_SUCCESS_MESSAGE };
     },
 
     async login(input: LoginInput, context: LoginContext = {}): Promise<AuthSession> {

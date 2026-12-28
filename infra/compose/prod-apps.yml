@@ -35,6 +35,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.production}
       REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env.production}
       CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS in .env.production}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      PASSWORD_RESET_TOKEN_TTL_SECONDS: ${PASSWORD_RESET_TOKEN_TTL_SECONDS:-1800}
       ORCHESTRATOR_URL: ${ORCHESTRATOR_URL:-http://ai-nginx:8080}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Set SERVICE_TOKEN in .env.production}
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
@@ -75,6 +77,7 @@ services:
       APP_NAME: bridge-worker
       WORKER_PORT: 3001
       WORKER_HOST: 0.0.0.0
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env.production}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Set SERVICE_TOKEN in .env.production}
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}

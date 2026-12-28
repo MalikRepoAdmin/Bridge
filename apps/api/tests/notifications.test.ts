@@ -40,6 +40,9 @@ const SAMPLE_PARAMS: Record<EmailTemplate, Record<string, unknown>> = {
     resetUrl: 'https://app.bridge.id/reset-password?token=rahasia-sekali',
     expiresMinutes: 30,
   },
+  password_reset_confirmation: {
+    name: 'Budi',
+  },
   company_verification: {
     companyName: 'PT Maju Jaya',
     status: 'verified',
@@ -451,6 +454,7 @@ describe('T-NOT-02 template email inti (registrasi, reset sandi, verifikasi, lam
     expect(EMAIL_TEMPLATES).toEqual([
       'registration_confirmation',
       'password_reset',
+      'password_reset_confirmation',
       'company_verification',
       'application_submitted',
       'application_status_changed',
@@ -625,8 +629,8 @@ describe('T-NOT-02 NotificationService.sendEmail (persistensi status & kegagalan
       expect(result.error).toBeNull();
     }
 
-    expect(fixture.providerCalls).toHaveLength(5);
-    expect(fixture.repository.records).toHaveLength(5);
+    expect(fixture.providerCalls).toHaveLength(6);
+    expect(fixture.repository.records).toHaveLength(6);
 
     for (const [index, template] of EMAIL_TEMPLATES.entries()) {
       const record = fixture.repository.records[index];

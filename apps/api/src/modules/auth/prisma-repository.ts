@@ -2,8 +2,11 @@ import { AppError } from '@bridge/shared';
 import type { DatabaseClient } from '@bridge/database';
 import type {
   AuthRepository,
+  CreatePasswordResetTokenInput,
   CreateRefreshTokenInput,
+  PasswordResetTokenRecord,
   RefreshTokenRecord,
+  ResetPasswordWithTokenInput,
   RotateRefreshTokenInput,
   UserRecord,
   UserRole,
@@ -27,6 +30,15 @@ interface PrismaRefreshTokenShape {
   replacedById: string | null;
 }
 
+interface PrismaPasswordResetTokenShape {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+  createdAt: Date;
+}
+
 function toUserRecord(user: PrismaUserShape): UserRecord {
   return {
     id: user.id,
@@ -46,6 +58,19 @@ function toRefreshTokenRecord(token: PrismaRefreshTokenShape): RefreshTokenRecor
     expiresAt: token.expiresAt,
     revokedAt: token.revokedAt ?? null,
     replacedById: token.replacedById ?? null,
+  };
+}
+
+function toPasswordResetTokenRecord(
+  token: PrismaPasswordResetTokenShape,
+): PasswordResetTokenRecord {
+  return {
+    id: token.id,
+    userId: token.userId,
+    tokenHash: token.tokenHash,
+    expiresAt: token.expiresAt,
+    usedAt: token.usedAt ?? null,
+    createdAt: token.createdAt,
   };
 }
 
@@ -126,6 +151,55 @@ export function createPrismaAuthRepository(prisma: DatabaseClient): AuthReposito
       await prisma.refreshToken.updateMany({
         where: { id, revokedAt: null },
         data: { revokedAt },
+      });
+    },
+
+    async createPasswordResetToken(input: CreatePasswordResetTokenInput) {
+      const token = await prisma.passwordResetToken.create({
+        data: {
+          userId: input.userId,
+          tokenHash: input.tokenHash,
+          expiresAt: input.expiresAt,
+        },
+      });
+      return toPasswordResetTokenRecord(token);
+    },
+
+    async findPasswordResetTokenByHash(tokenHash) {
+      const token = await prisma.passwordResetToken.findUnique({ where: { tokenHash } });
+      return token ? toPasswordResetTokenRecord(token) : null;
+    },
+
+    async resetPasswordWithToken(input: ResetPasswordWithTokenInput) {
+      return prisma.$transaction(async (tx) => {
+        const consumed = await tx.passwordResetToken.updateMany({
+          where: {
+            id: input.tokenId,
+            userId: input.userId,
+            usedAt: null,
+            expiresAt: { gt: input.usedAt },
+          },
+          data: { usedAt: input.usedAt },
+        });
+        if (consumed.count === 0) return false;
+
+        await tx.user.update({
+          where: { id: input.userId },
+          data: { passwordHash: input.passwordHash },
+        });
+
+        await tx.refreshToken.updateMany({
+          where: { userId: input.userId, revokedAt: null },
+          data: { revokedAt: input.usedAt },
+        });
+
+        // Invalidasi token reset lain yang belum terpakai setelah reset berhasil.
+        await tx.passwordResetToken.updateMany({
+          where: { userId: input.userId, usedAt: null },
+          data: { usedAt: input.usedAt },
+        });
+
+        return true;
       });
     },
   };

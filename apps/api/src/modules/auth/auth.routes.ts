@@ -2,7 +2,17 @@ import { Router } from 'express';
 import type { Request } from 'express';
 import type { AppEnv } from '@bridge/config';
 import { AppError } from '@bridge/shared';
-import { LoginSchema, RegisterSchema, type AuthService, type LoginInput, type RegisterInput } from '@bridge/auth';
+import {
+  ForgotPasswordSchema,
+  LoginSchema,
+  RegisterSchema,
+  ResetPasswordSchema,
+  type AuthService,
+  type ForgotPasswordInput,
+  type LoginInput,
+  type RegisterInput,
+  type ResetPasswordInput,
+} from '@bridge/auth';
 import { validate } from '../../http/middleware/validate.js';
 import { createAuthenticate } from '../../http/middleware/authenticate.js';
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from './cookies.js';
@@ -42,6 +52,46 @@ export function createAuthRouter(authService: AuthService, env: AppEnv): Router 
       next(err);
     }
   });
+
+  router.post(
+    '/password/forgot',
+    validate({ body: ForgotPasswordSchema }),
+    async (req, res, next) => {
+      try {
+        const body = (req as Request & Validated<ForgotPasswordInput>).validated?.body;
+        if (!body) {
+          throw AppError.validation('Validasi input gagal');
+        }
+
+        const result = await authService.forgotPassword(body, {
+          ...(req.requestId ? { requestId: req.requestId } : {}),
+        });
+        res.status(202).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/password/reset',
+    validate({ body: ResetPasswordSchema }),
+    async (req, res, next) => {
+      try {
+        const body = (req as Request & Validated<ResetPasswordInput>).validated?.body;
+        if (!body) {
+          throw AppError.validation('Validasi input gagal');
+        }
+
+        const result = await authService.resetPassword(body, {
+          ...(req.requestId ? { requestId: req.requestId } : {}),
+        });
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.post('/refresh', async (req, res, next) => {
     try {

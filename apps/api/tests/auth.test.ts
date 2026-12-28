@@ -8,9 +8,12 @@ import {
   hashPassword,
   type AuthRepository,
   type AuthService,
+  type CreatePasswordResetTokenInput,
   type CreateRefreshTokenInput,
+  type PasswordResetTokenRecord,
   type PublicUser,
   type RefreshTokenRecord,
+  type ResetPasswordWithTokenInput,
   type RotateRefreshTokenInput,
   type UserRecord,
   type UserRole,
@@ -26,6 +29,7 @@ import { ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE } from '../src/modules/auth/
 class InMemoryAuthRepository implements AuthRepository {
   users: UserRecord[] = [];
   tokens: RefreshTokenRecord[] = [];
+  resetTokens: PasswordResetTokenRecord[] = [];
   private sequence = 1;
 
   private nextId(prefix: string): string {
@@ -109,6 +113,56 @@ class InMemoryAuthRepository implements AuthRepository {
     if (token && token.revokedAt === null) {
       token.revokedAt = revokedAt;
     }
+  }
+
+  async createPasswordResetToken(
+    input: CreatePasswordResetTokenInput,
+  ): Promise<PasswordResetTokenRecord> {
+    const token: PasswordResetTokenRecord = {
+      id: this.nextId('prt'),
+      userId: input.userId,
+      tokenHash: input.tokenHash,
+      expiresAt: input.expiresAt,
+      usedAt: null,
+      createdAt: new Date('2026-12-27T10:00:00.000Z'),
+    };
+    this.resetTokens.push(token);
+    return token;
+  }
+
+  async findPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetTokenRecord | null> {
+    return this.resetTokens.find((token) => token.tokenHash === tokenHash) ?? null;
+  }
+
+  async resetPasswordWithToken(input: ResetPasswordWithTokenInput): Promise<boolean> {
+    const token = this.resetTokens.find(
+      (item) =>
+        item.id === input.tokenId &&
+        item.userId === input.userId &&
+        item.usedAt === null &&
+        item.expiresAt.getTime() > input.usedAt.getTime(),
+    );
+    const user = this.users.find(
+      (item) => item.id === input.userId && item.deletedAt === null,
+    );
+    if (!token || !user) return false;
+
+    token.usedAt = input.usedAt;
+    user.passwordHash = input.passwordHash;
+
+    for (const refresh of this.tokens) {
+      if (refresh.userId === input.userId && refresh.revokedAt === null) {
+        refresh.revokedAt = input.usedAt;
+      }
+    }
+
+    for (const reset of this.resetTokens) {
+      if (reset.userId === input.userId && reset.usedAt === null) {
+        reset.usedAt = input.usedAt;
+      }
+    }
+
+    return true;
   }
 }
 
