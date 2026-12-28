@@ -7,6 +7,42 @@ const optionalUrlSchema = z.preprocess(
   z.string().url().optional(),
 );
 
+const optionalNonEmptyStringSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().min(1).optional(),
+);
+
+const optionalPortSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.coerce.number().int().min(1).max(65535).optional(),
+);
+
+const optionalBooleanSchema = z.preprocess(
+  (value) => {
+    if (typeof value !== 'string') return value;
+    const normalized = value.trim().toLowerCase();
+    if (normalized === '') return undefined;
+    if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
+    if (['false', '0', 'no', 'off'].includes(normalized)) return false;
+    return value;
+  },
+  z.boolean().optional(),
+);
+
+const notificationEnvShape = {
+  BREVO_API_KEY: optionalNonEmptyStringSchema,
+  EMAIL_FROM_ADDRESS: optionalNonEmptyStringSchema,
+  EMAIL_FROM_NAME: z.string().min(1).default('Bridge'),
+  EMAIL_FROM: optionalNonEmptyStringSchema,
+  BREVO_API_URL: z.string().url().default('https://api.brevo.com/v3/smtp/email'),
+  EMAIL_SEND_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(10_000),
+  SMTP_HOST: optionalNonEmptyStringSchema,
+  SMTP_PORT: optionalPortSchema,
+  SMTP_SECURE: optionalBooleanSchema,
+  SMTP_USER: optionalNonEmptyStringSchema,
+  SMTP_PASSWORD: optionalNonEmptyStringSchema,
+};
+
 const observabilityEnvShape = {
   ALERT_WEBHOOK_URL: optionalUrlSchema,
   ALERT_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(300),
@@ -39,6 +75,7 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().min(1).optional(),
   CLOUDINARY_CV_FOLDER: z.string().min(1).default('bridge/cvs'),
   SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
+  ...notificationEnvShape,
   ...observabilityEnvShape,
 });
 
@@ -58,6 +95,7 @@ const workerEnvSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().min(1).optional(),
   CLOUDINARY_CV_FOLDER: z.string().min(1).default('bridge/cvs'),
   SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
+  ...notificationEnvShape,
   ...observabilityEnvShape,
 });
 
