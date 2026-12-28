@@ -35,6 +35,9 @@ export function errorHandler(
     code = err.code;
     message = err.message;
     details = err.details;
+    if (err.retryAfterSeconds !== undefined) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil(err.retryAfterSeconds))));
+    }
   } else if (err instanceof ZodError) {
     status = 422;
     code = 'VALIDATION_ERROR';

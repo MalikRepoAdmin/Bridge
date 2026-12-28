@@ -24,6 +24,8 @@ export interface ErrorDetail {
   field?: string;
   code?: string;
   message?: string;
+  /** Waktu reset (ISO 8601) untuk galat RATE_LIMITED. */
+  reset_at?: string;
 }
 
 export interface ErrorResponseBody {
@@ -38,6 +40,8 @@ export interface ErrorResponseBody {
 export interface AppErrorOptions {
   status: number;
   details?: ErrorDetail[];
+  /** Sisa waktu (detik) untuk header HTTP Retry-After pada 429. */
+  retryAfterSeconds?: number;
   cause?: unknown;
 }
 
@@ -45,6 +49,7 @@ export class AppError extends Error {
   readonly code: ErrorCode;
   readonly status: number;
   readonly details: ErrorDetail[];
+  readonly retryAfterSeconds?: number;
 
   constructor(code: ErrorCode, message: string, options: AppErrorOptions) {
     super(message);
@@ -52,6 +57,9 @@ export class AppError extends Error {
     this.code = code;
     this.status = options.status;
     this.details = options.details ?? [];
+    if (options.retryAfterSeconds !== undefined) {
+      this.retryAfterSeconds = options.retryAfterSeconds;
+    }
     if (options.cause !== undefined) {
       this.cause = options.cause;
     }
@@ -77,8 +85,16 @@ export class AppError extends Error {
     return new AppError('CONFLICT', message, { status: 409 });
   }
 
-  static rateLimited(message = 'Terlalu banyak permintaan', details: ErrorDetail[] = []): AppError {
-    return new AppError('RATE_LIMITED', message, { status: 429, details });
+  static rateLimited(
+    message = 'Terlalu banyak permintaan',
+    details: ErrorDetail[] = [],
+    retryAfterSeconds?: number,
+  ): AppError {
+    return new AppError('RATE_LIMITED', message, {
+      status: 429,
+      details,
+      ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+    });
   }
 
   static unsupportedMediaType(

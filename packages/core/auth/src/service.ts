@@ -1,6 +1,12 @@
 import { AppError } from '@bridge/shared';
 import { AUDIT_ACTIONS, type AuditRecorder } from '@bridge/core/audit';
 import { hashPassword, verifyPassword } from './passwords.js';
+import {
+  buildLoginFailureKey,
+  type LoginContext,
+  type LoginRateLimitBlock,
+  type LoginRateLimiter,
+} from './rate-limiter.js';
 import type { LoginInput, RegisterInput } from './schemas.js';
 import { hashToken } from './tokens.js';
 import {
@@ -17,12 +23,13 @@ export interface AuthServiceConfig {
   accessTokenTtlSeconds: number;
   refreshTokenTtlSeconds: number;
   audit?: AuditRecorder;
+  rateLimiter?: LoginRateLimiter;
   now?: () => Date;
 }
 
 export interface AuthService {
   register(input: RegisterInput): Promise<PublicUser>;
-  login(input: LoginInput): Promise<AuthSession>;
+  login(input: LoginInput, context?: LoginContext): Promise<AuthSession>;
   refresh(refreshToken: string): Promise<AuthSession>;
   logout(refreshToken?: string): Promise<void>;
   authenticate(accessToken: string): Promise<PublicUser>;
@@ -32,8 +39,34 @@ function toPublicUser(user: UserRecord): PublicUser {
   return { id: user.id, email: user.email, role: user.role };
 }
 
+function loginRateLimitedError(block: LoginRateLimitBlock): AppError {
+  const retryAfterSeconds = Math.max(1, Math.ceil(block.retryAfterSeconds));
+  const resetAt = block.resetAt.toISOString();
+  return AppError.rateLimited(
+    'Terlalu banyak percobaan login gagal. Silakan coba lagi nanti.',
+    [
+      {
+        field: 'login',
+        code: 'LOGIN_RATE_LIMITED',
+        message: `Coba lagi setelah ${resetAt}`,
+        reset_at: resetAt,
+      },
+    ],
+    retryAfterSeconds,
+  );
+}
+
 export function createAuthService(repository: AuthRepository, config: AuthServiceConfig): AuthService {
   const now = config.now ?? (() => new Date());
+
+  async function failLogin(rateLimitKey: string | null): Promise<never> {
+    if (config.rateLimiter && rateLimitKey) {
+      await config.rateLimiter.recordFailure(rateLimitKey);
+    }
+    // 5 percobaan gagal pertama tetap dibalas 401; percobaan berikutnya
+    // diblokir 429 oleh checkBlocked (TRD-01 §4: login gagal > 5x/15 menit).
+    throw AppError.unauthorized('Email atau kata sandi salah');
+  }
 
   async function issueSession(user: UserRecord, familyId: string): Promise<AuthSession> {
     const issuedAt = now();
@@ -82,17 +115,32 @@ export function createAuthService(repository: AuthRepository, config: AuthServic
       return toPublicUser(user);
     },
 
-    async login(input: LoginInput): Promise<AuthSession> {
+    async login(input: LoginInput, context: LoginContext = {}): Promise<AuthSession> {
       const email = input.email.trim().toLowerCase();
+      const rateLimitKey = config.rateLimiter
+        ? buildLoginFailureKey(email, context.ipAddress ?? 'unknown')
+        : null;
+
+      if (config.rateLimiter && rateLimitKey) {
+        const blocked = await config.rateLimiter.checkBlocked(rateLimitKey);
+        if (blocked) {
+          throw loginRateLimitedError(blocked);
+        }
+      }
+
       const user = await repository.findUserByEmail(email);
 
       if (!user || user.deletedAt !== null) {
-        throw AppError.unauthorized('Email atau kata sandi salah');
+        return failLogin(rateLimitKey);
       }
 
       const valid = await verifyPassword(user.passwordHash, input.password);
       if (!valid) {
-        throw AppError.unauthorized('Email atau kata sandi salah');
+        return failLogin(rateLimitKey);
+      }
+
+      if (config.rateLimiter && rateLimitKey) {
+        await config.rateLimiter.resetFailures(rateLimitKey);
       }
 
       const session = await issueSession(user, generateFamilyId());

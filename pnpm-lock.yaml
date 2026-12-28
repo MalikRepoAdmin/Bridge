@@ -47,6 +47,9 @@ importers:
       helmet:
         specifier: ^9.0.0
         version: 9.0.0
+      ioredis:
+        specifier: 6.2.0
+        version: 6.2.0
       pino:
         specifier: ^10.4.0
         version: 10.4.0
