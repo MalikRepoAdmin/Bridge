@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -39,10 +40,10 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
-  Button,
   cn,
   useSidebar,
 } from "@bridge/ui";
+import { useAppShellHeaderConfig } from "@/components/layout/app-shell-header-context";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { apiClient } from "@/lib/api/client";
 import { IS_MOCK_MODE } from "@/lib/env";
@@ -277,9 +278,7 @@ function AccountMenu() {
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-60" align="end" side={isMobile ? "top" : "right"}>
-            <DropdownMenuLabel>
-              {user.subtitle}
-            </DropdownMenuLabel>
+            <DropdownMenuLabel>{user.subtitle}</DropdownMenuLabel>
             <DropdownMenuGroup>
               {profile ? (
                 <DropdownMenuItem onSelect={() => navigate(profile.to)}>
@@ -303,9 +302,11 @@ function AccountMenu() {
 export function AppShell() {
   const role = useAuthStore((s) => s.role);
   const location = useLocation();
+  const headerConfig = useAppShellHeaderConfig();
 
   const activeRole: AuthenticatedRole = role === "guest" ? "seeker" : role;
   const activeNav = ROLE_NAV[activeRole].items.find((item) => location.pathname.startsWith(item.to));
+  const headingTitle = headerConfig.title ?? activeNav?.label ?? "Bridge";
 
   return (
     <SidebarProvider>
@@ -323,25 +324,45 @@ export function AppShell() {
       </Sidebar>
 
       <SidebarInset>
-        <header className="sticky top-0 z-30 flex h-15 shrink-0 items-center justify-between gap-4 border-b border-border/80 bg-card/95 px-6 backdrop-blur-xs md:rounded-t-2xl">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <SidebarTrigger className="-ml-2" />
-            <Separator orientation="vertical" className="h-5" />
-            <h1 className="truncate text-base font-semibold text-foreground">
-              {activeNav?.label ?? "Bridge"}
+        {/* Topbar 60px putih bersih menyatu dengan sidebar putih kiri, tanpa border keras */}
+        <header className="sticky top-0 z-20 flex h-[60px] shrink-0 items-center justify-between gap-3 bg-card px-5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto">
+            <SidebarTrigger className="-ml-1 shrink-0" />
+            {!headerConfig.leftSlot ? <Separator orientation="vertical" className="h-4 shrink-0" /> : null}
+            <h1
+              className={cn(
+                "shrink-0 tracking-tight text-foreground",
+                headerConfig.leftSlot ? "text-lg font-bold" : "truncate text-base font-semibold",
+              )}
+            >
+              {headingTitle}
             </h1>
+            {headerConfig.leftSlot ? (
+              <div className="flex shrink-0 items-center gap-2">{headerConfig.leftSlot}</div>
+            ) : null}
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Button asChild variant="ghost" size="sm" className={cn("hidden sm:inline-flex")}>
-              <Link to="/design-system">Design System</Link>
-            </Button>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {headerConfig.rightSlot ?? (
+              <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+                <Link to="/design-system">Design System</Link>
+              </Button>
+            )}
             <NotificationBell />
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
-          <Outlet />
-        </div>
+        {headerConfig.customCanvas ? (
+          <div className="flex-1 bg-card">
+            <Outlet />
+          </div>
+        ) : (
+          <div className="flex-1 bg-card px-5 pt-1 pb-6">
+            <div className="min-h-[calc(100svh-88px)] rounded-2xl bg-[#F4F6F9] p-5 md:p-8">
+              <Outlet />
+            </div>
+          </div>
+        )}
       </SidebarInset>
     </SidebarProvider>
   );

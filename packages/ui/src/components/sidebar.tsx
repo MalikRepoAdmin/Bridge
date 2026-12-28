@@ -244,11 +244,7 @@ export function SidebarInset({ className, ...props }: React.ComponentProps<"main
   return (
     <main
       data-slot="sidebar-inset"
-      className={cn(
-        "relative flex min-w-0 flex-1 flex-col bg-background",
-        "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:min-h-[calc(100svh-1rem)] md:peer-data-[variant=inset]:rounded-2xl md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:border-border/80 md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
-        className,
-      )}
+      className={cn("relative flex min-h-svh min-w-0 flex-1 flex-col bg-card", className)}
       {...props}
     />
   );
@@ -259,7 +255,7 @@ export function SidebarHeader({ className, ...props }: React.ComponentProps<"div
     <div
       data-sidebar="header"
       className={cn(
-        "flex flex-col gap-2 p-2 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0",
+        "flex h-15 shrink-0 flex-col justify-center gap-2 px-2 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0",
         className,
       )}
       {...props}
