@@ -22,8 +22,10 @@ export function SheetContent({
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-900/40 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed inset-y-0 z-50 flex w-64 max-w-[85vw] flex-col bg-card shadow-overlay outline-none data-[state=open]:animate-slide-in-left data-[state=closed]:animate-slide-out-left",
-          side === "left" ? "left-0 border-r border-border" : "right-0 border-l border-border",
+          "fixed inset-y-0 z-50 flex w-64 max-w-[85vw] flex-col bg-card shadow-overlay outline-none",
+          side === "left"
+            ? "left-0 border-r border-border data-[state=open]:animate-slide-in-left data-[state=closed]:animate-slide-out-left"
+            : "right-0 border-l border-border data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out",
           className,
         )}
         {...props}

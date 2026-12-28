@@ -14,13 +14,13 @@ import { LoginPage } from "@/pages/login-page";
 import { PlaceholderPage } from "@/pages/placeholder-page";
 import { RegisterPage } from "@/pages/register-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
+import { SeekerJobsPage } from "@/pages/seeker-jobs-page";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } },
 });
 
 function AppRoutes() {
-  const jobsCount = useMockStore((s) => s.jobs.length);
   const claimsCount = useMockStore((s) => s.cvClaims.length);
   const hrTotal = useMockStore((s) => s.hrPipelineSummary.total);
   const auditCount = useMockStore((s) => s.agentAuditLogs.length);
@@ -42,14 +42,15 @@ function AppRoutes() {
       {/* Seeker Routes */}
       <Route element={<ProtectedRoute allowedRoles={["seeker"]} />}>
         <Route element={<AppShell />}>
+          <Route path="/seeker/jobs" element={<SeekerJobsPage />} />
           <Route
-            path="/seeker/jobs"
+            path="/seeker/apply/:jobId"
             element={
               <PlaceholderPage
-                title="Lowongan & Ghost-Job Risk Auditor"
-                description="Temukan lowongan relevan lengkap dengan skor kecocokan dan audit risiko."
+                title="Siapkan Paket Lamaran (Diff Review & HITL)"
+                description="Tinjau autofill profil terverifikasi, diff surat lamaran, dan persetujuan HITL sebelum dikirim."
                 stageLabel="Tahap 2"
-                mockSummary={`${jobsCount} lowongan tersedia (Google, CV Karya Digital, Amazon Web Services).`}
+                mockSummary="Siap menerima jobId dari halaman Lowongan untuk alur Safe Template Autofill + Diff Review."
               />
             }
           />
