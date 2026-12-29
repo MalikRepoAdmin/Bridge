@@ -15,8 +15,10 @@ import { PlaceholderPage } from "@/pages/placeholder-page";
 import { EvidenceVerifyPage } from "@/pages/public/evidence-verify-page";
 import { RegisterPage } from "@/pages/register-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
+import { SeekerApplicationsPage } from "@/pages/seeker/applications-page";
 import { SeekerApplyDiffPage } from "@/pages/seeker/apply-diff-page";
 import { SeekerCvPage } from "@/pages/seeker/cv-page";
+import { SeekerProfilePage } from "@/pages/seeker/profile-page";
 import { SeekerJobsPage } from "@/pages/seeker-jobs-page";
 
 const queryClient = new QueryClient({
@@ -49,28 +51,8 @@ function AppRoutes() {
           <Route path="/seeker/jobs" element={<SeekerJobsPage />} />
           <Route path="/seeker/apply/:jobId" element={<SeekerApplyDiffPage />} />
           <Route path="/seeker/cv" element={<SeekerCvPage />} />
-          <Route
-            path="/seeker/applications"
-            element={
-              <PlaceholderPage
-                title="Lamaran Saya"
-                description="Pantau progres lamaran, diff review autofill, dan riwayat status."
-                stageLabel="Tahap 2"
-                mockSummary="Lamaran aktif: Software Engineer (Backend) — Google (Screening)."
-              />
-            }
-          />
-          <Route
-            path="/seeker/profile"
-            element={
-              <PlaceholderPage
-                title="Profil & Privasi"
-                description="Kelola data profil terverifikasi, visibilitas HR, dan ekspor data pribadi."
-                stageLabel="Tahap 2"
-                mockSummary="Deco Akbar · S1 Teknik Informatika UI · Profil dapat dicari HR."
-              />
-            }
-          />
+          <Route path="/seeker/applications" element={<SeekerApplicationsPage />} />
+          <Route path="/seeker/profile" element={<SeekerProfilePage />} />
         </Route>
       </Route>
 

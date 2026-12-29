@@ -102,6 +102,17 @@ export function CompanyMark({ brand }: { brand: DiscoveryJob["companyBrand"] }) 
     );
   }
 
+  if (brand === "goto") {
+    return (
+      <div
+        aria-hidden
+        className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 font-sans text-xs font-bold tracking-tight text-emerald-700"
+      >
+        goto
+      </div>
+    );
+  }
+
   return (
     <div
       aria-hidden

@@ -30,7 +30,7 @@ export interface DiscoveryJob {
   company_id: string;
   title: string;
   company: string;
-  companyBrand: "google" | "aws" | "nusantara" | "generic";
+  companyBrand: "google" | "aws" | "nusantara" | "goto" | "generic";
   verifiedCompany: boolean;
   location: string;
   is_remote: boolean;
@@ -65,19 +65,33 @@ export interface MockCandidateProfile {
   id: string;
   name: string;
   email: string;
+  location: string;
+  headline: string;
+  preferredJobType: JobType;
   education: string;
   cvFileName: string;
   mentorName: string;
   mentorEmail: string;
   isSearchable: boolean;
   expectedSalary: number | null;
+  consentRecordedAt: string;
+}
+
+export interface MockCvDocument {
+  id: string;
+  fileName: string;
+  status: "verified" | "draft";
+  updatedLabel: string;
+  protectedByActiveApps: boolean;
 }
 
 export interface MockApplicationHistoryItem {
   id: string;
   status: ApplicationStage;
+  actor?: string;
   note: string;
   changedAt: string;
+  timeLabel: string;
 }
 
 export interface MockApplication {
@@ -91,11 +105,13 @@ export interface MockApplication {
   cvFileName: string;
   coverLetter: string;
   expectedSalary: number;
+  fitScore: number;
   includedClaims: string[];
   heldClaims: string[];
   status: ApplicationStage;
   approvalMode: "APPROVED" | "EDIT_AND_APPROVED";
   appliedAt: string;
+  appliedDateLabel: string;
   history: MockApplicationHistoryItem[];
 }
 
@@ -296,10 +312,188 @@ const INITIAL_EMPTY_FIELDS: MockEmptyField[] = [
   },
 ];
 
+const INITIAL_CV_DOCUMENTS: MockCvDocument[] = [
+  {
+    id: "cv_deco_01",
+    fileName: "CV_Deco_Akbar_2026.pdf",
+    status: "verified",
+    updatedLabel: "26 Des 2026",
+    protectedByActiveApps: true,
+  },
+  {
+    id: "cv_draft_02",
+    fileName: "CV_Draft_Builder.pdf",
+    status: "draft",
+    updatedLabel: "Diperbarui 24 Des 2026",
+    protectedByActiveApps: false,
+  },
+];
+
+const INITIAL_APPLICATIONS: MockApplication[] = [
+  {
+    id: "app_deco_101",
+    jobId: "job_ggl_101",
+    jobTitle: "Software Engineer (Backend)",
+    company: "Google",
+    companyBrand: "google",
+    location: "Jakarta (Hybrid)",
+    cvId: "cv_deco_01",
+    cvFileName: "CV_Deco_Akbar_2026.pdf",
+    coverLetter:
+      "Yth. Tim Rekrutmen Google,\n\nSaya Deco Akbar, lulusan S1 Teknik Informatika UI dengan sertifikasi Google Cloud Associate (Bangkit Academy 2026) dan pengalaman membangun layanan REST API Node.js & PostgreSQL (github.com/deco-akbar/bridge-api).",
+    expectedSalary: 16_000_000,
+    fitScore: 86,
+    includedClaims: [
+      "Google Cloud Associate (Bangkit 2026)",
+      "github.com/deco-akbar/bridge-api",
+    ],
+    heldClaims: ["Meningkatkan konversi checkout sebesar 40%"],
+    status: "screening",
+    approvalMode: "APPROVED",
+    appliedAt: "2026-12-26T02:42:00Z",
+    appliedDateLabel: "26 Des 2026",
+    history: [
+      {
+        id: "hist_ggl_2",
+        status: "screening",
+        actor: "oleh HR Google",
+        note: "Profil teknis kuat di Node.js & PostgreSQL. Klarifikasi metrik konversi 40% saat wawancara teknis.",
+        changedAt: "2026-12-26T03:15:00Z",
+        timeLabel: "26 Des, 10:15 WIB",
+      },
+      {
+        id: "hist_ggl_1",
+        status: "submitted",
+        note: "Lamaran disetujui oleh Deco Akbar dan dikirim dengan 1 klaim ditahan untuk verifikasi.",
+        changedAt: "2026-12-26T02:42:00Z",
+        timeLabel: "26 Des, 09:42 WIB",
+      },
+    ],
+  },
+  {
+    id: "app_deco_102",
+    jobId: "job_aws_305",
+    jobTitle: "Cloud Backend Intern",
+    company: "Amazon Web Services (AWS)",
+    companyBrand: "aws",
+    location: "Jakarta (Hybrid)",
+    cvId: "cv_deco_01",
+    cvFileName: "CV_Deco_Akbar_2026.pdf",
+    coverLetter:
+      "Yth. Tim Rekrutmen AWS,\n\nSaya tertarik bergabung sebagai Cloud Backend Intern untuk berkontribusi pada pengembangan layanan backend berbasis Go, SQL, dan cloud infrastructure.",
+    expectedSalary: 9_500_000,
+    fitScore: 79,
+    includedClaims: [
+      "Google Cloud Associate (Bangkit 2026)",
+      "github.com/deco-akbar/bridge-api",
+    ],
+    heldClaims: ["Meningkatkan konversi checkout sebesar 40%"],
+    status: "interview",
+    approvalMode: "EDIT_AND_APPROVED",
+    appliedAt: "2026-12-22T04:10:00Z",
+    appliedDateLabel: "22 Des 2026",
+    history: [
+      {
+        id: "hist_aws_3",
+        status: "interview",
+        actor: "oleh HR AWS",
+        note: "Undangan wawancara teknis sistem terdistribusi dijadwalkan pekan depan.",
+        changedAt: "2026-12-25T07:30:00Z",
+        timeLabel: "25 Des, 14:30 WIB",
+      },
+      {
+        id: "hist_aws_2",
+        status: "screening",
+        actor: "oleh HR AWS",
+        note: "Portofolio GitHub dan dasar SQL lolos tahap screening awal.",
+        changedAt: "2026-12-23T06:00:00Z",
+        timeLabel: "23 Des, 13:00 WIB",
+      },
+      {
+        id: "hist_aws_1",
+        status: "submitted",
+        note: "Lamaran disunting dan disetujui oleh Deco Akbar melalui Diff Review HITL.",
+        changedAt: "2026-12-22T04:10:00Z",
+        timeLabel: "22 Des, 11:10 WIB",
+      },
+    ],
+  },
+  {
+    id: "app_deco_103",
+    jobId: "job_goto_501",
+    jobTitle: "Junior Backend Engineer",
+    company: "GoTo Financial",
+    companyBrand: "goto",
+    location: "Jakarta (Hybrid)",
+    cvId: "cv_deco_01",
+    cvFileName: "CV_Deco_Akbar_2026.pdf",
+    coverLetter:
+      "Yth. Tim Rekrutmen GoTo Financial,\n\nSaya melamar posisi Junior Backend Engineer dengan pengalaman membangun layanan REST API dan integrasi pembayaran.",
+    expectedSalary: 14_000_000,
+    fitScore: 82,
+    includedClaims: [
+      "Google Cloud Associate (Bangkit 2026)",
+      "github.com/deco-akbar/bridge-api",
+    ],
+    heldClaims: ["Meningkatkan konversi checkout sebesar 40%"],
+    status: "submitted",
+    approvalMode: "APPROVED",
+    appliedAt: "2026-12-20T08:20:00Z",
+    appliedDateLabel: "20 Des 2026",
+    history: [
+      {
+        id: "hist_goto_1",
+        status: "submitted",
+        note: "Lamaran disetujui oleh Deco Akbar dan berhasil diterima sistem rekrutmen GoTo Financial.",
+        changedAt: "2026-12-20T08:20:00Z",
+        timeLabel: "20 Des, 15:20 WIB",
+      },
+    ],
+  },
+  {
+    id: "app_deco_104",
+    jobId: "job_dm_602",
+    jobTitle: "Backend Engineer",
+    company: "PT Data Mandiri",
+    companyBrand: "generic",
+    location: "Remote",
+    cvId: "cv_deco_01",
+    cvFileName: "CV_Deco_Akbar_2026.pdf",
+    coverLetter:
+      "Yth. Tim Rekrutmen PT Data Mandiri,\n\nSaya mengajukan lamaran untuk posisi Backend Engineer (Remote).",
+    expectedSalary: 12_000_000,
+    fitScore: 64,
+    includedClaims: ["github.com/deco-akbar/bridge-api"],
+    heldClaims: ["Meningkatkan konversi checkout sebesar 40%"],
+    status: "rejected",
+    approvalMode: "APPROVED",
+    appliedAt: "2026-12-14T03:00:00Z",
+    appliedDateLabel: "14 Des 2026",
+    history: [
+      {
+        id: "hist_dm_2",
+        status: "rejected",
+        actor: "oleh HR PT Data Mandiri",
+        note: "Posisi membutuhkan pengalaman produksi Kubernetes minimal 2 tahun. Terima kasih telah melamar.",
+        changedAt: "2026-12-17T09:05:00Z",
+        timeLabel: "17 Des, 16:05 WIB",
+      },
+      {
+        id: "hist_dm_1",
+        status: "submitted",
+        note: "Lamaran disetujui dan dikirim melalui Bridge.",
+        changedAt: "2026-12-14T03:00:00Z",
+        timeLabel: "14 Des, 10:00 WIB",
+      },
+    ],
+  },
+];
+
 interface MockStoreState {
   candidate: MockCandidateProfile;
   isDiscoverable: boolean;
   cvData: MockCvData;
+  cvDocuments: MockCvDocument[];
   emptyFields: MockEmptyField[];
   evidenceRequests: Record<string, MockEvidenceRequest>;
   applications: MockApplication[];
@@ -329,6 +523,15 @@ interface MockStoreState {
   updateAgentActionState: (id: string, state: AgentActionState) => void;
   toggleSearchable: (value: boolean) => void;
   setExpectedSalary: (amount: number | null) => void;
+  updateProfile: (partial: {
+    name?: string;
+    location?: string;
+    headline?: string;
+    preferredJobType?: JobType;
+    expectedSalary?: number | null;
+  }) => void;
+  deleteCvDocument: (id: string) => void;
+  deleteAccountAndReset: () => void;
   setTaskState: (task: MockAsyncTask) => void;
 
   // Application Diff Review & HITL actions
@@ -371,18 +574,23 @@ export const useMockStore = create<MockStoreState>()(
         id: "usr_deco_01",
         name: "Deco Akbar",
         email: "deco.akbar@ui.ac.id",
+        location: "Jakarta Selatan",
+        headline: "Fresh Graduate Teknik Informatika • Backend Engineer",
+        preferredJobType: "full_time",
         education: "S1 Teknik Informatika — Universitas Indonesia",
         cvFileName: "CV_Deco_Akbar_2026.pdf",
         mentorName: "Mas Bangkit",
         mentorEmail: "bangkit@tokokita.id",
         isSearchable: true,
-        expectedSalary: null,
+        expectedSalary: 16_000_000,
+        consentRecordedAt: "26 Des 2026",
       },
       isDiscoverable: true,
       cvData: INITIAL_CV_DATA,
+      cvDocuments: INITIAL_CV_DOCUMENTS,
       emptyFields: INITIAL_EMPTY_FIELDS,
       evidenceRequests: {},
-      applications: [],
+      applications: INITIAL_APPLICATIONS,
 
       savedJobIds: {},
       dismissedJobIds: {},
@@ -781,6 +989,43 @@ export const useMockStore = create<MockStoreState>()(
           candidate: { ...state.candidate, expectedSalary: amount },
         })),
 
+      updateProfile: (partial) =>
+        set((state) => ({
+          candidate: {
+            ...state.candidate,
+            name: partial.name ?? state.candidate.name,
+            location: partial.location ?? state.candidate.location,
+            headline: partial.headline ?? state.candidate.headline,
+            preferredJobType: partial.preferredJobType ?? state.candidate.preferredJobType,
+            expectedSalary:
+              partial.expectedSalary !== undefined
+                ? partial.expectedSalary
+                : state.candidate.expectedSalary,
+          },
+          cvData: {
+            ...state.cvData,
+            fullName: partial.name ?? state.cvData.fullName,
+            location: partial.location ?? state.cvData.location,
+            headline: partial.headline ?? state.cvData.headline,
+          },
+        })),
+
+      deleteCvDocument: (id) =>
+        set((state) => ({
+          cvDocuments: state.cvDocuments.filter((doc) => doc.id !== id),
+        })),
+
+      deleteAccountAndReset: () =>
+        set({
+          isDiscoverable: false,
+          cvData: INITIAL_CV_DATA,
+          cvDocuments: INITIAL_CV_DOCUMENTS,
+          cvClaims: INITIAL_CV_CLAIMS,
+          emptyFields: INITIAL_EMPTY_FIELDS,
+          evidenceRequests: {},
+          applications: INITIAL_APPLICATIONS,
+        }),
+
       submitApplication: ({
         jobId,
         coverLetter,
@@ -791,8 +1036,22 @@ export const useMockStore = create<MockStoreState>()(
       }) => {
         const state = get();
         const job = state.jobs.find((j) => j.id === jobId) ?? state.jobs[0];
-        const nowIso = new Date().toISOString();
+        const now = new Date();
+        const nowIso = now.toISOString();
         const appId = `app_${Date.now()}`;
+        const dateLabel = now.toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        });
+        const timeLabel = `${now.toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+        })}, ${now.toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        })} WIB`;
 
         const newApp: MockApplication = {
           id: appId,
@@ -805,11 +1064,13 @@ export const useMockStore = create<MockStoreState>()(
           cvFileName: state.cvData.fileName,
           coverLetter,
           expectedSalary,
+          fitScore: job.fitScore,
           includedClaims,
           heldClaims,
           status: "submitted",
           approvalMode,
           appliedAt: nowIso,
+          appliedDateLabel: dateLabel,
           history: [
             {
               id: `hist_${Date.now()}`,
@@ -819,6 +1080,7 @@ export const useMockStore = create<MockStoreState>()(
                   ? "Lamaran disunting dan disetujui kandidat melalui Diff Review HITL."
                   : "Lamaran disetujui dan dikirim melalui Safe Template Autofill HITL.",
               changedAt: nowIso,
+              timeLabel,
             },
           ],
         };
@@ -1059,11 +1321,12 @@ export const useMockStore = create<MockStoreState>()(
         }),
     }),
     {
-      name: "bridge-mock-store-v1",
+      name: "bridge-mock-store-v2",
       partialize: (state) => ({
         candidate: state.candidate,
         isDiscoverable: state.isDiscoverable,
         cvData: state.cvData,
+        cvDocuments: state.cvDocuments,
         cvClaims: state.cvClaims,
         emptyFields: state.emptyFields,
         evidenceRequests: state.evidenceRequests,
