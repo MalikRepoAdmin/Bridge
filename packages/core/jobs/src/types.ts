@@ -46,6 +46,11 @@ export interface JobCriterionTemplate {
   is_mandatory: boolean;
 }
 
+export interface CriteriaTemplateResponse {
+  weights: Record<CriterionType, number>;
+  criteria: JobCriterionTemplate[];
+}
+
 export const DEFAULT_JOB_CRITERIA_TEMPLATE: readonly JobCriterionTemplate[] =
   Object.freeze([
     {
@@ -127,6 +132,7 @@ export interface JobRecord {
   salaryMin: number | null;
   salaryMax: number | null;
   status: JobStatus;
+  publishedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   skills: JobSkillRecord[];
@@ -184,6 +190,7 @@ export interface JobResponse {
   salary_min: number | null;
   salary_max: number | null;
   status: JobStatus;
+  published_at: string | null;
   skills: JobSkillResponse[];
   criteria: JobCriterionResponse[];
   created_at: string;
@@ -241,7 +248,10 @@ export interface JobsRepository {
     jobId: string,
     items: JobCriterionWriteData[],
   ): Promise<JobRecord>;
-  updateJobStatus(id: string, status: JobStatus): Promise<JobRecord>;
+  /** Transisi atomik draft → open + isi published_at; null bila status sudah bukan draft. */
+  publishJobIfDraft(id: string, publishedAt: Date): Promise<JobRecord | null>;
+  /** Kembalikan lowongan open ke draft (mis. bila enqueue pemicu gagal). */
+  revertPublishedJobToDraft(id: string): Promise<void>;
   findSkillsByIds(ids: string[]): Promise<SkillSummary[]>;
   searchPublicJobs(
     filters: PublicJobSearchFilters,

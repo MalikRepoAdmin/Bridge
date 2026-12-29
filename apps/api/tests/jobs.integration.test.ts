@@ -162,6 +162,7 @@ describe.skipIf(!databaseUrl)('T-LOW-01..03 & T-LOW-06 integrasi PostgreSQL lowo
     expect(dbJob1.companyId).toBe(company1.id);
     expect(dbJob1.status).toBe('draft');
     expect(dbJob1.updatedAt).toBeInstanceOf(Date);
+    expect(dbJob1.publishedAt).toBeNull();
 
     const invalidSalary = await request(app)
       .post('/api/v1/jobs')
@@ -321,6 +322,7 @@ describe.skipIf(!databaseUrl)('T-LOW-01..03 & T-LOW-06 integrasi PostgreSQL lowo
       embedding_status: 'processing',
     });
     expect((await prisma.job.findUniqueOrThrow({ where: { id: job2Id } })).status).toBe('open');
+    expect((await prisma.job.findUniqueOrThrow({ where: { id: job2Id } })).publishedAt).toBeInstanceOf(Date);
     expect(taskQueue.enqueued.map((task) => task.name)).toEqual([
       'embed_job',
       'assess_job_risk',
@@ -359,6 +361,7 @@ describe.skipIf(!databaseUrl)('T-LOW-01..03 & T-LOW-06 integrasi PostgreSQL lowo
       status: 'open',
       embedding_status: 'processing',
     });
+    expect((await prisma.job.findUniqueOrThrow({ where: { id: job1Id } })).publishedAt).toBeInstanceOf(Date);
 
     const publishAudit = await prisma.auditLog.findMany({
       where: { action: 'job.published', entityId: job1Id },

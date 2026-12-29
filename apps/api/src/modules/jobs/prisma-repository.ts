@@ -50,6 +50,7 @@ interface PrismaJobShape {
   salaryMin: number | null;
   salaryMax: number | null;
   status: string;
+  publishedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   company: {
@@ -115,6 +116,7 @@ function toJobRecord(row: PrismaJobShape): JobRecord {
     salaryMin: row.salaryMin,
     salaryMax: row.salaryMax,
     status: row.status as JobStatus,
+    publishedAt: row.publishedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     skills: row.skills.map(toJobSkillRecord),
@@ -338,20 +340,25 @@ export function createPrismaJobsRepository(
       }
     },
 
-    async updateJobStatus(id, status: JobStatus) {
-      try {
-        const row = await getPrisma().job.update({
-          where: { id },
-          data: { status },
-          include: jobInclude,
-        });
-        return toJobRecord(row as PrismaJobShape);
-      } catch (error) {
-        if (prismaErrorCode(error) === 'P2025') {
-          throw AppError.notFound('Lowongan tidak ditemukan');
-        }
-        throw error;
-      }
+    async publishJobIfDraft(id, publishedAt: Date) {
+      const prisma = getPrisma();
+      const transitioned = await prisma.job.updateMany({
+        where: { id, status: 'draft' },
+        data: { status: 'open', publishedAt, updatedAt: publishedAt },
+      });
+      if (transitioned.count === 0) return null;
+      const row = await prisma.job.findUniqueOrThrow({
+        where: { id },
+        include: jobInclude,
+      });
+      return toJobRecord(row as PrismaJobShape);
+    },
+
+    async revertPublishedJobToDraft(id) {
+      await getPrisma().job.updateMany({
+        where: { id, status: 'open' },
+        data: { status: 'draft', publishedAt: null, updatedAt: new Date() },
+      });
     },
 
     async findSkillsByIds(ids): Promise<SkillSummary[]> {

@@ -18,14 +18,16 @@ import {
 } from '@bridge/core/jobs';
 ```
 
-- `DEFAULT_CRITERIA_WEIGHTS`: bobot awal FR-LOW-05 `{ skill: 30, experience: 25, technical: 20, education: 10, special: 10, certification: 5 }`.
+- `DEFAULT_CRITERIA_WEIGHTS`: bobot awal FR-LOW-05 `{ skill: 30, experience: 25, technical: 20, education: 10, special: 10, certification: 5 }`; `DEFAULT_JOB_CRITERIA_TEMPLATE` memuat indikator contoh yang totalnya tepat 100.
+- `getCriteriaTemplate()`: templat HTTP untuk `GET /jobs/criteria-template`.
+- `PublicJobsRateLimiter` (di `rate-limiter.ts`): port rate limit endpoint lowongan publik; adapter Redis/in-memory berada di `apps/api`.
 - `createJobsService(repository, { audit, taskQueue?, now? })`.
 - `PUT /jobs/{id}/criteria` menyimpan daftar secara transaksional; draf boleh total ≠ 100 dengan respons `{ criteria, total_weight, is_valid }`. Pada lowongan `open`, total wajib 100, dicatat audit `job.criteria_changed`, dan memicu `match` (`trigger: hr_request`).
-- `POST /jobs/{id}/publish` mengumpulkan seluruh alasan kegagalan FR-LOW-06/07 (422, tetap `draft`), lalu pada sukses mengubah status `open`, mencatat audit `job.published`, dan meng-enqueue `embed_job`, `assess_job_risk` (`trigger: publish`), serta `match` (`trigger: job_published`).
+- `POST /jobs/{id}/publish` mengumpulkan seluruh alasan kegagalan FR-LOW-06/07 (422, tetap `draft`), lalu pada sukses secara atomik mengubah `draft → open` + mengisi `published_at`, mencatat audit `job.published`, dan meng-enqueue `embed_job`, `assess_job_risk` (`trigger: publish`), serta `match` (`trigger: job_published`).
 - Pencarian publik (`GET /public/jobs`) hanya untuk lowongan `open`, memakai `PublicJobSearchFilters` (FTS + fallback ILIKE di adapter Prisma) dan tidak pernah mengembalikan `embedding`.
 
 ## Implementasi adapter
 
 - `apps/api/src/modules/jobs/prisma-repository.ts` — implementasi `JobsRepository` dengan Prisma + raw SQL FTS PostgreSQL (`search_vector @@ plainto_tsquery('simple', q)`).
 - `apps/api/src/modules/jobs/jobs.routes.ts` — endpoint HTTP `/api/v1/jobs`, `/jobs/{id}`, `/jobs/{id}/skills`, `/jobs/{id}/criteria`, `/jobs/{id}/publish`, `/public/jobs`, `/public/jobs/{id}`.
-- Migrasi skema: `packages/database/prisma/migrations/20261229183000_jobs_search_and_columns/migration.sql`.
+- Migrasi skema: `packages/database/prisma/migrations/20261229183000_jobs_search_and_columns/migration.sql` dan `20261229190000_jobs_published_at/migration.sql`.

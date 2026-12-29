@@ -74,6 +74,8 @@ const envSchema = z.object({
   LOGIN_FAILURE_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
   AUTH_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(5),
   AUTH_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
+  PUBLIC_JOBS_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(60),
+  PUBLIC_JOBS_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(5),
   MATCH_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),

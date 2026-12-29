@@ -201,6 +201,7 @@ describe('T-LOW-03 API publikasi lowongan (FR-LOW-06/07/08, AC-08, AC-09)', () =
     });
     expect(res.body).not.toHaveProperty('embedding');
     expect(ctx.jobsRepo.jobs.find((job) => job.id === jobId)?.status).toBe('open');
+    expect(ctx.jobsRepo.jobs.find((job) => job.id === jobId)?.publishedAt).toEqual(ctx.clock);
 
     expect(ctx.auditRepo.entries).toHaveLength(1);
     expect(ctx.auditRepo.entries[0]).toMatchObject({

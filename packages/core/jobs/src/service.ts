@@ -8,6 +8,7 @@ import type {
   SearchPublicJobsQuery,
 } from './schemas.js';
 import type {
+  CriteriaTemplateResponse,
   JobCriterionRecord,
   JobCriterionResponse,
   JobCriterionWriteData,
@@ -21,6 +22,10 @@ import type {
   JobWriteData,
   JobsRepository,
   PublishJobResponse,
+} from './types.js';
+import {
+  DEFAULT_CRITERIA_WEIGHTS,
+  DEFAULT_JOB_CRITERIA_TEMPLATE,
 } from './types.js';
 
 export interface JobsServiceConfig {
@@ -36,6 +41,7 @@ export interface JobActionContext {
 
 export interface JobsService {
   createJob(userId: string, input: JobInput): Promise<JobResponse>;
+  getCriteriaTemplate(): CriteriaTemplateResponse;
   listMyJobs(userId: string, query: ListMyJobsQuery): Promise<JobListResponse>;
   getMyJob(userId: string, jobId: string): Promise<JobResponse>;
   updateJob(userId: string, jobId: string, input: JobInput): Promise<JobResponse>;
@@ -134,6 +140,7 @@ function toJobResponse(record: JobRecord): JobResponse {
     salary_min: record.salaryMin,
     salary_max: record.salaryMax,
     status: record.status,
+    published_at: record.publishedAt ? record.publishedAt.toISOString() : null,
     skills: skills.map(toJobSkillResponse),
     criteria: record.criteria.map(toJobCriterionResponse),
     created_at: record.createdAt.toISOString(),
@@ -230,6 +237,13 @@ export function createJobsService(
       const data = normalizeJobInput(input);
       const created = await repository.createJob(company.id, data, now());
       return toJobResponse(created);
+    },
+
+    getCriteriaTemplate(): CriteriaTemplateResponse {
+      return {
+        weights: { ...DEFAULT_CRITERIA_WEIGHTS },
+        criteria: DEFAULT_JOB_CRITERIA_TEMPLATE.map((item) => ({ ...item })),
+      };
     },
 
     async listMyJobs(userId, query): Promise<JobListResponse> {
@@ -428,7 +442,10 @@ export function createJobsService(
         throw AppError.validation('Lowongan belum memenuhi syarat publikasi', details);
       }
 
-      const updated = await repository.updateJobStatus(job.id, 'open');
+      const updated = await repository.publishJobIfDraft(job.id, now());
+      if (!updated) {
+        throw AppError.conflict('Status lowongan sudah berubah; publikasi dibatalkan');
+      }
       const requestId = context.requestId?.trim() || 'job-publish';
       const role = context.role ?? 'employer';
 
@@ -459,7 +476,7 @@ export function createJobsService(
             idempotencyKey: `match:${updated.id}:job_published`,
           });
         } catch (error) {
-          await repository.updateJobStatus(job.id, 'draft').catch(() => undefined);
+          await repository.revertPublishedJobToDraft(job.id).catch(() => undefined);
           throw error;
         }
       }
@@ -469,7 +486,13 @@ export function createJobsService(
         action: AUDIT_ACTIONS.JOB_PUBLISHED,
         entity: 'jobs',
         entityId: updated.id,
-        metadata: { status_from: 'draft', status_to: 'open' },
+        metadata: {
+          status_from: 'draft',
+          status_to: 'open',
+          ...(updated.publishedAt
+            ? { published_at: updated.publishedAt.toISOString() }
+            : {}),
+        },
       });
 
       return {

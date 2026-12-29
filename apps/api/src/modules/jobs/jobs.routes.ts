@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { Request } from 'express';
+import type { Request, RequestHandler } from 'express';
 import type { AuthService } from '@bridge/auth';
 import { AppError } from '@bridge/shared';
 import {
@@ -15,11 +15,13 @@ import {
   type JobSkillsUpdate,
   type JobsService,
   type ListMyJobsQuery,
+  type PublicJobsRateLimiter,
   type SearchPublicJobsQuery,
 } from '@bridge/core/jobs';
 import { validate } from '../../http/middleware/validate.js';
 import { createAuthenticate } from '../../http/middleware/authenticate.js';
 import { requireRole } from '../../http/middleware/require-role.js';
+import { createPublicJobsRateLimitMiddleware } from '../../http/middleware/public-jobs-rate-limit.js';
 
 type BodyValidated<T> = { validated?: { body?: T } };
 type QueryValidated<T> = { validated?: { query?: T } };
@@ -50,13 +52,25 @@ function requireUser(req: Request): { id: string; role: string } {
   return { id: req.user.id, role: req.user.role };
 }
 
+export interface JobsRouterOptions {
+  publicJobsRateLimiter?: PublicJobsRateLimiter;
+}
+
 export function createJobsRouter(
   jobsService: JobsService,
   authService: AuthService,
+  options: JobsRouterOptions = {},
 ): Router {
   const router = Router();
   const authenticate = createAuthenticate(authService);
   const employer = requireRole('employer');
+  const passThrough: RequestHandler = (_req, _res, next) => next();
+  const publicSearchRateLimit = options.publicJobsRateLimiter
+    ? createPublicJobsRateLimitMiddleware(options.publicJobsRateLimiter, 'search')
+    : passThrough;
+  const publicDetailRateLimit = options.publicJobsRateLimiter
+    ? createPublicJobsRateLimitMiddleware(options.publicJobsRateLimiter, 'detail')
+    : passThrough;
 
   // ---------- T-LOW-02: CRUD lowongan draf, skills & criteria ----------
 
@@ -88,6 +102,19 @@ export function createJobsRouter(
         const query = getQuery<ListMyJobsQuery>(req);
         const result = await jobsService.listMyJobs(user.id, query);
         res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/jobs/criteria-template',
+    authenticate,
+    employer,
+    async (_req, res, next) => {
+      try {
+        res.status(200).json(jobsService.getCriteriaTemplate());
       } catch (err) {
         next(err);
       }
@@ -194,6 +221,7 @@ export function createJobsRouter(
 
   router.get(
     '/public/jobs',
+    publicSearchRateLimit,
     validate({ query: SearchPublicJobsQuerySchema }),
     async (req, res, next) => {
       try {
@@ -208,6 +236,7 @@ export function createJobsRouter(
 
   router.get(
     '/public/jobs/:id',
+    publicDetailRateLimit,
     validate({ params: JobIdParamsSchema }),
     async (req, res, next) => {
       try {

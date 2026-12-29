@@ -38,13 +38,21 @@ describe('T-LOW-01 integrasi skema lowongan PostgreSQL', { skip }, () => {
             'embedding_model_version',
             'updated_at',
             'search_vector',
-            'embedding'
+            'embedding',
+            'published_at'
           )
         ORDER BY column_name
       `;
       assert.deepEqual(
         columns.map((column) => column.column_name),
-        ['embedding', 'embedding_model_version', 'is_remote', 'search_vector', 'updated_at'],
+        [
+          'embedding',
+          'embedding_model_version',
+          'is_remote',
+          'published_at',
+          'search_vector',
+          'updated_at',
+        ],
       );
       assert.equal(
         columns.find((column) => column.column_name === 'search_vector')?.data_type,

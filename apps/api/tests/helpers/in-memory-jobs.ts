@@ -7,6 +7,7 @@ import {
 } from '@bridge/core/audit';
 import {
   createJobsService,
+  type PublicJobsRateLimiter,
   type CompanyVerificationStatus,
   type JobCriterionRecord,
   type JobCriterionWriteData,
@@ -75,6 +76,7 @@ interface InMemoryJobState {
   salaryMin: number | null;
   salaryMax: number | null;
   status: JobStatus;
+  publishedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   skills: JobSkillWriteData[];
@@ -147,6 +149,7 @@ export class InMemoryJobsRepository implements JobsRepository {
       salaryMin: job.salaryMin,
       salaryMax: job.salaryMax,
       status: job.status,
+      publishedAt: job.publishedAt,
       createdAt: new Date(job.createdAt),
       updatedAt: new Date(job.updatedAt),
       skills: job.skills.map((skill) => ({
@@ -170,6 +173,7 @@ export class InMemoryJobsRepository implements JobsRepository {
       companyId,
       ...input,
       status: 'draft',
+      publishedAt: null,
       createdAt: new Date(createdAt),
       updatedAt: new Date(createdAt),
       skills: [],
@@ -243,12 +247,21 @@ export class InMemoryJobsRepository implements JobsRepository {
     return this.toRecord(job);
   }
 
-  async updateJobStatus(id: string, status: JobStatus): Promise<JobRecord> {
+  async publishJobIfDraft(id: string, publishedAt: Date): Promise<JobRecord | null> {
     const job = this.jobs.find((item) => item.id === id);
-    if (!job) throw AppError.notFound('Lowongan tidak ditemukan');
-    job.status = status;
-    job.updatedAt = this.clock();
+    if (!job || job.status !== 'draft') return null;
+    job.status = 'open';
+    job.publishedAt = new Date(publishedAt);
+    job.updatedAt = new Date(publishedAt);
     return this.toRecord(job);
+  }
+
+  async revertPublishedJobToDraft(id: string): Promise<void> {
+    const job = this.jobs.find((item) => item.id === id && item.status === 'open');
+    if (!job) return;
+    job.status = 'draft';
+    job.publishedAt = null;
+    job.updatedAt = this.clock();
   }
 
   async findSkillsByIds(ids: string[]): Promise<SkillSummary[]> {
@@ -312,7 +325,9 @@ export interface JobsTestContext {
   clock: Date;
 }
 
-export function createJobsTestContext(): JobsTestContext {
+export function createJobsTestContext(
+  options: { publicJobsRateLimiter?: PublicJobsRateLimiter } = {},
+): JobsTestContext {
   const clock = new Date('2026-12-29T12:00:00.000Z');
   const authRepo = new InMemoryAuthRepository();
   const jobsRepo = new InMemoryJobsRepository(() => clock);
@@ -335,6 +350,9 @@ export function createJobsTestContext(): JobsTestContext {
     jobsService,
     auditService,
     taskQueue,
+    ...(options.publicJobsRateLimiter
+      ? { publicJobsRateLimiter: options.publicJobsRateLimiter }
+      : {}),
   });
   return {
     authRepo,
