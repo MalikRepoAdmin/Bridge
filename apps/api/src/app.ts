@@ -24,7 +24,13 @@ import {
   type AuthService,
   type LoginRateLimiter,
 } from '@bridge/auth';
-import { createAuditService, type AuditRecorder } from '@bridge/core/audit';
+import {
+  createAuditLogQueryService,
+  createAuditService,
+  type AuditLogQueryService,
+  type AuditRecorder,
+  type AuditService,
+} from '@bridge/core/audit';
 import { createCvService, type CvService, type CvUploadRateLimiter } from '@bridge/core/cv';
 import { createJobsService, type JobsService, type PublicJobsRateLimiter } from '@bridge/core/jobs';
 import { createProfilesService, type ProfilesService } from '@bridge/core/profiles';
@@ -57,6 +63,7 @@ import { createInMemoryAuthRateLimiter } from './modules/auth/in-memory-auth-rat
 import { createRedisAuthRateLimiter } from './modules/auth/redis-auth-rate-limiter.js';
 import { createRedisLoginRateLimiter } from './modules/auth/redis-login-rate-limiter.js';
 import { createPrismaAuditRepository } from './modules/audit/prisma-repository.js';
+import { createAuditRouter } from './modules/audit/audit.routes.js';
 import { createTasksRouter } from './modules/tasks/tasks.routes.js';
 import { createNotificationsRouter } from './modules/notifications/notifications.routes.js';
 import { createRedisEmailDedupeStore } from './modules/notifications/redis-email-dedupe-store.js';
@@ -127,6 +134,7 @@ export function createNotificationLogger(logger: Logger): NotificationLogger {
 export interface CreateAppDependencies {
   authService?: AuthService;
   auditService?: AuditRecorder;
+  auditLogQueryService?: AuditLogQueryService;
   profilesService?: ProfilesService;
   jobsService?: JobsService;
   cvService?: CvService;
@@ -279,9 +287,21 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
   };
 
   let authService = deps.authService;
-  let auditService = deps.auditService;
-  const getAuditService = (): AuditRecorder =>
+  let auditService = deps.auditService as AuditService | undefined;
+  let auditLogQueryService = deps.auditLogQueryService;
+  const getAuditService = (): AuditService =>
     (auditService ??= createAuditService(createPrismaAuditRepository(getPrisma())));
+  const getAuditLogQueryService = (): AuditLogQueryService => {
+    if (deps.auditLogQueryService) return deps.auditLogQueryService;
+    const audit = getAuditService();
+    if (typeof audit.list === 'function') {
+      const list = audit.list;
+      return { list: (query) => list(query) };
+    }
+    return (auditLogQueryService ??= createAuditLogQueryService(
+      createPrismaAuditRepository(getPrisma()),
+    ));
+  };
 
   const profilesService: ProfilesService =
     deps.profilesService ??
@@ -451,6 +471,13 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     createJobsRouter(jobsService, authService, { publicJobsRateLimiter }),
   );
   app.use('/api/v1', createProfilesRouter(profilesService, authService));
+  app.use(
+    '/api/v1',
+    createAuditRouter(
+      { list: (query) => getAuditLogQueryService().list(query) },
+      authService,
+    ),
+  );
   app.use(
     '/api/v1',
     createCvRouter(cvService, authService, { cvUploadRateLimiter }),

@@ -75,6 +75,12 @@ Notifikasi email (`channel='email'`) tidak diekspos ke frontend. Pemicu in-app u
 - Rate limit umum (`POST /api/v1/auth/register`, `/auth/password/forgot`, `/auth/password/reset`): fixed-window per endpoint dan IP pada kunci Redis `auth_rl:{scope}:{ip}` dengan default **5 permintaan / 15 menit** (`AUTH_RATE_LIMIT_MAX_REQUESTS`, `AUTH_RATE_LIMIT_WINDOW_SECONDS`). Scope terpisah per endpoint sehingga limit `/register` tidak memblokir `/password/forgot`. Permintaan melebihi batas → `429 RATE_LIMITED` (`details[0]`: `field=scope`, `code=AUTH_RATE_LIMITED`, `reset_at`) + header `Retry-After` sesuai OpenAPI `RateLimited`. Permintaan dihitung sebelum validasi Zod (termasuk respons 422) untuk mencegah abuse.
 - Di lingkungan `NODE_ENV=test`, default memakai limiter in-memory agar pengujian tidak bergantung Redis; runtime (`development`/`production`) dan `apps/api/src/index.ts` memakai adapter Redis (`createRedisAuthRateLimiter`).
 
+## Tampilan log audit admin (T-ANA-03, TRD-08 §4 & §5.3)
+
+- `GET /api/v1/admin/audit-logs` hanya untuk role `admin` (`401` tanpa sesi, `403` untuk non-admin) dan bersifat baca saja; tidak ada endpoint mutasi untuk `audit_logs` (FR-ANA-07).
+- Filter query: `user_id` (UUID), `action` (prefix/persis, mis. `auth.login`), `entity`, `entity_id` (UUID), `from`/`to` (ISO 8601, inklusif), `page` (≥1), `limit` (1–100, default 20). Urutan `created_at DESC`; respons `{ data: AuditLog[], meta: { page, limit, total } }` dengan field `id`, `user_id`, `action`, `entity`, `entity_id`, `metadata`, `created_at`.
+- Logika baca berada di `@bridge/core/audit` (`ListAuditLogsQuerySchema`, `createAuditLogQueryService`); adapter Prisma `createPrismaAuditRepository` menyediakan `create` + `list` (tanpa update/delete) dan route berada di `apps/api/src/modules/audit/audit.routes.ts`.
+
 ## Profil, katalog skill, visibilitas & verifikasi perusahaan (T-PRF-01..05, TRD-02)
 
 Modul bisnis `@bridge/core/profiles` (`packages/core/profiles`) menangani logika profil dan verifikasi; adapter Prisma berada di `apps/api/src/modules/profiles/prisma-repository.ts`. Semua endpoint `/me/*` memakai `user_id` dari token dan memerlukan peran `seeker`; endpoint `/company*` memerlukan `employer`; endpoint `/admin/*` memerlukan `admin`; `/skills` terbuka untuk pengguna terautentikasi.
