@@ -18,11 +18,13 @@ import {
 } from '@bridge/shared';
 import { createAuthService, type AuthService, type LoginRateLimiter } from '@bridge/auth';
 import { createAuditService, type AuditRecorder } from '@bridge/core/audit';
-import { createDatabaseClient } from '@bridge/database';
+import { createDatabaseClient, type DatabaseClient } from '@bridge/database';
 import {
   createEmailProviderFromEnv,
+  createInAppNotificationService,
   createNotificationService,
   createPrismaNotificationRepository,
+  type InAppNotificationService,
   type NotificationLogger,
 } from '@bridge/notifications';
 import { createLazyTaskQueue, type TaskLogger } from '@bridge/queue';
@@ -38,6 +40,7 @@ import { createPrismaAuthRepository } from './modules/auth/prisma-repository.js'
 import { createRedisLoginRateLimiter } from './modules/auth/redis-login-rate-limiter.js';
 import { createPrismaAuditRepository } from './modules/audit/prisma-repository.js';
 import { createTasksRouter } from './modules/tasks/tasks.routes.js';
+import { createNotificationsRouter } from './modules/notifications/notifications.routes.js';
 import { createApiAlertManager } from './observability/alerts.js';
 
 export function createLogger(env: AppEnv, destination?: DestinationStream): Logger {
@@ -96,6 +99,7 @@ export interface CreateAppDependencies {
   auditService?: AuditRecorder;
   loginRateLimiter?: LoginRateLimiter;
   notificationService?: NotificationPort;
+  inAppNotificationService?: InAppNotificationService;
   taskQueue?: TaskQueuePort;
   metricsRegistry?: MetricsRegistry;
   alertManager?: AlertManager;
@@ -193,10 +197,26 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
   app.use(healthRouter(env.APP_NAME));
   app.use(metricsRouter(metricsRegistry));
 
+  let prisma: DatabaseClient | undefined;
+  const getPrisma = (): DatabaseClient =>
+    (prisma ??= createDatabaseClient({ connectionString: env.DATABASE_URL }));
+
+  let notificationService = deps.notificationService;
+  const getNotificationService = (): NotificationPort => {
+    if (!notificationService) {
+      notificationService = createNotificationService({
+        provider: createEmailProviderFromEnv(env),
+        repository: createPrismaNotificationRepository(getPrisma()),
+        logger: createNotificationLogger(logger),
+      });
+    }
+    return notificationService;
+  };
+
   let authService = deps.authService;
   if (!authService) {
-    const prisma = createDatabaseClient({ connectionString: env.DATABASE_URL });
-    const auditService = deps.auditService ?? createAuditService(createPrismaAuditRepository(prisma));
+    const auditService =
+      deps.auditService ?? createAuditService(createPrismaAuditRepository(getPrisma()));
     const loginRateLimiter =
       deps.loginRateLimiter ??
       createRedisLoginRateLimiter({
@@ -214,26 +234,27 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
           );
         },
       });
-    const notificationService =
-      deps.notificationService ??
-      createNotificationService({
-        provider: createEmailProviderFromEnv(env),
-        repository: createPrismaNotificationRepository(prisma),
-        logger: createNotificationLogger(logger),
-      });
-    authService = createAuthService(createPrismaAuthRepository(prisma), {
+    authService = createAuthService(createPrismaAuthRepository(getPrisma()), {
       jwtSecret: env.JWT_SECRET,
       accessTokenTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
       refreshTokenTtlSeconds: env.REFRESH_TOKEN_TTL_SECONDS,
       audit: auditService,
       rateLimiter: loginRateLimiter,
-      notifications: notificationService,
+      notifications: getNotificationService(),
       frontendUrl: env.FRONTEND_URL,
       passwordResetTokenTtlSeconds: env.PASSWORD_RESET_TOKEN_TTL_SECONDS,
     });
   }
 
   app.use('/api/v1/auth', createAuthRouter(authService, env));
+
+  const inAppNotificationService =
+    deps.inAppNotificationService ??
+    createInAppNotificationService(createPrismaNotificationRepository(getPrisma()));
+  app.use(
+    '/api/v1/me/notifications',
+    createNotificationsRouter(inAppNotificationService, authService),
+  );
 
   const taskQueue =
     deps.taskQueue ??

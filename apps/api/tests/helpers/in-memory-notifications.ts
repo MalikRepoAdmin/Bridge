@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type {
   CreateEmailNotificationRecordInput,
+  CreateInAppNotificationRecordInput,
+  ListInAppNotificationsRepositoryOptions,
+  ListInAppNotificationsResult,
   NotificationLogger,
   NotificationRecord,
   NotificationRepository,
@@ -8,6 +11,11 @@ import type {
 
 export class InMemoryNotificationRepository implements NotificationRepository {
   records: NotificationRecord[] = [];
+  private readonly clock: () => Date;
+
+  constructor(clock?: () => Date) {
+    this.clock = clock ?? (() => new Date('2026-12-28T12:00:00.000Z'));
+  }
 
   async createPendingEmail(
     input: CreateEmailNotificationRecordInput,
@@ -43,6 +51,82 @@ export class InMemoryNotificationRepository implements NotificationRepository {
     if (!record) return;
     record.status = 'failed';
     record.errorMessage = input.errorMessage;
+  }
+
+  async createInApp(input: CreateInAppNotificationRecordInput): Promise<NotificationRecord> {
+    const sentAt = input.sentAt ?? this.clock();
+    const record: NotificationRecord = {
+      id: randomUUID(),
+      userId: input.userId,
+      type: input.type,
+      channel: 'in_app',
+      title: input.title,
+      body: input.body,
+      data: input.data ?? null,
+      status: 'sent',
+      readAt: null,
+      sentAt,
+      errorMessage: null,
+      createdAt: sentAt,
+    };
+    this.records.push(record);
+    return record;
+  }
+
+  async listInApp(
+    userId: string,
+    options: ListInAppNotificationsRepositoryOptions,
+  ): Promise<ListInAppNotificationsResult> {
+    const inApp = this.records.filter(
+      (record) => record.userId === userId && record.channel === 'in_app',
+    );
+    const unreadCount = inApp.filter((record) => record.readAt === null).length;
+    const filtered = options.unreadOnly
+      ? inApp.filter((record) => record.readAt === null)
+      : inApp;
+    const sorted = [...filtered].sort(
+      (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+    );
+    const start = (options.page - 1) * options.limit;
+    const data = sorted.slice(start, start + options.limit);
+
+    return {
+      data,
+      total: filtered.length,
+      unreadCount,
+    };
+  }
+
+  async findInAppById(id: string): Promise<NotificationRecord | null> {
+    return (
+      this.records.find((record) => record.id === id && record.channel === 'in_app') ?? null
+    );
+  }
+
+  async markRead(id: string, userId: string, readAt: Date): Promise<NotificationRecord | null> {
+    const record = this.records.find(
+      (item) => item.id === id && item.userId === userId && item.channel === 'in_app',
+    );
+    if (!record) return null;
+    if (record.readAt === null) {
+      record.readAt = readAt;
+    }
+    return record;
+  }
+
+  async markAllRead(userId: string, readAt: Date): Promise<number> {
+    let updated = 0;
+    for (const record of this.records) {
+      if (
+        record.userId === userId &&
+        record.channel === 'in_app' &&
+        record.readAt === null
+      ) {
+        record.readAt = readAt;
+        updated += 1;
+      }
+    }
+    return updated;
   }
 }
 

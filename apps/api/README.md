@@ -47,6 +47,18 @@ dikirim ke webhook kanal tim bila `ALERT_WEBHOOK_URL` diisi (payload JSON `Alert
 dengan header `X-Bridge-Alert-Type` dan `X-Bridge-Alert-Severity`). Cooldown per jenis
 alert mencegah banjir notifikasi.
 
+## Endpoint notifikasi in-app (T-NOT-05)
+
+Semua endpoint memerlukan cookie autentikasi `bridge_access` (dan CSRF `X-CSRF-Token` untuk request yang mengubah state).
+
+| Metode & Path | Keterangan |
+|---|---|
+| `GET /api/v1/me/notifications` | Daftar notifikasi `channel='in_app'` milik pengguna (`?unread_only=true`, `?page=1`, `?limit=20`, maks 100). Respons `{ data, meta, unread_count }`. |
+| `PATCH /api/v1/me/notifications/{id}/read` | Tandai satu notifikasi milik pengguna sebagai dibaca (`read_at` terisi; `403` bila bukan pemilik, `404` bila tidak ditemukan / bukan notifikasi in-app). |
+| `POST /api/v1/me/notifications/read-all` | Tandai semua notifikasi in-app belum dibaca milik pengguna sebagai dibaca. Respons `{ updated }`. |
+
+Notifikasi email (`channel='email'`) tidak diekspos ke frontend. Pemicu in-app untuk lamaran (`application.submitted`), perubahan status lamaran (`application.status_changed`), dan verifikasi perusahaan (`company.verification_decided`) disediakan oleh `@bridge/notifications` (`createNotificationTriggers`).
+
 ## Environment
 
 | Variabel | Default | Keterangan |

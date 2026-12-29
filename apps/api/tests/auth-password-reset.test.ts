@@ -375,6 +375,9 @@ describe('T-AUT-06 lupa & reset kata sandi + email Brevo', () => {
     const user = await seedTestUser(repo, 'budi@example.com', 'seeker');
     const capturing: OutgoingEmail[] = [];
     const throwingPort: NotificationPort = {
+      async notifyInApp() {
+        throw new Error('notif in-app boom');
+      },
       async sendEmail(input) {
         throw new Error(`notif boom ${input.to}`);
       },
