@@ -489,8 +489,146 @@ const INITIAL_APPLICATIONS: MockApplication[] = [
   },
 ];
 
+export type CompanyVerificationUiStatus = "verified" | "pending" | "unverified";
+
+export interface MockCompanyProfile {
+  id: string;
+  name: string;
+  domain: string;
+  industry: string;
+  location: string;
+  description: string;
+  logoDataUrl: string | null;
+  verificationStatus: CompanyVerificationUiStatus;
+  verifiedAtLabel: string;
+  activeJobsCount: number;
+  totalApplicantsCount: number;
+  verificationSubmission?: {
+    domain: string;
+    nib: string;
+    note?: string;
+    submittedAt: string;
+  } | null;
+}
+
+const INITIAL_COMPANY_PROFILE: MockCompanyProfile = {
+  id: "cmp_ggl_01",
+  name: "Google",
+  domain: "google.com",
+  industry: "Teknologi & Layanan Cloud",
+  location: "Jakarta Selatan, Indonesia",
+  description:
+    "Google membangun layanan teknologi, infrastruktur cloud, dan produk kecerdasan buatan yang digunakan jutaan pengguna di Indonesia dan global. Tim Engineering Jakarta berfokus pada skalabilitas sistem backend, layanan data, dan keandalan platform cloud.",
+  logoDataUrl: null,
+  verificationStatus: "verified",
+  verifiedAtLabel: "Disetujui 25 Des 2026 oleh Admin Bridge",
+  activeJobsCount: 3,
+  totalApplicantsCount: 24,
+  verificationSubmission: null,
+};
+
+export interface MockJobBuilderSkill {
+  id: string;
+  name: string;
+  required: boolean;
+  level: number;
+}
+
+export interface MockJobBuilderCriterion {
+  id: string;
+  name: string;
+  type: "skill" | "experience" | "technical" | "education" | "special" | "certification";
+  required: boolean;
+  weight: number;
+}
+
+export interface MockEmployerJobDraft {
+  id: string;
+  status: "draft" | "open";
+  title: string;
+  jobType: JobType;
+  location: string;
+  isRemote: boolean;
+  salaryMin: string;
+  salaryMax: string;
+  responsibilities: string;
+  qualifications: string;
+  skills: MockJobBuilderSkill[];
+  criteria: MockJobBuilderCriterion[];
+  updatedAt: string;
+}
+
+export const DEFAULT_JOB_CRITERIA: MockJobBuilderCriterion[] = [
+  {
+    id: "crit_1",
+    name: "Keterampilan Teknis (Node.js, PostgreSQL)",
+    type: "skill",
+    required: true,
+    weight: 30,
+  },
+  {
+    id: "crit_2",
+    name: "Relevansi Pengalaman Kerja",
+    type: "experience",
+    required: true,
+    weight: 25,
+  },
+  {
+    id: "crit_3",
+    name: "Kemampuan Arsitektur & Cloud",
+    type: "technical",
+    required: false,
+    weight: 20,
+  },
+  {
+    id: "crit_4",
+    name: "Latar Belakang Pendidikan",
+    type: "education",
+    required: false,
+    weight: 10,
+  },
+  {
+    id: "crit_5",
+    name: "Persyaratan Khusus Posisi",
+    type: "special",
+    required: false,
+    weight: 10,
+  },
+  {
+    id: "crit_6",
+    name: "Sertifikasi Relevan",
+    type: "certification",
+    required: false,
+    weight: 5,
+  },
+];
+
+const INITIAL_EMPLOYER_JOB_DRAFT: MockEmployerJobDraft = {
+  id: "job_draft_hr_01",
+  status: "draft",
+  title: "Software Engineer (Backend)",
+  jobType: "full_time",
+  location: "Jakarta (Hybrid)",
+  isRemote: false,
+  salaryMin: "16.000.000",
+  salaryMax: "20.000.000",
+  responsibilities:
+    "• Merancang dan memelihara layanan REST API Node.js serta skema PostgreSQL.\n• Berkolaborasi dengan tim produk dan infrastruktur dalam tinjauan kode rutin.",
+  qualifications:
+    "• Lulusan S1 Teknik Informatika / Ilmu Komputer atau bidang relevan.\n• Memahami konsep autentikasi API, basis data relasional, dan dasar cloud.",
+  skills: [
+    { id: "sk_1", name: "Node.js", required: true, level: 4 },
+    { id: "sk_2", name: "PostgreSQL", required: true, level: 3 },
+    { id: "sk_3", name: "Docker", required: false, level: 2 },
+  ],
+  criteria: DEFAULT_JOB_CRITERIA,
+  updatedAt: "2026-12-29T09:00:00Z",
+};
+
 interface MockStoreState {
   candidate: MockCandidateProfile;
+  companyProfile: MockCompanyProfile;
+  employerJobDraft: MockEmployerJobDraft;
   isDiscoverable: boolean;
   cvData: MockCvData;
   cvDocuments: MockCvDocument[];
@@ -532,6 +670,13 @@ interface MockStoreState {
   }) => void;
   deleteCvDocument: (id: string) => void;
   deleteAccountAndReset: () => void;
+  updateCompanyProfile: (partial: Partial<MockCompanyProfile>) => void;
+  setCompanyVerificationStatus: (
+    status: CompanyVerificationUiStatus,
+    submission?: MockCompanyProfile["verificationSubmission"],
+  ) => void;
+  saveEmployerJobDraft: (draft: Omit<MockEmployerJobDraft, "updatedAt">) => void;
+  publishEmployerJob: (draft: Omit<MockEmployerJobDraft, "updatedAt" | "status">) => void;
   setTaskState: (task: MockAsyncTask) => void;
 
   // Application Diff Review & HITL actions
@@ -586,6 +731,8 @@ export const useMockStore = create<MockStoreState>()(
         consentRecordedAt: "26 Des 2026",
       },
       isDiscoverable: true,
+      companyProfile: INITIAL_COMPANY_PROFILE,
+      employerJobDraft: INITIAL_EMPLOYER_JOB_DRAFT,
       cvData: INITIAL_CV_DATA,
       cvDocuments: INITIAL_CV_DOCUMENTS,
       emptyFields: INITIAL_EMPTY_FIELDS,
@@ -1015,6 +1162,76 @@ export const useMockStore = create<MockStoreState>()(
           cvDocuments: state.cvDocuments.filter((doc) => doc.id !== id),
         })),
 
+      updateCompanyProfile: (partial) =>
+        set((state) => ({
+          companyProfile: { ...state.companyProfile, ...partial },
+        })),
+
+      setCompanyVerificationStatus: (status, submission) =>
+        set((state) => ({
+          companyProfile: {
+            ...state.companyProfile,
+            verificationStatus: status,
+            domain: submission?.domain || state.companyProfile.domain,
+            verificationSubmission:
+              submission !== undefined ? submission : state.companyProfile.verificationSubmission,
+          },
+          agentAuditLogs:
+            status === "pending"
+              ? [
+                  {
+                    id: `act_cmp_ver_${Date.now()}`,
+                    timestamp: new Date().toISOString(),
+                    actor: "usr_hr_google_01",
+                    toolName: "request_company_verification",
+                    entityId: state.companyProfile.id,
+                    summary: `Pengajuan verifikasi perusahaan ${state.companyProfile.name} dikirim ke antrean Admin`,
+                    state: "PENDING_APPROVAL",
+                  },
+                  ...state.agentAuditLogs,
+                ]
+              : state.agentAuditLogs,
+        })),
+
+      saveEmployerJobDraft: (draft) =>
+        set({
+          employerJobDraft: {
+            ...draft,
+            updatedAt: new Date().toISOString(),
+          },
+        }),
+
+      publishEmployerJob: (draft) =>
+        set((state) => {
+          const nowIso = new Date().toISOString();
+          const wasAlreadyOpen = state.employerJobDraft.status === "open";
+          return {
+            employerJobDraft: {
+              ...draft,
+              status: "open",
+              updatedAt: nowIso,
+            },
+            companyProfile: {
+              ...state.companyProfile,
+              activeJobsCount: wasAlreadyOpen
+                ? state.companyProfile.activeJobsCount
+                : state.companyProfile.activeJobsCount + 1,
+            },
+            agentAuditLogs: [
+              {
+                id: `act_job_pub_${Date.now()}`,
+                timestamp: nowIso,
+                actor: "usr_hr_google_01",
+                toolName: "publish_job",
+                entityId: draft.id,
+                summary: `Lowongan ${draft.title} (${state.companyProfile.name}) dipublikasikan dengan total bobot 100%`,
+                state: "APPROVED",
+              },
+              ...state.agentAuditLogs,
+            ],
+          };
+        }),
+
       deleteAccountAndReset: () =>
         set({
           isDiscoverable: false,
@@ -1324,6 +1541,8 @@ export const useMockStore = create<MockStoreState>()(
       name: "bridge-mock-store-v2",
       partialize: (state) => ({
         candidate: state.candidate,
+        companyProfile: state.companyProfile,
+        employerJobDraft: state.employerJobDraft,
         isDiscoverable: state.isDiscoverable,
         cvData: state.cvData,
         cvDocuments: state.cvDocuments,

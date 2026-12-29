@@ -8,6 +8,8 @@ import { ProtectedRoute } from "@/components/auth/protected-route";
 import { AppShell } from "@/components/layout/app-shell";
 import { useMockStore } from "@/mocks/mockStore";
 import { DesignSystemPreview } from "@/pages/design-system-preview";
+import { EmployerCompanyProfilePage } from "@/pages/employer/company-profile-page";
+import { EmployerJobBuilderPage } from "@/pages/employer/job-builder-page";
 import { ErrorPage } from "@/pages/error-page";
 import { ForgotPasswordPage } from "@/pages/forgot-password-page";
 import { LoginPage } from "@/pages/login-page";
@@ -70,26 +72,10 @@ function AppRoutes() {
               />
             }
           />
-          <Route
-            path="/hr/jobs/new"
-            element={
-              <PlaceholderPage
-                title="Buat Lowongan"
-                description="Susun deskripsi lowongan, kriteria penilaian berbobot 100%, dan mode kerja."
-                stageLabel="Tahap 3"
-              />
-            }
-          />
-          <Route
-            path="/hr/company"
-            element={
-              <PlaceholderPage
-                title="Profil Perusahaan"
-                description="Kelola identitas perusahaan dan status verifikasi resmi di Bridge."
-                stageLabel="Tahap 3"
-              />
-            }
-          />
+          <Route path="/hr/jobs/new" element={<EmployerJobBuilderPage />} />
+          <Route path="/employer/jobs/new" element={<EmployerJobBuilderPage />} />
+          <Route path="/hr/company" element={<EmployerCompanyProfilePage />} />
+          <Route path="/employer/company" element={<EmployerCompanyProfilePage />} />
         </Route>
       </Route>
 
