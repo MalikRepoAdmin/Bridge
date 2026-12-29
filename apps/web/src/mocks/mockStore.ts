@@ -625,10 +625,331 @@ const INITIAL_EMPLOYER_JOB_DRAFT: MockEmployerJobDraft = {
   updatedAt: "2026-12-29T09:00:00Z",
 };
 
+export interface MockCriterionScore {
+  id: string;
+  name: string;
+  weight: number;
+  required: boolean;
+  score: number | null;
+  evaluation: string;
+  quote?: string;
+  isCheckoutClaimMetric?: boolean;
+}
+
+export interface MockHrCandidateHistoryItem {
+  id: string;
+  status: ApplicationStage;
+  actor: string;
+  note?: string;
+  timeLabel: string;
+}
+
+export interface MockHrCandidateDetail {
+  id: string;
+  applicationId: string;
+  name: string;
+  education: string;
+  cvFileName: string;
+  appliedDateLabel: string;
+  fitScore: number;
+  coveragePercent: number;
+  missingInfoCount: number;
+  mandatoryStatus: "all_met" | "not_met";
+  stage: ApplicationStage;
+  defaultHrNote: string;
+  evaluatedAtLabel: string;
+  coverLetter: string;
+  criteriaScores: MockCriterionScore[];
+  interviewRecommendations: string[];
+  history: MockHrCandidateHistoryItem[];
+}
+
+const INITIAL_HR_CANDIDATES: MockHrCandidateDetail[] = [
+  {
+    id: "usr_deco_01",
+    applicationId: "app_deco_101",
+    name: "Deco Akbar",
+    education: "S1 Teknik Informatika UI",
+    cvFileName: "CV_Deco_Akbar_2026.pdf",
+    appliedDateLabel: "Melamar 26 Des 2026",
+    fitScore: 86,
+    coveragePercent: 85,
+    missingInfoCount: 1,
+    mandatoryStatus: "all_met",
+    stage: "screening",
+    defaultHrNote: "Klarifikasi metrik konversi 40% saat wawancara teknis.",
+    evaluatedAtLabel: "Dievaluasi otomatis • 26 Des 2026, 09:43 WIB",
+    coverLetter:
+      "Yth. Tim Rekrutmen Google,\n\nSaya Deco Akbar, lulusan S1 Teknik Informatika UI dengan fokus pengembangan backend Node.js, PostgreSQL, dan arsitektur cloud (Google Cloud Associate — Bangkit Academy 2026). Portofolio API tersedia di github.com/deco-akbar/bridge-api.",
+    criteriaScores: [
+      {
+        id: "crit_be",
+        name: "Backend Node.js & PostgreSQL",
+        weight: 40,
+        required: true,
+        score: 88,
+        evaluation: "Berpengalaman membangun REST API dan autentikasi JWT dengan repositori aktif.",
+        quote: "github.com/deco-akbar/bridge-api — REST API Node.js & PostgreSQL",
+      },
+      {
+        id: "crit_cloud",
+        name: "Kompetensi Cloud & Arsitektur",
+        weight: 30,
+        required: true,
+        score: 86,
+        evaluation: "Memiliki kredensial cloud terverifikasi yang selaras dengan kebutuhan tim.",
+        quote: "Google Cloud Associate — Bangkit Academy 2026 (Terverifikasi)",
+      },
+      {
+        id: "crit_prod",
+        name: "Pengalaman Proyek Produksi",
+        weight: 15,
+        required: false,
+        score: 80,
+        evaluation: "Terlibat langsung membangun endpoint checkout dan integrasi pembayaran saat magang.",
+        quote: "Backend Developer Intern — TokoKita E-Commerce (Jun–Des 2025)",
+      },
+      {
+        id: "crit_impact",
+        name: "Dampak Bisnis Terukur",
+        weight: 15,
+        required: false,
+        score: null,
+        evaluation:
+          "Klaim peningkatan konversi checkout 40% ditahan Claim Guard sambil menunggu konfirmasi referensi (Mas Bangkit).",
+        isCheckoutClaimMetric: true,
+      },
+    ],
+    interviewRecommendations: [
+      "Klarifikasi sumber data & dampak metrik konversi checkout 40% di TokoKita.",
+      "Gali pengalaman Docker & kontainerisasi (belum tercantum di CV).",
+    ],
+    history: [
+      {
+        id: "hr_hist_1",
+        status: "screening",
+        actor: "HR Google",
+        note: "Profil teknis kuat di Node.js & PostgreSQL.",
+        timeLabel: "26 Des, 10:15",
+      },
+      {
+        id: "hr_hist_0",
+        status: "submitted",
+        actor: "Terverifikasi",
+        timeLabel: "26 Des, 09:42",
+      },
+    ],
+  },
+  {
+    id: "usr_nadia_02",
+    applicationId: "app_nadia_102",
+    name: "Nadia Kusuma",
+    education: "S1 Ilmu Komputer ITB",
+    cvFileName: "CV_Nadia_Kusuma_2026.pdf",
+    appliedDateLabel: "Melamar 24 Des 2026",
+    fitScore: 84,
+    coveragePercent: 100,
+    missingInfoCount: 0,
+    mandatoryStatus: "all_met",
+    stage: "interview",
+    defaultHrNote: "Jadwalkan sesi system design bersama Tech Lead Backend.",
+    evaluatedAtLabel: "Dievaluasi otomatis • 24 Des 2026, 14:10 WIB",
+    coverLetter:
+      "Yth. Tim Rekrutmen Google,\n\nSaya Nadia Kusuma dengan pengalaman 1 tahun membangun microservice Node.js, PostgreSQL, dan Docker di startup fintech.",
+    criteriaScores: [
+      {
+        id: "crit_be",
+        name: "Backend Node.js & PostgreSQL",
+        weight: 40,
+        required: true,
+        score: 86,
+        evaluation: "Mengelola API transaksi harian dengan query optimization PostgreSQL.",
+        quote: "Backend Engineer — FinPay Nusantara (2025–2026)",
+      },
+      {
+        id: "crit_cloud",
+        name: "Kompetensi Cloud & Arsitektur",
+        weight: 30,
+        required: true,
+        score: 82,
+        evaluation: "Berpengalaman deploy layanan kontainer menggunakan Docker & Cloud Run.",
+        quote: "Deploy 4 layanan microservice di GCP Cloud Run",
+      },
+      {
+        id: "crit_prod",
+        name: "Pengalaman Proyek Produksi",
+        weight: 15,
+        required: false,
+        score: 85,
+        evaluation: "Menangani monitoring produksi dan otomatisasi CI/CD.",
+        quote: "GitHub Actions CI/CD & Prometheus alerting",
+      },
+      {
+        id: "crit_impact",
+        name: "Dampak Bisnis Terukur",
+        weight: 15,
+        required: false,
+        score: 82,
+        evaluation: "Penurunan latensi p95 API sebesar 28% terkonfirmasi dari tautan studi kasus.",
+        quote: "Studi kasus publik: optimasi index PostgreSQL (p95 -28%)",
+      },
+    ],
+    interviewRecommendations: [],
+    history: [
+      {
+        id: "nadia_h2",
+        status: "interview",
+        actor: "HR Google",
+        note: "Lolos screening; undangan wawancara teknis dikirim.",
+        timeLabel: "25 Des, 11:20",
+      },
+      {
+        id: "nadia_h1",
+        status: "submitted",
+        actor: "Terverifikasi",
+        timeLabel: "24 Des, 14:08",
+      },
+    ],
+  },
+  {
+    id: "usr_fajar_03",
+    applicationId: "app_fajar_103",
+    name: "Fajar Ramadhan",
+    education: "S1 Sistem Informasi UGM",
+    cvFileName: "CV_Fajar_Ramadhan.pdf",
+    appliedDateLabel: "Melamar 23 Des 2026",
+    fitScore: 74,
+    coveragePercent: 80,
+    missingInfoCount: 0,
+    mandatoryStatus: "all_met",
+    stage: "submitted",
+    defaultHrNote: "Tinjau kedalaman desain skema basis data pada tahap screening.",
+    evaluatedAtLabel: "Dievaluasi otomatis • 23 Des 2026, 16:05 WIB",
+    coverLetter:
+      "Yth. Tim Rekrutmen Google,\n\nSaya Fajar Ramadhan, fresh graduate Sistem Informasi UGM yang berpengalaman membangun REST API Express dan PostgreSQL.",
+    criteriaScores: [
+      {
+        id: "crit_be",
+        name: "Backend Node.js & PostgreSQL",
+        weight: 40,
+        required: true,
+        score: 78,
+        evaluation: "Membangun beberapa proyek akademik dan magang dengan Express & PostgreSQL.",
+        quote: "Backend Intern — EduTech Yogya (2025)",
+      },
+      {
+        id: "crit_cloud",
+        name: "Kompetensi Cloud & Arsitektur",
+        weight: 30,
+        required: true,
+        score: 70,
+        evaluation: "Pemahaman dasar deployment VPS dan Docker dasar.",
+        quote: "Deployment aplikasi tugas akhir pada Linux VM",
+      },
+      {
+        id: "crit_prod",
+        name: "Pengalaman Proyek Produksi",
+        weight: 15,
+        required: false,
+        score: 74,
+        evaluation: "Terlibat pemeliharaan modul pelaporan pengguna.",
+        quote: "Modul pelaporan harian API — 1.200 pengguna aktif",
+      },
+      {
+        id: "crit_impact",
+        name: "Dampak Bisnis Terukur",
+        weight: 15,
+        required: false,
+        score: 72,
+        evaluation: "Mendokumentasikan pengurangan waktu ekspor laporan secara jelas.",
+        quote: "Optimasi query laporan bulanan dari 12 detik ke 3 detik",
+      },
+    ],
+    interviewRecommendations: [
+      "Eksplorasi kesiapan mengelola layanan cloud skala produksi.",
+    ],
+    history: [
+      {
+        id: "fajar_h1",
+        status: "submitted",
+        actor: "Terverifikasi",
+        timeLabel: "23 Des, 16:04",
+      },
+    ],
+  },
+  {
+    id: "usr_bagas_04",
+    applicationId: "app_bagas_104",
+    name: "Bagas Pratama",
+    education: "D4 Teknik Komputer PENS",
+    cvFileName: "CV_Bagas_Pratama.pdf",
+    appliedDateLabel: "Melamar 21 Des 2026",
+    fitScore: 61,
+    coveragePercent: 90,
+    missingInfoCount: 0,
+    mandatoryStatus: "not_met",
+    stage: "submitted",
+    defaultHrNote: "Fokus utama masih di frontend; evaluasi kesesuaian untuk peran backend.",
+    evaluatedAtLabel: "Dievaluasi otomatis • 21 Des 2026, 11:30 WIB",
+    coverLetter:
+      "Yth. Tim Rekrutmen Google,\n\nSaya Bagas Pratama, berfokus pada pengembangan web React dan sedang memperdalam pengembangan backend Node.js.",
+    criteriaScores: [
+      {
+        id: "crit_be",
+        name: "Backend Node.js & PostgreSQL",
+        weight: 40,
+        required: true,
+        score: 58,
+        evaluation: "Pengalaman PostgreSQL dan desain REST API masih tingkat dasar (1 syarat wajib belum terpenuhi).",
+        quote: "Proyek CRUD sederhana menggunakan Express & MySQL",
+      },
+      {
+        id: "crit_cloud",
+        name: "Kompetensi Cloud & Arsitektur",
+        weight: 30,
+        required: true,
+        score: 60,
+        evaluation: "Belum memiliki pengalaman produksi layanan cloud atau arsitektur terdistribusi.",
+        quote: "Hosting statis Vercel & Netlify",
+      },
+      {
+        id: "crit_prod",
+        name: "Pengalaman Proyek Produksi",
+        weight: 15,
+        required: false,
+        score: 68,
+        evaluation: "Berpengalaman membangun antarmuka web produksi selama magang.",
+        quote: "Frontend Intern — Studio Web Surabaya (2025)",
+      },
+      {
+        id: "crit_impact",
+        name: "Dampak Bisnis Terukur",
+        weight: 15,
+        required: false,
+        score: 62,
+        evaluation: "Mencantumkan hasil peningkatan skor Lighthouse secara terukur.",
+        quote: "Meningkatkan Lighthouse Performance dari 62 menjadi 91",
+      },
+    ],
+    interviewRecommendations: [
+      "Verifikasi kesiapan beralih dari fokus frontend ke pengembangan backend PostgreSQL.",
+    ],
+    history: [
+      {
+        id: "bagas_h1",
+        status: "submitted",
+        actor: "Terverifikasi",
+        timeLabel: "21 Des, 11:28",
+      },
+    ],
+  },
+];
+
 interface MockStoreState {
   candidate: MockCandidateProfile;
   companyProfile: MockCompanyProfile;
   employerJobDraft: MockEmployerJobDraft;
+  hrCandidates: MockHrCandidateDetail[];
   isDiscoverable: boolean;
   cvData: MockCvData;
   cvDocuments: MockCvDocument[];
@@ -677,6 +998,12 @@ interface MockStoreState {
   ) => void;
   saveEmployerJobDraft: (draft: Omit<MockEmployerJobDraft, "updatedAt">) => void;
   publishEmployerJob: (draft: Omit<MockEmployerJobDraft, "updatedAt" | "status">) => void;
+  updateCandidateDecision: (
+    candidateId: string,
+    nextStage: ApplicationStage,
+    note: string,
+  ) => void;
+  rematchCandidate: (candidateId: string) => void;
   setTaskState: (task: MockAsyncTask) => void;
 
   // Application Diff Review & HITL actions
@@ -733,6 +1060,7 @@ export const useMockStore = create<MockStoreState>()(
       isDiscoverable: true,
       companyProfile: INITIAL_COMPANY_PROFILE,
       employerJobDraft: INITIAL_EMPLOYER_JOB_DRAFT,
+      hrCandidates: INITIAL_HR_CANDIDATES,
       cvData: INITIAL_CV_DATA,
       cvDocuments: INITIAL_CV_DOCUMENTS,
       emptyFields: INITIAL_EMPTY_FIELDS,
@@ -1232,6 +1560,117 @@ export const useMockStore = create<MockStoreState>()(
           };
         }),
 
+      updateCandidateDecision: (candidateId, nextStage, note) =>
+        set((state) => {
+          const now = new Date();
+          const nowIso = now.toISOString();
+          const timeLabel = `${now.toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+          })}, ${now.toLocaleTimeString("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          })}`;
+          const target = state.hrCandidates.find((c) => c.id === candidateId);
+          const cleanNote = note.trim() || "Status diperbarui oleh HR perusahaan.";
+          const actorLabel = `HR ${state.companyProfile.name}`;
+
+          const nextCandidates = state.hrCandidates.map((c) =>
+            c.id === candidateId
+              ? {
+                  ...c,
+                  stage: nextStage,
+                  defaultHrNote: cleanNote,
+                  history: [
+                    {
+                      id: `hr_h_${Date.now()}`,
+                      status: nextStage,
+                      actor: actorLabel,
+                      note: cleanNote,
+                      timeLabel,
+                    },
+                    ...c.history,
+                  ],
+                }
+              : c,
+          );
+
+          // Sinkronkan 2 arah ke /seeker/applications (05) jika kandidat adalah Deco Akbar
+          const nextApplications =
+            candidateId === "usr_deco_01"
+              ? state.applications.map((app) =>
+                  app.id === "app_deco_101" || app.jobId === "job_ggl_101"
+                    ? {
+                        ...app,
+                        status: nextStage,
+                        history: [
+                          {
+                            id: `hist_sync_${Date.now()}`,
+                            status: nextStage,
+                            actor: `oleh ${actorLabel}`,
+                            note: cleanNote,
+                            changedAt: nowIso,
+                            timeLabel: `${timeLabel} WIB`,
+                          },
+                          ...app.history,
+                        ],
+                      }
+                    : app,
+                )
+              : state.applications;
+
+          return {
+            hrCandidates: nextCandidates,
+            applications: nextApplications,
+            agentAuditLogs: [
+              {
+                id: `act_hr_dec_${Date.now()}`,
+                timestamp: nowIso,
+                actor: "usr_hr_google_01",
+                toolName: "update_applicant_status",
+                entityId: target?.applicationId ?? candidateId,
+                summary: `${actorLabel} mengubah status ${target?.name ?? candidateId} menjadi ${nextStage}`,
+                state: "APPROVED",
+              },
+              ...state.agentAuditLogs,
+            ],
+            notifications:
+              candidateId === "usr_deco_01"
+                ? [
+                    {
+                      id: `notif_hr_${Date.now()}`,
+                      type: "application.status_changed",
+                      title: `Status lamaran diperbarui (${state.companyProfile.name})`,
+                      body: `Lamaran Anda diperbarui ke tahap ${nextStage}: "${cleanNote}"`,
+                      createdAt: "Baru saja",
+                      readAt: null,
+                    },
+                    ...state.notifications,
+                  ]
+                : state.notifications,
+          };
+        }),
+
+      rematchCandidate: (candidateId) =>
+        set((state) => {
+          const now = new Date();
+          const label = `Dievaluasi ulang • ${now.toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          })}, ${now.toLocaleTimeString("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          })} WIB`;
+          return {
+            hrCandidates: state.hrCandidates.map((c) =>
+              c.id === candidateId ? { ...c, evaluatedAtLabel: label } : c,
+            ),
+          };
+        }),
+
       deleteAccountAndReset: () =>
         set({
           isDiscoverable: false,
@@ -1543,6 +1982,7 @@ export const useMockStore = create<MockStoreState>()(
         candidate: state.candidate,
         companyProfile: state.companyProfile,
         employerJobDraft: state.employerJobDraft,
+        hrCandidates: state.hrCandidates,
         isDiscoverable: state.isDiscoverable,
         cvData: state.cvData,
         cvDocuments: state.cvDocuments,

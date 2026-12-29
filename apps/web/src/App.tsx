@@ -8,6 +8,7 @@ import { ProtectedRoute } from "@/components/auth/protected-route";
 import { AppShell } from "@/components/layout/app-shell";
 import { useMockStore } from "@/mocks/mockStore";
 import { DesignSystemPreview } from "@/pages/design-system-preview";
+import { EmployerCandidatesPage } from "@/pages/employer/candidates-page";
 import { EmployerCompanyProfilePage } from "@/pages/employer/company-profile-page";
 import { EmployerJobBuilderPage } from "@/pages/employer/job-builder-page";
 import { ErrorPage } from "@/pages/error-page";
@@ -28,7 +29,6 @@ const queryClient = new QueryClient({
 });
 
 function AppRoutes() {
-  const hrTotal = useMockStore((s) => s.hrPipelineSummary.total);
   const auditCount = useMockStore((s) => s.agentAuditLogs.length);
 
   return (
@@ -61,17 +61,8 @@ function AppRoutes() {
       {/* Employer / HR Routes */}
       <Route element={<ProtectedRoute allowedRoles={["employer"]} />}>
         <Route element={<AppShell />}>
-          <Route
-            path="/hr/candidates"
-            element={
-              <PlaceholderPage
-                title="Skor Kandidat"
-                description="Tinjau peringkat kandidat, bukti kutipan CV, dan informasi yang belum tersedia."
-                stageLabel="Tahap 3"
-                mockSummary={`${hrTotal} pelamar aktif (Screening 8, Interview 5, Terkirim 11).`}
-              />
-            }
-          />
+          <Route path="/hr/candidates" element={<EmployerCandidatesPage />} />
+          <Route path="/employer/candidates" element={<EmployerCandidatesPage />} />
           <Route path="/hr/jobs/new" element={<EmployerJobBuilderPage />} />
           <Route path="/employer/jobs/new" element={<EmployerJobBuilderPage />} />
           <Route path="/hr/company" element={<EmployerCompanyProfilePage />} />
