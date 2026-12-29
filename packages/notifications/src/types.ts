@@ -49,10 +49,39 @@ export interface CreateEmailNotificationRecordInput {
   data?: Record<string, unknown> | null;
 }
 
+export interface CreateInAppNotificationRecordInput {
+  userId: string;
+  type: string;
+  title: string;
+  body: string;
+  data?: Record<string, unknown> | null;
+  sentAt?: Date;
+}
+
+export interface ListInAppNotificationsRepositoryOptions {
+  unreadOnly: boolean;
+  page: number;
+  limit: number;
+}
+
+export interface ListInAppNotificationsResult {
+  data: NotificationRecord[];
+  total: number;
+  unreadCount: number;
+}
+
 export interface NotificationRepository {
   createPendingEmail(input: CreateEmailNotificationRecordInput): Promise<NotificationRecord>;
   markSent(id: string, input: { sentAt: Date }): Promise<void>;
   markFailed(id: string, input: { errorMessage: string }): Promise<void>;
+  createInApp?(input: CreateInAppNotificationRecordInput): Promise<NotificationRecord>;
+  listInApp?(
+    userId: string,
+    options: ListInAppNotificationsRepositoryOptions,
+  ): Promise<ListInAppNotificationsResult>;
+  findInAppById?(id: string): Promise<NotificationRecord | null>;
+  markRead?(id: string, userId: string, readAt: Date): Promise<NotificationRecord | null>;
+  markAllRead?(userId: string, readAt: Date): Promise<number>;
 }
 
 export interface NotificationLogData {
@@ -74,7 +103,54 @@ export interface CreateNotificationServiceOptions {
   now?: () => Date;
 }
 
+export interface PublicNotification {
+  id: string;
+  user_id: string;
+  type: string;
+  channel: NotificationChannel;
+  title: string;
+  body: string;
+  data: Record<string, unknown> | null;
+  status: NotificationStatus;
+  read_at: string | null;
+  sent_at: string | null;
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface NotificationPageMeta {
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export interface NotificationListResponse {
+  data: PublicNotification[];
+  meta: NotificationPageMeta;
+  unread_count: number;
+}
+
+export interface MarkAllReadResponse {
+  updated: number;
+}
+
+export interface ListInAppNotificationsQuery {
+  unreadOnly?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+export interface InAppNotificationService {
+  listForUser(userId: string, query?: ListInAppNotificationsQuery): Promise<NotificationListResponse>;
+  markRead(userId: string, notificationId: string): Promise<PublicNotification>;
+  markAllRead(userId: string): Promise<MarkAllReadResponse>;
+}
+
+export interface CreateInAppNotificationServiceOptions {
+  now?: () => Date;
+}
+
 export type NotificationValidationErrorCode = Extract<
   NotificationErrorCode,
-  'INVALID_EMAIL_INPUT' | 'UNKNOWN_EMAIL_TEMPLATE' | 'INVALID_TEMPLATE_PARAM'
+  'INVALID_EMAIL_INPUT' | 'INVALID_IN_APP_INPUT' | 'UNKNOWN_EMAIL_TEMPLATE' | 'INVALID_TEMPLATE_PARAM'
 >;

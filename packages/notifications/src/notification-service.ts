@@ -1,23 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import type {
   NotificationPort,
+  NotifyInAppInput,
+  NotifyInAppResult,
   SendEmailInput,
   SendEmailResult,
 } from '@bridge/shared';
 import { renderEmailTemplate } from '../templates/index.js';
-import { sanitizeNotificationErrorMessage } from './errors.js';
+import { NotificationError, sanitizeNotificationErrorMessage } from './errors.js';
 import type {
   CreateNotificationServiceOptions,
   NotificationLogData,
 } from './types.js';
-import { validateSendEmailInput } from './validation.js';
+import { validateNotifyInAppInput, validateSendEmailInput } from './validation.js';
 
 /**
- * Layanan pengiriman email transaksional (TRD-14 §4):
- * - memvalidasi input & merender template inti (escape HTML, tanpa HTML mentah pengguna);
- * - mencatat baris `notifications` channel email (pending → sent/failed) bila `userId` ada;
- * - kegagalan Brevo/repository TIDAK dilempar ke pemanggil agar aksi bisnis utama tidak gagal;
- * - log terstruktur memuat request_id, notification_id, type, channel, status, provider_message_id.
+ * Layanan notifikasi (TRD-14 §4):
+ * - `notifyInApp`: validasi, persistensi sinkron ke tabel `notifications` (channel in_app, status sent),
+ *   dan log terstruktur tanpa PII/token;
+ * - `sendEmail`: validasi & render template inti, pencatatan status email (pending → sent/failed) bila
+ *   `userId` ada, serta kegagalan Brevo/repository tidak dilempar ke pemanggil agar aksi bisnis utama
+ *   tidak gagal.
  */
 export function createNotificationService(
   options: CreateNotificationServiceOptions,
@@ -37,6 +40,101 @@ export function createNotificationService(
   }
 
   return {
+    async notifyInApp(input: NotifyInAppInput): Promise<NotifyInAppResult> {
+      const startedAt = Date.now();
+      const normalized = validateNotifyInAppInput(input);
+      const requestId = normalized.requestId ?? 'unknown';
+      const generatedId = randomUUID();
+
+      if (!options.repository?.createInApp) {
+        const safeError = {
+          code: 'NOTIFICATION_REPOSITORY_ERROR' as const,
+          message: 'Repository notifikasi belum mendukung penyimpanan notifikasi in-app.',
+        };
+        writeLog(
+          'error',
+          {
+            event: 'in_app_failed',
+            request_id: requestId,
+            notification_id: generatedId,
+            user_id: normalized.userId,
+            type: normalized.type,
+            channel: 'in_app',
+            status: 'failed',
+            error_code: safeError.code,
+            error_message: safeError.message,
+            duration_ms: Math.max(0, Date.now() - startedAt),
+          },
+          'in_app_failed',
+        );
+        throw new NotificationError('in_app', safeError.message, {
+          code: 'NOTIFICATION_REPOSITORY_ERROR',
+        });
+      }
+
+      try {
+        const created = await options.repository.createInApp({
+          userId: normalized.userId,
+          type: normalized.type,
+          title: normalized.title,
+          body: normalized.body,
+          data: normalized.data ?? null,
+          sentAt: now(),
+        });
+
+        writeLog(
+          'info',
+          {
+            event: 'in_app_sent',
+            request_id: requestId,
+            notification_id: created.id,
+            user_id: normalized.userId,
+            type: normalized.type,
+            channel: 'in_app',
+            status: 'sent',
+            duration_ms: Math.max(0, Date.now() - startedAt),
+          },
+          'in_app_sent',
+        );
+
+        return { id: created.id };
+      } catch (error) {
+        const wrapped =
+          error instanceof NotificationError
+            ? error
+            : new NotificationError(
+                'in_app',
+                error instanceof Error && error.message.trim().length > 0
+                  ? error.message
+                  : 'Gagal menyimpan notifikasi in-app',
+                { code: 'NOTIFICATION_REPOSITORY_ERROR', cause: error },
+              );
+        const safeError = sanitizeNotificationErrorMessage(wrapped);
+
+        writeLog(
+          'error',
+          {
+            event: 'in_app_failed',
+            request_id: requestId,
+            notification_id: generatedId,
+            user_id: normalized.userId,
+            type: normalized.type,
+            channel: 'in_app',
+            status: 'failed',
+            error_code: 'NOTIFICATION_REPOSITORY_ERROR',
+            error_message: safeError.message,
+            duration_ms: Math.max(0, Date.now() - startedAt),
+          },
+          'in_app_failed',
+        );
+
+        throw new NotificationError('in_app', safeError.message, {
+          code: 'NOTIFICATION_REPOSITORY_ERROR',
+          cause: error,
+        });
+      }
+    },
+
     async sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
       const startedAt = Date.now();
       const normalized = validateSendEmailInput(input);

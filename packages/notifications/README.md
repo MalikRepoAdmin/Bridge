@@ -1,6 +1,6 @@
 # `@bridge/notifications`
 
-Adapter email transaksional **Brevo** + template email inti + pencatatan status pengiriman ke tabel `notifications` (T-NOT-02, TRD-14 §3–§4, §6; FR-AUT-06, FR-AUT-14, FR-PRF-11, FR-LAM-05, FR-LAM-14; NFR-SEC-07, NFR-SEC-11, NFR-OBS-01).
+Adapter email transaksional **Brevo** + template email inti + pencatatan status pengiriman ke tabel `notifications` + notifikasi **in-app** (`NotificationPort.notifyInApp`, pemicu aplikasi/status lamaran/verifikasi, serta layanan baca/tandai-baca) — T-NOT-02, T-NOT-03, T-NOT-05, TRD-14 §3–§6; FR-AUT-06, FR-AUT-14, FR-PRF-11, FR-LAM-05, FR-LAM-14; NFR-SEC-07, NFR-SEC-11, NFR-OBS-01.
 
 ## Antarmuka publik
 
@@ -32,7 +32,45 @@ const result = await service.sendEmail({
 // { id, status: 'sent' | 'failed', providerMessageId, error }
 ```
 
-`NotificationPort` dan tipe `EmailTemplate`/`SendEmailInput`/`SendEmailResult` didefinisikan netral di `@bridge/shared` agar modul lain tidak perlu bergantung langsung pada adapter Brevo.
+`NotificationPort` dan tipe `EmailTemplate`/`SendEmailInput`/`SendEmailResult`/`NotifyInAppInput`/`NotifyInAppResult` didefinisikan netral di `@bridge/shared` agar modul lain tidak perlu bergantung langsung pada adapter Brevo.
+
+## Notifikasi in-app (`notifyInApp`, T-NOT-03)
+
+```ts
+const result = await service.notifyInApp({
+  userId: 'uuid-user',
+  type: 'application.status_changed', // IN_APP_NOTIFICATION_TYPES
+  title: 'Pembaruan Status Lamaran: Wawancara — Backend Engineer',
+  body: 'Status lamaran Anda berubah dari Seleksi Berkas menjadi Wawancara.',
+  data: { entity_id: 'uuid-application', status_from: 'screening', status_to: 'interview' },
+  requestId: 'req-123',
+});
+// { id: 'uuid-notification' }
+```
+
+- `notifyInApp` sinkron: memvalidasi input (`userId` UUID, `type` 1–100 karakter, `title` 1–200 karakter, `body` wajib, `data` objek JSON), menyaring `data` dari sandi/token/email/PII sensitif, lalu menyimpan baris `notifications` (`channel='in_app'`, `status='sent'`, `sent_at=now`, `read_at=null`).
+- Log terstruktur `in_app_sent` / `in_app_failed` memuat `request_id`, `notification_id`, `user_id`, `type`, `channel`, `status`, `duration_ms` tanpa PII/token (NFR-OBS-01, NFR-SEC-11).
+- Kegagalan validasi melempar `NotificationValidationError` (`INVALID_IN_APP_INPUT`); kegagalan repository melempar `NotificationError` (`NOTIFICATION_REPOSITORY_ERROR`).
+
+### Pemicu siap pakai (TRD-14 §2)
+
+Builder payload in-app murni tersedia di `@bridge/shared` agar modul `packages/core/*` tetap mematuhi aturan dependensi SRS §2.7.4:
+
+- `buildApplicationSubmittedInAppNotification` — FR-LAM-05 (`application.submitted`, terkirim/ditolak + alasan)
+- `buildApplicationStatusChangedInAppNotification` — FR-LAM-14 (`application.status_changed`, status asal/tujuan + catatan)
+- `buildCompanyVerificationDecidedInAppNotification` — FR-PRF-11 (`company.verification_decided`, `verified`/`rejected` + alasan)
+
+`createNotificationTriggers(notificationPort, { logger })` menyatukan pengiriman notifikasi in-app dan email Brevo (bila `recipientEmail` tersedia) untuk ketiga pemicu tersebut, dengan `idempotencyKey` default `<type>:<entityId>:<recipientEmail>` dan kegagalan yang tidak melempar ke pemanggil (non-blocking, TRD-14 §1 & §4).
+
+## Layanan baca & tandai baca (T-NOT-05)
+
+`createInAppNotificationService(repository, { now? })` menyediakan operasi untuk API `/api/v1/me/notifications`:
+
+- `listForUser(userId, { unreadOnly?, page?, limit? })` → `{ data, meta: { page, limit, total }, unread_count }`; hanya baris `channel='in_app'` milik pengguna, urut terbaru, default `page=1`, `limit=20` (maks 100).
+- `markRead(userId, notificationId)` → `PublicNotification` (`read_at` terisi; idempoten; `403 FORBIDDEN` bila bukan pemilik; `404 NOT_FOUND` bila tidak ada atau bukan notifikasi in-app).
+- `markAllRead(userId)` → `{ updated }` untuk seluruh notifikasi in-app belum dibaca milik pengguna.
+
+Baris `channel='email'` (status pengiriman Brevo) tetap internal dan tidak pernah diekspos ke frontend.
 
 ## Template email inti (`EmailTemplate`)
 
@@ -80,5 +118,7 @@ Gunakan `createBrevoEmailAdapterFromEnv(env)` untuk adapter HTTP API Brevo nyata
 - `src/smtp.ts`: alternatif SMTP Brevo (`SmtpEmailAdapter` berbasis nodemailer, transport injectable).
 - `src/provider-factory.ts`: `createEmailProviderFromEnv` (memilih SMTP/HTTP Brevo/belum dikonfigurasi).
 - `templates/*.ts`: template HTML + teks Bahasa Indonesia dengan escaping.
-- `src/notification-service.ts`: orkestrasi validasi, render, persistensi status, logging, dan penanganan kegagalan non-blocking.
-- `src/prisma-repository.ts`: `createPrismaNotificationRepository(prisma)` untuk tabel `notifications`.
+- `src/notification-service.ts`: orkestrasi validasi, render, persistensi status, logging, dan penanganan kegagalan non-blocking (`sendEmail` dan `notifyInApp`).
+- `src/in-app-service.ts`: layanan daftar/tandai-baca notifikasi in-app (`listForUser`, `markRead`, `markAllRead`).
+- `src/triggers.ts`: pemicu `applicationSubmitted`, `applicationStatusChanged`, `companyVerificationDecided` (in-app + opsional email).
+- `src/prisma-repository.ts`: `createPrismaNotificationRepository(prisma)` untuk tabel `notifications` (email & in-app).
