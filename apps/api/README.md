@@ -91,6 +91,22 @@ Modul bisnis `@bridge/core/profiles` (`packages/core/profiles`) menangani logika
 
 Saat registrasi berhasil, `authService.register()` memanggil `initializeProfileForUser()` untuk membuat profil kosong (`seeker_profiles` atau `companies`) sesuai TRD-01 §5.1 langkah 4; kegagalan inisialisasi tidak menggagalkan registrasi.
 
+## Lowongan, publikasi & pencarian publik (T-LOW-01..03, T-LOW-06, TRD-04)
+
+Modul bisnis `@bridge/core/jobs` (`packages/core/jobs`) menangani draf lowongan, skill/criteria, publikasi, dan pencarian publik; adapter Prisma berada di `apps/api/src/modules/jobs/prisma-repository.ts`. Semua endpoint manajemen lowongan memerlukan cookie autentikasi + peran `employer` (CSRF `X-CSRF-Token` untuk request yang mengubah state) dan memakai `company_id` dari profil perusahaan milik sesi, bukan dari body.
+
+| Metode & Path | Keterangan |
+|---|---|
+| `POST, GET /api/v1/jobs` | Buat draf lowongan (`201`, status `draft`); daftar lowongan milik perusahaan sendiri (`?status=draft|open|closed`, `?page=1`, `?limit=20` maks 100). |
+| `GET, PUT /api/v1/jobs/{id}` | Lihat/ubah lowongan milik sendiri (`403` bila milik employer lain, `404` bila tidak ada). Validasi rentang gaji `salary_min <= salary_max`. |
+| `PUT /api/v1/jobs/{id}/skills` | Ganti daftar skill lowongan secara transaksional (`skill_id`, `is_required`, `min_level` nullable 1–5). Respons berupa `Job` lengkap. |
+| `PUT /api/v1/jobs/{id}/criteria` | Ganti indikator & bobot (`type`, `description`, `weight` 0–100 desimal 2 angka, `is_mandatory`). Respons `{ criteria, total_weight, is_valid }`; draf boleh tersimpan walau total != 100. Bobot awal FR-LOW-05 tersedia sebagai `DEFAULT_CRITERIA_WEIGHTS` (`skill 30, experience 25, technical 20, education 10, special 10, certification 5`). Pada lowongan `open`, total wajib 100 (`422 WEIGHT_TOTAL_NOT_100`), perubahan dicatat audit `job.criteria_changed` dan memicu task `match` (`trigger: hr_request`). |
+| `POST /api/v1/jobs/{id}/publish` | Validasi lengkap FR-LOW-06/07 (perusahaan `verified`, total bobot 100, judul/tanggung jawab/kualifikasi/lokasi atau remote/jenis pekerjaan terisi, minimal 1 indikator, minimal 1 skill wajib). Gagal → `422` dengan seluruh alasan dan lowongan tetap `draft`; sudah `open`/`closed` → `409`. Sukses → `200 { id, status: 'open', embedding_status: 'processing' }`, audit `job.published`, serta enqueue task `embed_job`, `assess_job_risk` (`trigger: publish`), dan `match` (`trigger: job_published`). |
+| `GET /api/v1/public/jobs` | Publik tanpa login. Hanya lowongan `status='open'`. Filter `q` (full-text PostgreSQL `search_vector @@ plainto_tsquery('simple', q)` + fallback ILIKE judul/kualifikasi), `location` (ILIKE), `job_type`, `salary_min`/`salary_max` (overlap rentang; lowongan tanpa gaji tersaring bila filter gaji dipakai), `is_remote`, paginasi `page`/`limit` (default 20, maks 50). |
+| `GET /api/v1/public/jobs/{id}` | Publik tanpa login. Detail lowongan `open` lengkap dengan skills & criteria; draf/closed → `404`; `embedding` tidak pernah dikirim. |
+
+Skema database `jobs` dilengkapi pada migrasi `20261229183000_jobs_search_and_columns`: kolom `embedding_model_version`, `updated_at`, generated column `search_vector` (`tsvector`) + index GIN `idx_jobs_search_vector`, index katalog `jobs_status_created_at_idx`, verifikasi `is_remote`, index HNSW `idx_jobs_embedding`, serta CHECK gaji/level/bobot.
+
 ## Environment
 
 | Variabel | Default | Keterangan |

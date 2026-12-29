@@ -401,7 +401,9 @@ model Job {
   salaryMax        Int?                         @map("salary_max")
   status           JobStatus                    @default(draft)
   embedding        Unsupported("vector(1536)")?
+  embeddingModelVersion String?                 @map("embedding_model_version") @db.VarChar(255)
   createdAt        DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   company           Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
   skills            JobSkill[]
@@ -412,6 +414,7 @@ model Job {
   applicationDrafts ApplicationDraft[]
 
   @@index([status, companyId])
+  @@index([status, createdAt(sort: Desc)])
   @@index([companyId])
   @@map("jobs")
 }

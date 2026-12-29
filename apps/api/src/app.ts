@@ -24,6 +24,7 @@ import {
   type LoginRateLimiter,
 } from '@bridge/auth';
 import { createAuditService, type AuditRecorder } from '@bridge/core/audit';
+import { createJobsService, type JobsService } from '@bridge/core/jobs';
 import { createProfilesService, type ProfilesService } from '@bridge/core/profiles';
 import { createDatabaseClient, type DatabaseClient } from '@bridge/database';
 import {
@@ -59,6 +60,8 @@ import { createRedisEmailDedupeStore } from './modules/notifications/redis-email
 import { createProfilesRouter } from './modules/profiles/profiles.routes.js';
 import { createPrismaProfilesRepository } from './modules/profiles/prisma-repository.js';
 import { createTriggeredCompanyVerificationNotifier } from './modules/profiles/notification-adapter.js';
+import { createJobsRouter } from './modules/jobs/jobs.routes.js';
+import { createPrismaJobsRepository } from './modules/jobs/prisma-repository.js';
 import { createApiAlertManager } from './observability/alerts.js';
 
 export function createLogger(env: AppEnv, destination?: DestinationStream): Logger {
@@ -116,6 +119,7 @@ export interface CreateAppDependencies {
   authService?: AuthService;
   auditService?: AuditRecorder;
   profilesService?: ProfilesService;
+  jobsService?: JobsService;
   loginRateLimiter?: LoginRateLimiter;
   authRateLimiter?: AuthRateLimiter;
   notificationService?: NotificationPort;
@@ -352,9 +356,18 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
       redisUrl: env.REDIS_URL,
       logger: createTaskLogger(logger),
     });
+  const jobsService: JobsService =
+    deps.jobsService ??
+    createJobsService(createPrismaJobsRepository(getPrisma), {
+      audit: {
+        record: (input) => getAuditService().record(input),
+      },
+      taskQueue,
+    });
   app.use('/api/v1/tasks', createTasksRouter(taskQueue, authService));
+  app.use('/api/v1', createJobsRouter(jobsService, authService));
   app.use('/api/v1', createProfilesRouter(profilesService, authService));
-  // Modul berikutnya dipasang di sini: /jobs, dst.
+  // Modul berikutnya dipasang di sini: /applications, dst.
 
   // 8. 404 dan error handler harus didaftarkan paling akhir.
   app.use(notFoundHandler);
