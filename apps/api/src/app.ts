@@ -17,7 +17,12 @@ import {
   type NotificationPort,
   type TaskQueuePort,
 } from '@bridge/shared';
-import { createAuthService, type AuthService, type LoginRateLimiter } from '@bridge/auth';
+import {
+  createAuthService,
+  type AuthRateLimiter,
+  type AuthService,
+  type LoginRateLimiter,
+} from '@bridge/auth';
 import { createAuditService, type AuditRecorder } from '@bridge/core/audit';
 import { createDatabaseClient, type DatabaseClient } from '@bridge/database';
 import {
@@ -43,6 +48,8 @@ import { healthRouter } from './http/routes/health.js';
 import { metricsRouter } from './http/routes/metrics.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createPrismaAuthRepository } from './modules/auth/prisma-repository.js';
+import { createInMemoryAuthRateLimiter } from './modules/auth/in-memory-auth-rate-limiter.js';
+import { createRedisAuthRateLimiter } from './modules/auth/redis-auth-rate-limiter.js';
 import { createRedisLoginRateLimiter } from './modules/auth/redis-login-rate-limiter.js';
 import { createPrismaAuditRepository } from './modules/audit/prisma-repository.js';
 import { createTasksRouter } from './modules/tasks/tasks.routes.js';
@@ -105,6 +112,7 @@ export interface CreateAppDependencies {
   authService?: AuthService;
   auditService?: AuditRecorder;
   loginRateLimiter?: LoginRateLimiter;
+  authRateLimiter?: AuthRateLimiter;
   notificationService?: NotificationPort;
   inAppNotificationService?: InAppNotificationService;
   emailOutbox?: EmailDeliveryOutbox;
@@ -281,7 +289,33 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     });
   }
 
-  app.use('/api/v1/auth', createAuthRouter(authService, env));
+  const authRateLimiter =
+    deps.authRateLimiter ??
+    (env.NODE_ENV === 'test'
+      ? createInMemoryAuthRateLimiter({
+          maxRequests: env.AUTH_RATE_LIMIT_MAX_REQUESTS,
+          windowSeconds: env.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+        })
+      : createRedisAuthRateLimiter({
+          redisUrl: env.REDIS_URL,
+          maxRequests: env.AUTH_RATE_LIMIT_MAX_REQUESTS,
+          windowSeconds: env.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+          onError: (error) => {
+            logger.warn(
+              {
+                event: 'auth_rate_limiter_error',
+                error_name: error instanceof Error ? error.name : 'UnknownError',
+                error_message: error instanceof Error ? error.message : String(error),
+              },
+              'auth_rate_limiter_error',
+            );
+          },
+        }));
+
+  app.use(
+    '/api/v1/auth',
+    createAuthRouter(authService, env, { authRateLimiter }),
+  );
 
   const inAppNotificationService =
     deps.inAppNotificationService ??

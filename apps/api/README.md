@@ -65,6 +65,12 @@ Notifikasi email (`channel='email'`) tidak diekspos ke frontend. Pemicu in-app u
 - Pengiriman email pada aplikasi berjalan asinkron melalui outbox Redis/BullMQ `bridge-email` (`createLazyEmailDeliveryOutbox`) dan diproses worker `apps/worker`. `sendEmail()` menyimpan baris `notifications(channel='email', status='pending')` lalu enqueue job dan langsung kembali; worker memperbarui `sent`/`failed` dengan retry singkat (`EMAIL_OUTBOX_RETRY_ATTEMPTS`, exponential backoff `EMAIL_OUTBOX_RETRY_BACKOFF_MS`).
 - Dedupe berbasis `idempotencyKey` memakai Redis `SET NX EX` (`createRedisEmailDedupeStore`, jendela `EMAIL_DEDUPE_WINDOW_SECONDS`, default 60 dtk) sehingga event yang sama tidak mengirim email ganda; bila Redis bermasalah dedupe bersifat fail-open.
 
+## Rate limit endpoint auth publik (T-AUT-06 / TRD-01 §6)
+
+- Rate limit login gagal (`POST /api/v1/auth/login`): 5 kegagalan per 15 menit per akun+IP (`login_fail:{emailLower}:{ip}`) → 429 `RATE_LIMITED` dengan `Retry-After` & `details.reset_at`.
+- Rate limit umum (`POST /api/v1/auth/register`, `/auth/password/forgot`, `/auth/password/reset`): fixed-window per endpoint dan IP pada kunci Redis `auth_rl:{scope}:{ip}` dengan default **5 permintaan / 15 menit** (`AUTH_RATE_LIMIT_MAX_REQUESTS`, `AUTH_RATE_LIMIT_WINDOW_SECONDS`). Scope terpisah per endpoint sehingga limit `/register` tidak memblokir `/password/forgot`. Permintaan melebihi batas → `429 RATE_LIMITED` (`details[0]`: `field=scope`, `code=AUTH_RATE_LIMITED`, `reset_at`) + header `Retry-After` sesuai OpenAPI `RateLimited`. Permintaan dihitung sebelum validasi Zod (termasuk respons 422) untuk mencegah abuse.
+- Di lingkungan `NODE_ENV=test`, default memakai limiter in-memory agar pengujian tidak bergantung Redis; runtime (`development`/`production`) dan `apps/api/src/index.ts` memakai adapter Redis (`createRedisAuthRateLimiter`).
+
 ## Environment
 
 | Variabel | Default | Keterangan |
@@ -80,6 +86,8 @@ Notifikasi email (`channel='email'`) tidak diekspos ke frontend. Pemicu in-app u
 | `ACCESS_TOKEN_TTL_SECONDS` | `900` | Umur access token |
 | `REFRESH_TOKEN_TTL_SECONDS` | `604800` | Umur refresh token |
 | `PASSWORD_RESET_TOKEN_TTL_SECONDS` | `1800` | Umur token reset kata sandi (maks 86400) |
+| `AUTH_RATE_LIMIT_MAX_REQUESTS` | `5` | Batas permintaan per endpoint auth publik per IP (`register`, `password_forgot`, `password_reset`) |
+| `AUTH_RATE_LIMIT_WINDOW_SECONDS` | `900` | Jendela fixed-window rate limit endpoint auth publik (detik) |
 | `BREVO_API_KEY` / `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | (opsional) / - / `Bridge` | Kredensial & identitas pengirim Brevo (`packages/notifications`) |
 | `BREVO_API_URL` / `EMAIL_SEND_TIMEOUT_MS` | `https://api.brevo.com/v3/smtp/email` / `10000` | Endpoint & timeout HTTP API Brevo |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASSWORD` | (opsional) | Alternatif SMTP Brevo; bila `SMTP_HOST` diisi menggantikan HTTP API |

@@ -1,6 +1,7 @@
 import { loadConfig } from '@bridge/config';
 import { createLazyEmailDeliveryOutbox, createLazyTaskQueue } from '@bridge/queue';
 import { createApp, createLogger, createTaskLogger } from './app.js';
+import { createRedisAuthRateLimiter } from './modules/auth/redis-auth-rate-limiter.js';
 import { createRedisEmailDedupeStore } from './modules/notifications/redis-email-dedupe-store.js';
 
 const env = loadConfig();
@@ -28,8 +29,28 @@ const emailDedupeStore = createRedisEmailDedupeStore({
     );
   },
 });
+const authRateLimiter = createRedisAuthRateLimiter({
+  redisUrl: env.REDIS_URL,
+  maxRequests: env.AUTH_RATE_LIMIT_MAX_REQUESTS,
+  windowSeconds: env.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+  onError: (error) => {
+    logger.warn(
+      {
+        event: 'auth_rate_limiter_error',
+        error_name: error instanceof Error ? error.name : 'UnknownError',
+        error_message: error instanceof Error ? error.message : String(error),
+      },
+      'auth_rate_limiter_error',
+    );
+  },
+});
 
-const app = createApp(env, { taskQueue, emailOutbox, emailDedupeStore });
+const app = createApp(env, {
+  taskQueue,
+  emailOutbox,
+  emailDedupeStore,
+  authRateLimiter,
+});
 
 const server = app.listen(env.PORT, () => {
   logger.info({ event: 'server_started', port: env.PORT }, 'server_started');
@@ -55,6 +76,12 @@ function shutdown(signal: NodeJS.Signals): void {
       await emailDedupeStore.close();
     } catch (closeErr) {
       logger.error({ err: closeErr }, 'email_dedupe_close_error');
+    }
+
+    try {
+      await authRateLimiter.close();
+    } catch (closeErr) {
+      logger.error({ err: closeErr }, 'auth_rate_limiter_close_error');
     }
 
     if (err) {

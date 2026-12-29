@@ -72,6 +72,8 @@ const envSchema = z.object({
   PASSWORD_RESET_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().max(86400).default(1800),
   LOGIN_MAX_FAILED_ATTEMPTS: z.coerce.number().int().positive().default(5),
   LOGIN_FAILURE_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
+  AUTH_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(5),
+  AUTH_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(5),
   MATCH_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
