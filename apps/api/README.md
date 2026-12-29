@@ -122,6 +122,19 @@ Skema `cvs` dilengkapi pada migrasi `20261229200000_cv_schema`: kolom `embedding
 | `GET /api/v1/cvs/{id}/file` | Signed URL berumur pendek (`{ url, expires_at }`, TTL `SIGNED_URL_TTL_SECONDS`) untuk pemilik CV atau HR pelamar pada lowongan perusahaan terkait; pengguna lain → `403`. |
 | `GET /api/v1/tasks/{taskId}` | Status tugas `parse_cv` (`pending/processing/success/failed`) hanya untuk pemilik tugas (atau admin). |
 
+## Klien HTTP backend-ai (T-ORC-04, TRD-16 §3/§7/§11)
+
+`AiClient` HTTP tersedia di `@bridge/shared` (`packages/shared/src/ai-client.ts`) agar dapat dipakai `apps/api` maupun `apps/worker`:
+
+- Mengirim header wajib `Authorization: Bearer <SERVICE_TOKEN>`, `X-Request-ID` (diteruskan dari request/task atau dibuat UUID baru bila kosong/tidak aman), `Content-Type: application/json`, dan `Accept: application/json`.
+- Base URL dari `ORCHESTRATOR_URL` (default `http://localhost:8000`); `SERVICE_TOKEN` wajib diisi saat klien dibuat (tanpa token → `AiClientConfigError` permanen). Token tidak pernah ditulis ke pesan galat/log.
+- Timeout per tugas (`AI_TASK_TIMEOUTS_MS`: `cv_parse` 60 dtk, `cv_build` 120 dtk, `embeddings` 30 dtk, `job_analysis` 60 dtk, `indicator_scoring` 30 dtk, `cover_letter` 60 dtk, `cv_analysis` 60 dtk, `interview_*`/`career_chat` 20 dtk, `claims_split` 60 dtk, `agent_propose` 20 dtk) memakai `AbortController`, mendukung override `timeoutMs`/`taskTimeoutsMs` dan `AbortSignal` eksternal.
+- Mapping galat sesuai TRD-16 §7:
+  - `5xx`, `408`, `429`, timeout, `ECONNREFUSED`/network error → `AiUnavailableError` (`AI_UNAVAILABLE`, HTTP 503, klasifikasi `transient`, `retryable=true`) sehingga worker mengulang dengan backoff.
+  - `422 AI_OUTPUT_INVALID` atau respons 2xx bukan JSON valid → `AiOutputInvalidError` (`AI_OUTPUT_INVALID`, HTTP 422, `permanent`, tidak di-retry); `422 VALIDATION_ERROR` → `VALIDATION_ERROR` 422 `permanent`.
+  - `401`/`403` (service token ditolak) dan 4xx lain → galat `permanent` (`INTERNAL_ERROR` 500) agar tidak di-retry sebagai gangguan transport.
+- Respons sukses mengembalikan `{ status, data, requestId, responseRequestId, usage, durationMs, headers }`; metadata header `X-AI-*` diurai ke `usage` untuk log/metrik biaya tanpa mencatat isi payload.
+
 ## Environment
 
 | Variabel | Default | Keterangan |
@@ -154,6 +167,8 @@ Skema `cvs` dilengkapi pada migrasi `20261229200000_cv_schema`: kolom `embedding
 | `MATCH_WORKER_CONCURRENCY` | `2` | Konkurensi pool `match` |
 | `CLOUDINARY_*` | (opsional) | Konfigurasi Cloudinary (`packages/storage`) |
 | `SIGNED_URL_TTL_SECONDS` | `300` | TTL signed URL (maks 3600) |
+| `ORCHESTRATOR_URL` | `http://localhost:8000` | Base URL internal `backend-ai` untuk `AiClient` (`/internal/v1/*`) |
+| `SERVICE_TOKEN` | (wajib saat memanggil AI) | Shared secret `Authorization: Bearer` ke `backend-ai` (NFR-SEC-07; jangan di-commit) |
 | `ALERT_WEBHOOK_URL` | (opsional) | URL webhook kanal tim untuk alert |
 | `ALERT_COOLDOWN_SECONDS` | `300` | Cooldown alert per jenis (detik) |
 | `ALERT_ERROR_RATE_THRESHOLD` | `0.05` | Ambang laju galat 5xx (0..1) |

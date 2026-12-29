@@ -29,6 +29,15 @@ const optionalBooleanSchema = z.preprocess(
   z.boolean().optional(),
 );
 
+const aiEnvShape = {
+  ORCHESTRATOR_URL: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().url().default('http://localhost:8000'),
+  ),
+  /** Shared secret header `Authorization: Bearer` ke backend-ai (TRD-16 §11). */
+  SERVICE_TOKEN: optionalNonEmptyStringSchema,
+};
+
 const notificationEnvShape = {
   BREVO_API_KEY: optionalNonEmptyStringSchema,
   EMAIL_FROM_ADDRESS: optionalNonEmptyStringSchema,
@@ -86,6 +95,7 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().min(1).optional(),
   CLOUDINARY_CV_FOLDER: z.string().min(1).default('bridge/cvs'),
   SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
+  ...aiEnvShape,
   ...notificationEnvShape,
   ...observabilityEnvShape,
 });
@@ -108,6 +118,7 @@ const workerEnvSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().min(1).optional(),
   CLOUDINARY_CV_FOLDER: z.string().min(1).default('bridge/cvs'),
   SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
+  ...aiEnvShape,
   ...notificationEnvShape,
   ...observabilityEnvShape,
 });

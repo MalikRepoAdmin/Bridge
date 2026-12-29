@@ -26,6 +26,8 @@ pnpm --filter @bridge/worker test
 | `APP_NAME` | `bridge-worker` | Nilai field `service` pada log |
 | `DATABASE_URL` | (opsional di test) | Koneksi PostgreSQL untuk memperbarui status `notifications` saat mengirim email (`bridge-email`) |
 | `REDIS_URL` | `redis://localhost:6379` | Koneksi Redis untuk BullMQ |
+| `ORCHESTRATOR_URL` | `http://localhost:8000` | Base URL internal `backend-ai` untuk `AiClient` (`/internal/v1/*`) |
+| `SERVICE_TOKEN` | (wajib saat memanggil AI) | Shared secret `Authorization: Bearer` ke `backend-ai` (NFR-SEC-07; jangan di-commit) |
 | `FRONTEND_URL` | `http://localhost:5173` | Base URL frontend untuk tautan email |
 | `BREVO_API_KEY` / `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | (opsional) / - / `Bridge` | Kredensial & identitas pengirim Brevo untuk email worker |
 | `BREVO_API_URL` / `EMAIL_SEND_TIMEOUT_MS` | `https://api.brevo.com/v3/smtp/email` / `10000` | Endpoint & timeout HTTP API Brevo |
@@ -76,7 +78,9 @@ Metrik utama worker (NFR-OBS-02):
 - **AI/LLM:** `bridge_ai_calls_total{task_name,status}`,
   `bridge_ai_call_duration_seconds{task_name}`, `bridge_ai_tokens_total{task_name,direction}`,
   `bridge_ai_cost_usd_total{task_name}` — dicatat dari `ctx.recordAiUsage(...)` di handler
-  (gunakan `parseAiUsageHeaders(response.headers)` dari `@bridge/shared`).
+  (gunakan `response.usage` dari `AiClient` `@bridge/shared` atau `parseAiUsageHeaders(response.headers)`).
+
+Klien HTTP `AiClient` (`@bridge/shared`) meneruskan `X-Request-ID` + `SERVICE_TOKEN`, menerapkan timeout per tugas, dan memetakan galat `transient` (`AI_UNAVAILABLE`, 503, di-retry worker) vs `permanent` (`AI_OUTPUT_INVALID`/`VALIDATION_ERROR` 422, `401/403`/4xx lain) sehingga galat permanen menjadi `UnrecoverableError` tanpa retry (T-ORC-04, TRD-16 §7).
 - **Alert:** `bridge_alerts_total{alert_type,severity}`.
 
 ## Email delivery worker (`bridge-email`, TRD-14 §4)

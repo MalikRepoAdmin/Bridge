@@ -96,6 +96,8 @@ services:
       FRONTEND_URL: http://localhost:5173
       DATABASE_URL: postgresql://bridge:bridge-dev-only@postgres:5432/bridge
       REDIS_URL: redis://redis:6379
+      ORCHESTRATOR_URL: http://ai-nginx:8080
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-change-before-deploy}
     ports:
       - "127.0.0.1:3001:3001"
     depends_on:
