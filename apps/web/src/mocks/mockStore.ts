@@ -70,6 +70,33 @@ export interface MockCandidateProfile {
   mentorName: string;
   mentorEmail: string;
   isSearchable: boolean;
+  expectedSalary: number | null;
+}
+
+export interface MockApplicationHistoryItem {
+  id: string;
+  status: ApplicationStage;
+  note: string;
+  changedAt: string;
+}
+
+export interface MockApplication {
+  id: string;
+  jobId: string;
+  jobTitle: string;
+  company: string;
+  companyBrand: DiscoveryJob["companyBrand"];
+  location: string;
+  cvId: string;
+  cvFileName: string;
+  coverLetter: string;
+  expectedSalary: number;
+  includedClaims: string[];
+  heldClaims: string[];
+  status: ApplicationStage;
+  approvalMode: "APPROVED" | "EDIT_AND_APPROVED";
+  appliedAt: string;
+  history: MockApplicationHistoryItem[];
 }
 
 export interface MockCvData {
@@ -275,6 +302,7 @@ interface MockStoreState {
   cvData: MockCvData;
   emptyFields: MockEmptyField[];
   evidenceRequests: Record<string, MockEvidenceRequest>;
+  applications: MockApplication[];
   jobs: DiscoveryJob[];
   /**
    * Peta status simpan/lewati sisi klien per jobId (fallback aman saat mode non-mock
@@ -300,7 +328,19 @@ interface MockStoreState {
   markAllNotificationsRead: () => void;
   updateAgentActionState: (id: string, state: AgentActionState) => void;
   toggleSearchable: (value: boolean) => void;
+  setExpectedSalary: (amount: number | null) => void;
   setTaskState: (task: MockAsyncTask) => void;
+
+  // Application Diff Review & HITL actions
+  submitApplication: (params: {
+    jobId: string;
+    coverLetter: string;
+    expectedSalary: number;
+    includedClaims: string[];
+    heldClaims: string[];
+    approvalMode: "APPROVED" | "EDIT_AND_APPROVED";
+  }) => MockApplication;
+  recordApplicationRejected: (jobId: string, jobTitle: string, company: string) => void;
 
   // CV & Claim Guard actions
   updateCvData: (partial: Partial<MockCvData>) => void;
@@ -336,11 +376,13 @@ export const useMockStore = create<MockStoreState>()(
         mentorName: "Mas Bangkit",
         mentorEmail: "bangkit@tokokita.id",
         isSearchable: true,
+        expectedSalary: null,
       },
       isDiscoverable: true,
       cvData: INITIAL_CV_DATA,
       emptyFields: INITIAL_EMPTY_FIELDS,
       evidenceRequests: {},
+      applications: [],
 
       savedJobIds: {},
       dismissedJobIds: {},
@@ -734,6 +776,100 @@ export const useMockStore = create<MockStoreState>()(
           candidate: { ...state.candidate, isSearchable: value },
         })),
 
+      setExpectedSalary: (amount) =>
+        set((state) => ({
+          candidate: { ...state.candidate, expectedSalary: amount },
+        })),
+
+      submitApplication: ({
+        jobId,
+        coverLetter,
+        expectedSalary,
+        includedClaims,
+        heldClaims,
+        approvalMode,
+      }) => {
+        const state = get();
+        const job = state.jobs.find((j) => j.id === jobId) ?? state.jobs[0];
+        const nowIso = new Date().toISOString();
+        const appId = `app_${Date.now()}`;
+
+        const newApp: MockApplication = {
+          id: appId,
+          jobId: job.id,
+          jobTitle: job.title,
+          company: job.company,
+          companyBrand: job.companyBrand,
+          location: job.location,
+          cvId: state.cvData.id,
+          cvFileName: state.cvData.fileName,
+          coverLetter,
+          expectedSalary,
+          includedClaims,
+          heldClaims,
+          status: "submitted",
+          approvalMode,
+          appliedAt: nowIso,
+          history: [
+            {
+              id: `hist_${Date.now()}`,
+              status: "submitted",
+              note:
+                approvalMode === "EDIT_AND_APPROVED"
+                  ? "Lamaran disunting dan disetujui kandidat melalui Diff Review HITL."
+                  : "Lamaran disetujui dan dikirim melalui Safe Template Autofill HITL.",
+              changedAt: nowIso,
+            },
+          ],
+        };
+
+        set((prev) => ({
+          candidate: { ...prev.candidate, expectedSalary },
+          applications: [newApp, ...prev.applications.filter((a) => a.jobId !== job.id)],
+          agentAuditLogs: [
+            {
+              id: `act_app_${Date.now()}`,
+              timestamp: nowIso,
+              actor: prev.candidate.id,
+              toolName: "submit_application",
+              entityId: appId,
+              summary: `Lamaran ${job.title} ke ${job.company} disetujui (${approvalMode}) dan dikirim`,
+              state: approvalMode,
+            },
+            ...prev.agentAuditLogs,
+          ],
+          notifications: [
+            {
+              id: `notif_app_${Date.now()}`,
+              type: "application.submitted",
+              title: "Lamaran berhasil dikirim",
+              body: `Lamaran ${job.title} di ${job.company} telah terkirim dan tercatat di riwayat audit.`,
+              createdAt: "Baru saja",
+              readAt: null,
+            },
+            ...prev.notifications,
+          ],
+        }));
+
+        return newApp;
+      },
+
+      recordApplicationRejected: (jobId, jobTitle, company) =>
+        set((state) => ({
+          agentAuditLogs: [
+            {
+              id: `act_rej_${Date.now()}`,
+              timestamp: new Date().toISOString(),
+              actor: state.candidate.id,
+              toolName: "prepare_application_diff",
+              entityId: jobId,
+              summary: `Pengiriman lamaran ${jobTitle} ke ${company} dibatalkan oleh kandidat pada HITL Gate`,
+              state: "REJECTED",
+            },
+            ...state.agentAuditLogs,
+          ],
+        })),
+
       setTaskState: (task) =>
         set((state) => ({
           tasks: { ...state.tasks, [task.task_id]: task },
@@ -925,11 +1061,13 @@ export const useMockStore = create<MockStoreState>()(
     {
       name: "bridge-mock-store-v1",
       partialize: (state) => ({
+        candidate: state.candidate,
         isDiscoverable: state.isDiscoverable,
         cvData: state.cvData,
         cvClaims: state.cvClaims,
         emptyFields: state.emptyFields,
         evidenceRequests: state.evidenceRequests,
+        applications: state.applications,
         savedJobIds: state.savedJobIds,
         dismissedJobIds: state.dismissedJobIds,
         agentAuditLogs: state.agentAuditLogs,
