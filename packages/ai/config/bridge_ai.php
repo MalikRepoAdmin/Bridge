@@ -11,6 +11,11 @@ return [
         env('SERVICE_TOKEN_PREVIOUS'),
     ], static fn (mixed $token): bool => is_string($token) && $token !== '')),
     'llm_chain' => env('LLM_CHAIN', 'gemini:gemini-4-hydrogen'),
+    'embedding' => [
+        'provider' => env('EMBEDDING_PROVIDER', 'gemini'),
+        'model' => env('EMBEDDING_MODEL', 'gemini-embedding-2'),
+        'dimension' => (int) env('EMBEDDING_DIM', 1536),
+    ],
     'prompt_versions' => [
         'agent_propose' => 'v1',
         'career_chat' => 'v1',
