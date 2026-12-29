@@ -220,6 +220,7 @@ model SeekerProfile {
   expectedSalary   Int?     @map("expected_salary")
   headline         String?
   isSearchable     Boolean  @default(false) @map("is_searchable")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   educations        Education[]
@@ -243,10 +244,13 @@ model Company {
   location           String?            @db.VarChar(255)
   description        String?
   verificationStatus VerificationStatus @default(pending) @map("verification_status")
+  verificationReason String?            @map("verification_reason")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
   owner User  @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
   jobs  Job[]
 
+  @@index([verificationStatus])
   @@map("companies")
 }
 
@@ -294,14 +298,18 @@ model Certification {
   @@map("certifications")
 }
 
+/// Nama skill unik secara case-insensitive; selain `@unique` Prisma, migrasi
+/// T-PRF-01 menambahkan unique index fungsi `lower("name")` (TRD-02 §5.3).
 model Skill {
-  id       String  @id @default(uuid()) @db.Uuid
-  name     String  @unique @db.VarChar(255)
-  category String? @db.VarChar(255)
+  id               String  @id @default(uuid()) @db.Uuid
+  name             String  @unique @db.VarChar(255)
+  category         String? @db.VarChar(255)
+  learningResources Json?  @map("learning_resources") @db.JsonB
 
   seekerSkills SeekerSkill[]
   jobSkills    JobSkill[]
 
+  @@index([category])
   @@map("skills")
 }
 

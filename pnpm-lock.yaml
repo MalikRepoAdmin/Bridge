@@ -23,6 +23,9 @@ importers:
       '@bridge/core/audit':
         specifier: workspace:*
         version: link:../../packages/core/audit
+      '@bridge/core/profiles':
+        specifier: workspace:*
+        version: link:../../packages/core/profiles
       '@bridge/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -274,7 +277,17 @@ importers:
 
   packages/core/matching: {}
 
-  packages/core/profiles: {}
+  packages/core/profiles:
+    dependencies:
+      '@bridge/core/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@bridge/shared':
+        specifier: workspace:*
+        version: link:../../shared
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/core/risk: {}
 
