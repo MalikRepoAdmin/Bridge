@@ -230,6 +230,7 @@ model SeekerProfile {
   cvs               Cv[]
   applications      Application[]
   matchResults      MatchResult[]
+  matchFailures     MatchFailure[]
   applicationDrafts ApplicationDraft[]
 
   @@index([isSearchable])
@@ -412,6 +413,7 @@ model Job {
   criteria          JobCriterion[]
   applications      Application[]
   matchResults      MatchResult[]
+  matchFailures     MatchFailure[]
   riskAssessments   JobRiskAssessment[]
   applicationDrafts ApplicationDraft[]
 
@@ -531,6 +533,7 @@ model MatchResult {
   @@unique([jobId, seekerId])
   @@index([jobId, totalScore(sort: Desc)])
   @@index([seekerId])
+  @@index([seekerId, totalScore(sort: Desc)])
   @@map("match_results")
 }
 
@@ -548,6 +551,26 @@ model MatchCriterionScore {
   @@unique([matchResultId, criterionId])
   @@index([criterionId])
   @@map("match_criterion_scores")
+}
+
+/// Pasangan gagal dinilai (O-15 / FR-MAT-07): UI menampilkan "belum dinilai".
+/// Baris dihapus ketika pasangan berhasil dinilai ulang.
+model MatchFailure {
+  id        String   @id @default(uuid()) @db.Uuid
+  jobId     String   @map("job_id") @db.Uuid
+  seekerId  String   @map("seeker_id") @db.Uuid
+  errorCode String   @map("error_code") @db.VarChar(100)
+  errorMsg  String   @map("error_message")
+  attempts  Int
+  failedAt  DateTime @default(now()) @map("failed_at") @db.Timestamptz(6)
+
+  job    Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  seeker SeekerProfile @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, seekerId])
+  @@index([jobId, failedAt(sort: Desc)])
+  @@index([seekerId])
+  @@map("match_failures")
 }
 
 // ---------- Risiko Lowongan ----------

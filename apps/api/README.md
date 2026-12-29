@@ -112,6 +112,16 @@ Modul bisnis `@bridge/core/jobs` (`packages/core/jobs`) menangani draf lowongan,
 
 Skema database `jobs` dilengkapi pada migrasi `20261229183000_jobs_search_and_columns`: kolom `embedding_model_version`, `updated_at`, generated column `search_vector` (`tsvector`) + index GIN `idx_jobs_search_vector`, index katalog `jobs_status_created_at_idx`, verifikasi `is_remote`, index HNSW `idx_jobs_embedding`, serta CHECK gaji/level/bobot.
 
+## Matching & ranking (T-MAT-01, T-MAT-02, T-MAT-05, T-MAT-06, TRD-05)
+
+Skema database matching dilengkapi pada migrasi `20261229210000_matching_schema`: tabel `match_failures` (unik per `job_id`+`seeker_id`, CHECK `attempts >= 1`), verifikasi index ranking `match_results_seeker_id_total_score_idx` dan `match_results_job_id_total_score_idx`, serta index kegagalan matching. Kolom `match_results.coverage` dan `mandatory_status` serta tabel `match_criterion_scores` sudah tersedia.
+
+Modul domain `@bridge/core/matching` (`packages/core/matching`) bebas adapter; adapter Prisma berada di `apps/api/src/modules/matching/prisma-repository.ts`.
+
+- **Seleksi scope 5.1 (T-MAT-02)**: `resolveMatchScope()` memetakan kelima trigger: `cv_ready`/`seeker_request` → kandidat × semua lowongan `open`; `job_published`/`hr_request` → satu lowongan × semua kandidat eligible; `application_created` → pasangan pelamar–lowongan tunggal. Kandidat eligible adalah pelamar lowongan tersebut atau (`is_searchable = true` dan memiliki CV `parse_status='success'` dengan `deleted_at IS NULL`) (FR-MAT-03, FR-MAT-04).
+- **Sanitasi atribut dilindungi (T-MAT-05, FR-MAT-17, AC-16)**: `packages/shared/src/protected-attributes.ts` menghapus kategori dilindungi (`gender`, `religion`, `ethnicity`, `birthDate`, `age`, `maritalStatus`, `photo`, `disability`) dari payload kandidat sebelum dikirim ke AI dan memotong teks CV (`DEFAULT_CV_TEXT_MAX_CHARS`). `PUT /jobs/{id}/criteria` menolak deskripsi indikator yang memuat atribut dilindungi (`422 VALIDATION_ERROR`, `code=protected_attribute_not_allowed`).
+- **Skor berbobot (T-MAT-06, FR-MAT-09..12, AC-10/AC-12)**: `computeWeightedScore()` menghitung `total_score` 0–100 dua desimal dari indikator terisi (`score = 0` dihitung, hanya `null` yang dikecualikan), `coverage` (% bobot terisi), `mandatory_status` (`all_met`/`not_met`/`unknown` dengan ambang default 50), dan ringkasan deterministik backend. Persistensi melakukan upsert transaksional `match_results` per `(job_id, seeker_id)`, upsert `match_criterion_scores`, menghapus skor indikator yang sudah tidak ada, dan menghapus baris `match_failures` setelah penilaian ulang berhasil.
+
 ## Unggah CV & berkas privat (T-CV-01, T-CV-02, TRD-03)
 
 Skema `cvs` dilengkapi pada migrasi `20261229200000_cv_schema`: kolom `embedding_model_version VARCHAR(255)`, kolom `deleted_at`, verifikasi index HNSW `idx_cvs_embedding` (`vector_cosine_ops`), serta index komposit `cvs_seeker_id_deleted_at_idx` (pengganti `cvs_seeker_id_idx`). Modul domain `@bridge/core/cv` (`packages/core/cv`) bebas adapter; penyimpanan privat memakai `packages/storage` dan antrean memakai `TaskQueuePort`.

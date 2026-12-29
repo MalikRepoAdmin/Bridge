@@ -1,4 +1,4 @@
-import { AppError, type TaskQueuePort } from '@bridge/shared';
+import { AppError, containsProtectedAttributeText, type TaskQueuePort } from '@bridge/shared';
 import { AUDIT_ACTIONS, type AuditRecorder } from '@bridge/core/audit';
 import type {
   JobCriteriaUpdate,
@@ -168,6 +168,16 @@ function normalizeCriteriaInput(
           field: `criteria.${index}.description`,
           code: 'too_small',
           message: 'Deskripsi indikator wajib diisi',
+        },
+      ]);
+    }
+    if (containsProtectedAttributeText(description)) {
+      throw AppError.validation('Validasi input gagal', [
+        {
+          field: `criteria.${index}.description`,
+          code: 'protected_attribute_not_allowed',
+          message:
+            'Indikator seleksi tidak boleh memakai atribut dilindungi (jenis kelamin, agama, suku, usia/tanggal lahir, status pernikahan, foto, disabilitas)',
         },
       ]);
     }
