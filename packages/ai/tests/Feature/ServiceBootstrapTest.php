@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Ai\Providers\LlmAgent;
+use App\Ai\Providers\LlmProviderInterface;
+use App\Ai\Support\TaskTimeouts;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -52,6 +55,25 @@ final class ServiceBootstrapTest extends TestCase
         $this->withToken('arbitrary-token')
             ->getJson('/internal/v1/health')
             ->assertUnauthorized();
+    }
+
+    public function test_llm_provider_uses_the_chain_from_bridge_ai_config(): void
+    {
+        config()->set('bridge_ai.llm_chain', 'deepseek:deepseek-chat');
+        LlmAgent::fake(['configured response']);
+
+        $provider = $this->app->make(LlmProviderInterface::class);
+
+        $this->assertSame('configured response', $provider->complete('system', 'user', [], ['timeout' => 10]));
+        $this->assertSame('deepseek:deepseek-chat', $provider->id());
+    }
+
+    public function test_task_timeouts_can_be_overridden_through_bridge_ai_config(): void
+    {
+        config()->set('bridge_ai.task_timeouts', ['cv_parse' => 40]);
+
+        $this->assertSame(40, $this->app->make(TaskTimeouts::class)->secondsFor('cv_parse'));
+        $this->assertSame(TaskTimeouts::SECONDS_BY_TASK['indicator_scoring'], $this->app->make(TaskTimeouts::class)->secondsFor('indicator_scoring'));
     }
 
     public function test_cleanup_migration_drops_conversation_tables(): void

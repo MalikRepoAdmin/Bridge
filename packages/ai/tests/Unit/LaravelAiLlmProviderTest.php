@@ -17,6 +17,7 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\Client\RequestException as HttpRequestException;
 use Illuminate\Http\Client\Response as HttpResponse;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Exceptions\InsufficientCreditsException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
@@ -70,6 +71,27 @@ final class LaravelAiLlmProviderTest extends TestCase
     public function test_llm_service_is_registered_in_the_container(): void
     {
         $this->assertInstanceOf(LlmService::class, $this->app->make(LlmService::class));
+    }
+
+    public function test_prompt_loader_uses_the_configured_version_registry_for_every_prompt(): void
+    {
+        $versions = (array) config('bridge_ai.prompt_versions');
+        $promptFiles = File::allFiles(resource_path('prompts'));
+
+        $this->assertNotEmpty($promptFiles);
+        foreach ($promptFiles as $file) {
+            $task = basename($file->getPath());
+            $version = $file->getBasename('.md');
+            $this->assertSame($version, $versions[$task] ?? null);
+            preg_match_all('/\\{\\{([A-Z_]+)\\}\\}/', file_get_contents($file->getPathname()), $matches);
+
+            $prompt = (new PromptLoader(resource_path(), $versions))->load(
+                $task,
+                array_fill_keys($matches[1], 'test value'),
+            );
+
+            $this->assertSame("$task@$version", $prompt['name']);
+        }
     }
 
     public function test_output_retries_share_the_original_timeout_budget(): void

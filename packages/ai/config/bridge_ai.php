@@ -1,5 +1,7 @@
 <?php
 
+use App\Ai\Support\TaskTimeouts;
+
 // Sengaja tidak bernama ai.php agar tidak menimpa konfigurasi laravel/ai.
 return [
     'service_token' => env('SERVICE_TOKEN'),
@@ -9,6 +11,20 @@ return [
         env('SERVICE_TOKEN_PREVIOUS'),
     ], static fn (mixed $token): bool => is_string($token) && $token !== '')),
     'llm_chain' => env('LLM_CHAIN', 'gemini:gemini-4-hydrogen'),
+    'prompt_versions' => [
+        'agent_propose' => 'v1',
+        'career_chat' => 'v1',
+        'claim_split' => 'v1',
+        'cover_letter' => 'v1',
+        'cv_analysis' => 'v1',
+        'cv_build' => 'v1',
+        'cv_parse' => 'v1',
+        'indicator_scoring' => 'v1',
+        'interview_feedback' => 'v1',
+        'interview_questions' => 'v1',
+        'job_analysis' => 'v1',
+    ],
+    'task_timeouts' => TaskTimeouts::SECONDS_BY_TASK,
 
     'max_chars' => 20000,
     'retries' => ['cv_parse' => 1, 'indicator_scoring' => 2],

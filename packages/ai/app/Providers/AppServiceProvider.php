@@ -22,7 +22,14 @@ class AppServiceProvider extends ServiceProvider
             (string) config('bridge_ai.llm_chain'),
         ));
 
-        $this->app->bind(PromptLoader::class, fn (): PromptLoader => new PromptLoader(resource_path()));
+        $this->app->bind(PromptLoader::class, fn (): PromptLoader => new PromptLoader(
+            resource_path(),
+            (array) config('bridge_ai.prompt_versions', []),
+        ));
+
+        $this->app->bind(TaskTimeouts::class, fn (): TaskTimeouts => new TaskTimeouts(
+            (array) config('bridge_ai.task_timeouts', []),
+        ));
 
         $this->app->bind(LlmService::class, fn ($app): LlmService => new LlmService(
             $app->make(LlmProviderInterface::class),
