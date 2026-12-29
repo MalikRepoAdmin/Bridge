@@ -1,4 +1,5 @@
 import { loadWorkerConfig } from '@bridge/config';
+import { createEmailWorkerRuntime } from './email-runtime.js';
 import { createWorkerHandlers } from './handlers.js';
 import { createWorkerLogger, errorLogFields } from './logger.js';
 import { createWorkerRuntime } from './runtime.js';
@@ -11,6 +12,7 @@ async function main(): Promise<void> {
     handlers: createWorkerHandlers(),
     logger,
   });
+  const emailRuntime = createEmailWorkerRuntime({ env, logger });
 
   let shutdownRequested = false;
 
@@ -25,8 +27,19 @@ async function main(): Promise<void> {
 
     shutdownRequested = true;
 
-    void runtime
+    void emailRuntime
       .stop(reason)
+      .catch((err: unknown) => {
+        logger.warn(
+          {
+            event: 'email_worker_stop_error',
+            reason,
+            ...errorLogFields(err),
+          },
+          'Gagal menghentikan email worker secara bersih',
+        );
+      })
+      .then(() => runtime.stop(reason))
       .then(() => {
         logger.info(
           { event: 'worker_process_exit', reason, exit_code: exitCode },
@@ -69,11 +82,23 @@ async function main(): Promise<void> {
 
   try {
     await runtime.start();
+    try {
+      emailRuntime.start();
+    } catch (err) {
+      logger.error(
+        {
+          event: 'email_worker_start_failed',
+          ...errorLogFields(err),
+        },
+        'Email worker gagal dijalankan; worker utama tetap berjalan',
+      );
+    }
   } catch (err) {
     logger.fatal(
       { event: 'worker_start_failed', ...errorLogFields(err) },
       'Worker gagal dijalankan',
     );
+    await emailRuntime.stop('startup_failed').catch(() => undefined);
     await runtime.stop('startup_failed').catch(() => undefined);
     process.exitCode = 1;
   }

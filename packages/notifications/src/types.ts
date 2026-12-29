@@ -1,4 +1,5 @@
-import type { EmailTemplate } from '@bridge/shared';
+import type { EmailDeliveryOutbox, EmailTemplate } from '@bridge/shared';
+import type { NotificationDedupeOptions } from './dedupe.js';
 import type { NotificationErrorCode } from './errors.js';
 
 export interface OutgoingEmail {
@@ -74,6 +75,8 @@ export interface NotificationRepository {
   createPendingEmail(input: CreateEmailNotificationRecordInput): Promise<NotificationRecord>;
   markSent(id: string, input: { sentAt: Date }): Promise<void>;
   markFailed(id: string, input: { errorMessage: string }): Promise<void>;
+  /** Opsional: mencari baris email terakhir berdasarkan idempotencyKey untuk respons dedupe. */
+  findEmailByIdempotencyKey?(idempotencyKey: string): Promise<NotificationRecord | null>;
   createInApp?(input: CreateInAppNotificationRecordInput): Promise<NotificationRecord>;
   listInApp?(
     userId: string,
@@ -101,6 +104,10 @@ export interface CreateNotificationServiceOptions {
   repository?: NotificationRepository;
   logger?: NotificationLogger;
   now?: () => Date;
+  /** Dedupe berbasis idempotencyKey (TRD-14 §4, default jendela 60 dtk). */
+  dedupe?: NotificationDedupeOptions;
+  /** Bila diisi, pengiriman email dilakukan asinkron lewat antrean/outbox (TRD-14 §4). */
+  outbox?: EmailDeliveryOutbox;
 }
 
 export interface PublicNotification {

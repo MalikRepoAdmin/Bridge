@@ -48,8 +48,12 @@ export interface PasswordResetContext {
   requestId?: string;
 }
 
+export interface RegistrationContext {
+  requestId?: string;
+}
+
 export interface AuthService {
-  register(input: RegisterInput): Promise<PublicUser>;
+  register(input: RegisterInput, context?: RegistrationContext): Promise<PublicUser>;
   login(input: LoginInput, context?: LoginContext): Promise<AuthSession>;
   refresh(refreshToken: string): Promise<AuthSession>;
   logout(refreshToken?: string): Promise<void>;
@@ -172,7 +176,10 @@ export function createAuthService(repository: AuthRepository, config: AuthServic
   }
 
   return {
-    async register(input: RegisterInput): Promise<PublicUser> {
+    async register(
+      input: RegisterInput,
+      context: RegistrationContext = {},
+    ): Promise<PublicUser> {
       const email = input.email.trim().toLowerCase();
       const existing = await repository.findUserByEmail(email);
       if (existing) {
@@ -185,6 +192,21 @@ export function createAuthService(repository: AuthRepository, config: AuthServic
         passwordHash,
         role: input.role,
         consentAt: now(),
+      });
+
+      const baseUrl = (config.frontendUrl ?? DEFAULT_FRONTEND_URL).replace(/\/+$/, '');
+      await sendNotificationSafely({
+        to: user.email,
+        template: 'registration_confirmation',
+        params: {
+          role: user.role,
+          loginUrl: `${baseUrl}/login`,
+        },
+        userId: user.id,
+        type: 'auth.registration_confirmation',
+        entityId: user.id,
+        idempotencyKey: `auth.registration_confirmation:${user.id}:${user.email}`,
+        ...(context.requestId ? { requestId: context.requestId } : {}),
       });
 
       return toPublicUser(user);

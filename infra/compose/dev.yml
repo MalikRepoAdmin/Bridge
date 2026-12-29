@@ -93,10 +93,14 @@ services:
       APP_NAME: bridge-worker
       WORKER_PORT: 3001
       WORKER_HOST: 0.0.0.0
+      FRONTEND_URL: http://localhost:5173
+      DATABASE_URL: postgresql://bridge:bridge-dev-only@postgres:5432/bridge
       REDIS_URL: redis://redis:6379
     ports:
       - "127.0.0.1:3001:3001"
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:

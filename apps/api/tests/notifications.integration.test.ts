@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createDatabaseClient, type DatabaseClient } from '@bridge/database';
 import {
   EmailDeliveryError,
+  createInMemoryEmailDedupeStore,
   createNotificationService,
   createPrismaNotificationRepository,
   type EmailProvider,
@@ -116,5 +117,84 @@ describe.skipIf(!databaseUrl)('T-NOT-02 integrasi Prisma notifications + email B
     expect(failedRow?.errorMessage).not.toContain('token-rahasia');
     expect(failedRow?.body).not.toContain('token-rahasia');
     expect(failedRow?.data).toMatchObject({ template: 'password_reset' });
+  });
+});
+
+describe.skipIf(!databaseUrl)('T-NOT-02 integrasi Prisma dedupe idempotencyKey', () => {
+  const suffix = randomUUID().slice(0, 8);
+  const email = `notif.dedupe.${suffix}@example.com`;
+  let prisma: DatabaseClient | undefined;
+
+  afterAll(async () => {
+    if (!databaseUrl) return;
+    prisma ??= createDatabaseClient({ connectionString: databaseUrl });
+    await prisma.user.deleteMany({ where: { email } }).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  it('sendEmail ganda dengan idempotencyKey sama hanya membuat 1 baris & mengembalikan id baris tersimpan', async () => {
+    if (!databaseUrl) return;
+    prisma = createDatabaseClient({ connectionString: databaseUrl });
+
+    const user = await prisma.user.create({
+      data: {
+        email,
+        passwordHash: '$argon2id$dummy-hash',
+        role: 'seeker',
+        consentAt: new Date(),
+      },
+    });
+    const repository = createPrismaNotificationRepository(prisma);
+    let providerCalls = 0;
+    const provider: EmailProvider = {
+      async sendEmail() {
+        providerCalls += 1;
+        return { providerMessageId: `<dedupe-${providerCalls}@brevo>` };
+      },
+    };
+    const fixedNow = new Date('2026-12-29T12:00:00.000Z');
+    const service = createNotificationService({
+      provider,
+      repository,
+      dedupe: { store: createInMemoryEmailDedupeStore(), windowSeconds: 60 },
+      now: () => fixedNow,
+    });
+    const idempotencyKey = `auth.registration_confirmation:${user.id}:${email}`;
+    const input = {
+      to: email,
+      template: 'registration_confirmation' as const,
+      params: { role: 'seeker', loginUrl: 'https://app.bridge.id/login' },
+      userId: user.id,
+      type: 'auth.registration_confirmation',
+      entityId: user.id,
+      idempotencyKey,
+      requestId: 'req-prisma-dedupe',
+    };
+
+    const first = await service.sendEmail(input);
+    expect(first).toMatchObject({ status: 'sent', providerMessageId: '<dedupe-1@brevo>' });
+    expect(first.deduplicated).toBeUndefined();
+
+    const second = await service.sendEmail({ ...input, requestId: 'req-prisma-dedupe-2' });
+    expect(second).toMatchObject({
+      id: first.id,
+      status: 'sent',
+      deduplicated: true,
+      providerMessageId: null,
+    });
+    expect(providerCalls).toBe(1);
+
+    const rows = await prisma.notification.findMany({ where: { userId: user.id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.id).toBe(first.id);
+
+    const found = await repository.findEmailByIdempotencyKey(idempotencyKey);
+    expect(found).toMatchObject({
+      id: first.id,
+      userId: user.id,
+      type: 'auth.registration_confirmation',
+      channel: 'email',
+      status: 'sent',
+    });
   });
 });

@@ -41,6 +41,9 @@ const notificationEnvShape = {
   SMTP_SECURE: optionalBooleanSchema,
   SMTP_USER: optionalNonEmptyStringSchema,
   SMTP_PASSWORD: optionalNonEmptyStringSchema,
+  EMAIL_DEDUPE_WINDOW_SECONDS: z.coerce.number().int().positive().max(3600).default(60),
+  EMAIL_OUTBOX_RETRY_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(4),
+  EMAIL_OUTBOX_RETRY_BACKOFF_MS: z.coerce.number().int().positive().max(60_000).default(500),
 };
 
 const observabilityEnvShape = {
@@ -90,6 +93,7 @@ const workerEnvSchema = z.object({
   FRONTEND_URL: z.string().url().default('http://localhost:5173'),
   LOG_LEVEL: logLevelSchema.default('info'),
   APP_NAME: z.string().min(1).default('bridge-worker'),
+  DATABASE_URL: optionalNonEmptyStringSchema,
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(5),
   MATCH_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),

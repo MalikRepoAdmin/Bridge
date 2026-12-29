@@ -97,12 +97,23 @@ Baris `channel='email'` (status pengiriman Brevo) tetap internal dan tidak perna
 | `EMAIL_FROM` | - | Alias lama (`email@domain` atau `Nama <email@domain>`) bila `EMAIL_FROM_ADDRESS` tidak diisi |
 | `BREVO_API_URL` | `https://api.brevo.com/v3/smtp/email` | Override endpoint Brevo (mis. mock server pengujian) |
 | `EMAIL_SEND_TIMEOUT_MS` | `10000` | Batas waktu panggilan HTTP Brevo (ms) |
+| `EMAIL_DEDUPE_WINDOW_SECONDS` | `60` | Jendela dedupe email per `idempotencyKey` (detik, TRD-14 §4) |
+| `EMAIL_OUTBOX_RETRY_ATTEMPTS` | `4` | Total percobaan outbox email (1 awal + 3 ulang singkat) |
+| `EMAIL_OUTBOX_RETRY_BACKOFF_MS` | `500` | Jeda awal backoff eksponensial outbox email (ms) |
 | `SMTP_HOST` | - | Alternatif SMTP Brevo (mis. `smtp-relay.brevo.com`); bila diisi, dipakai menggantikan HTTP API |
 | `SMTP_PORT` | `587` (di adapter) | Port SMTP |
 | `SMTP_SECURE` | `port === 465` | Gunakan TLS langsung untuk SMTP |
 | `SMTP_USER` / `SMTP_PASSWORD` | - | Kredensial autentikasi SMTP Brevo (diisi bersamaan) |
 
 Gunakan `createBrevoEmailAdapterFromEnv(env)` untuk adapter HTTP API Brevo nyata (melempar `NotificationConfigError` bila kredensial belum lengkap), `createSmtpEmailAdapterFromEnv(env)` untuk alternatif SMTP Brevo, atau `createEmailProviderFromEnv(env)` yang memilih SMTP bila `SMTP_HOST` diisi, lalu HTTP API Brevo, dan bila keduanya kosong mengembalikan provider "belum dikonfigurasi" agar pengiriman gagal secara tercatat tanpa menjatuhkan aplikasi.
+
+## Dedupe & outbox email asinkron (TRD-14 §4)
+
+- **Dedupe `idempotencyKey`**: bila `dedupe.store` dikonfigurasi (default aplikasi memakai Redis `SET NX EX` lewat `createRedisEmailDedupeStore`, jendela default 60 dtk / `EMAIL_DEDUPE_WINDOW_SECONDS`), `sendEmail()` mengakuisisi key hash SHA-256 (`buildEmailDedupeKey`) sebelum persist/enqueue. Panggilan berikutnya dengan `idempotencyKey` sama dalam jendela tersebut tidak membuat baris/job baru, mengembalikan hasil `{ id, status, deduplicated: true }`, dan mencatat log `email_deduplicated` (tanpa PII). Bila store dedupe bermasalah, dedupe bersifat **fail-open** dan mencatat `email_dedupe_error`.
+- **Outbox `bridge-email`**: bila `outbox` diisi (`createLazyEmailDeliveryOutbox` di `apps/api`), `sendEmail()` hanya memvalidasi, merender template, menyimpan baris `notifications(channel='email', status='pending')`, lalu enqueue job `EmailDeliveryJobPayload` ke antrean Redis `bridge-email` dan langsung mengembalikan `{ id, status: 'pending' }`. Kegagalan enqueue menandai baris `failed`, melepas key dedupe, mencatat log `email_failed` (`stage: 'enqueue'`), dan tidak melempar ke pemanggil.
+- **Worker & retry singkat**: `apps/worker` menjalankan `createEmailWorkerRuntime` untuk antrean `bridge-email` yang memakai `createEmailDeliveryProcessor({ provider, repository, logger })`. Pengiriman dilakukan worker dengan `attempts = 4` (`EMAIL_OUTBOX_RETRY_ATTEMPTS`, 1 awal + 3 ulang) dan exponential backoff mulai `500ms` (`EMAIL_OUTBOX_RETRY_BACKOFF_MS`). Galat sementara (5xx/429/network/timeout) di-retry dan dicatat sebagai `email_retry_scheduled`; galat permanen (4xx/konfigurasi/validasi) dibungkus `UnrecoverableError` agar tidak diulang. Pada kegagalan permanen atau percobaan terakhir, baris `notifications` ditandai `failed` + `error_message` tersanitasi dan dicatat `email_failed` (`will_retry: false`).
+- **Pemicu registrasi (FR-AUT-06)**: `auth.register` ("`POST /api/v1/auth/register`") memanggil `sendEmail({ template: 'registration_confirmation', params: { role, loginUrl }, type: 'auth.registration_confirmation', idempotencyKey: 'auth.registration_confirmation:<userId>:<email>' })`. Kegagalan email/outbox tidak menggagalkan registrasi; status kegagalan tercatat pada tabel `notifications`.
+- Jika `outbox` tidak dikonfigurasi (mis. unit test/service langsung), `sendEmail()` fallback sinkron seperti sebelumnya dengan tetap mendukung dedupe.
 
 ## Kegagalan & pencatatan
 
@@ -118,7 +129,9 @@ Gunakan `createBrevoEmailAdapterFromEnv(env)` untuk adapter HTTP API Brevo nyata
 - `src/smtp.ts`: alternatif SMTP Brevo (`SmtpEmailAdapter` berbasis nodemailer, transport injectable).
 - `src/provider-factory.ts`: `createEmailProviderFromEnv` (memilih SMTP/HTTP Brevo/belum dikonfigurasi).
 - `templates/*.ts`: template HTML + teks Bahasa Indonesia dengan escaping.
-- `src/notification-service.ts`: orkestrasi validasi, render, persistensi status, logging, dan penanganan kegagalan non-blocking (`sendEmail` dan `notifyInApp`).
+- `src/notification-service.ts`: orkestrasi validasi, render, dedupe, persistensi status, enqueue outbox atau fallback kirim sinkron, logging, dan penanganan kegagalan non-blocking (`sendEmail` dan `notifyInApp`).
+- `src/dedupe.ts`: `EmailDedupeStore`, `buildEmailDedupeKey`, dan `createInMemoryEmailDedupeStore`.
+- `src/delivery.ts`: `createEmailDeliveryProcessor` untuk worker outbox `bridge-email` (sent/retry/failed + sanitasi).
 - `src/in-app-service.ts`: layanan daftar/tandai-baca notifikasi in-app (`listForUser`, `markRead`, `markAllRead`).
 - `src/triggers.ts`: pemicu `applicationSubmitted`, `applicationStatusChanged`, `companyVerificationDecided` (in-app + opsional email).
 - `src/prisma-repository.ts`: `createPrismaNotificationRepository(prisma)` untuk tabel `notifications` (email & in-app).

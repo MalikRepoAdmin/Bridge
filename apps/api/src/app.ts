@@ -13,6 +13,7 @@ import {
   AlertManager,
   AppError,
   MetricsRegistry,
+  type EmailDeliveryOutbox,
   type NotificationPort,
   type TaskQueuePort,
 } from '@bridge/shared';
@@ -24,10 +25,15 @@ import {
   createInAppNotificationService,
   createNotificationService,
   createPrismaNotificationRepository,
+  type EmailDedupeStore,
   type InAppNotificationService,
   type NotificationLogger,
 } from '@bridge/notifications';
-import { createLazyTaskQueue, type TaskLogger } from '@bridge/queue';
+import {
+  createLazyEmailDeliveryOutbox,
+  createLazyTaskQueue,
+  type TaskLogger,
+} from '@bridge/queue';
 import { requestIdMiddleware } from './http/middleware/request-id.js';
 import { notFoundHandler } from './http/middleware/not-found.js';
 import { errorHandler } from './http/middleware/error-handler.js';
@@ -41,6 +47,7 @@ import { createRedisLoginRateLimiter } from './modules/auth/redis-login-rate-lim
 import { createPrismaAuditRepository } from './modules/audit/prisma-repository.js';
 import { createTasksRouter } from './modules/tasks/tasks.routes.js';
 import { createNotificationsRouter } from './modules/notifications/notifications.routes.js';
+import { createRedisEmailDedupeStore } from './modules/notifications/redis-email-dedupe-store.js';
 import { createApiAlertManager } from './observability/alerts.js';
 
 export function createLogger(env: AppEnv, destination?: DestinationStream): Logger {
@@ -100,6 +107,8 @@ export interface CreateAppDependencies {
   loginRateLimiter?: LoginRateLimiter;
   notificationService?: NotificationPort;
   inAppNotificationService?: InAppNotificationService;
+  emailOutbox?: EmailDeliveryOutbox;
+  emailDedupeStore?: EmailDedupeStore;
   taskQueue?: TaskQueuePort;
   metricsRegistry?: MetricsRegistry;
   alertManager?: AlertManager;
@@ -202,12 +211,38 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     (prisma ??= createDatabaseClient({ connectionString: env.DATABASE_URL }));
 
   let notificationService = deps.notificationService;
+  let emailOutbox = deps.emailOutbox;
+  let emailDedupeStore = deps.emailDedupeStore;
   const getNotificationService = (): NotificationPort => {
     if (!notificationService) {
+      emailDedupeStore ??= createRedisEmailDedupeStore({
+        redisUrl: env.REDIS_URL,
+        onError: (error) => {
+          logger.warn(
+            {
+              event: 'email_dedupe_error',
+              error_name: error instanceof Error ? error.name : 'UnknownError',
+              error_message: error instanceof Error ? error.message : String(error),
+            },
+            'email_dedupe_error',
+          );
+        },
+      });
+      emailOutbox ??= createLazyEmailDeliveryOutbox({
+        redisUrl: env.REDIS_URL,
+        attempts: env.EMAIL_OUTBOX_RETRY_ATTEMPTS,
+        backoffMs: env.EMAIL_OUTBOX_RETRY_BACKOFF_MS,
+        logger: createTaskLogger(logger),
+      });
       notificationService = createNotificationService({
         provider: createEmailProviderFromEnv(env),
         repository: createPrismaNotificationRepository(getPrisma()),
         logger: createNotificationLogger(logger),
+        dedupe: {
+          store: emailDedupeStore,
+          windowSeconds: env.EMAIL_DEDUPE_WINDOW_SECONDS,
+        },
+        outbox: emailOutbox,
       });
     }
     return notificationService;

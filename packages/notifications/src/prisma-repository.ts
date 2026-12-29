@@ -116,6 +116,24 @@ export function createPrismaNotificationRepository(
       }
     },
 
+    async findEmailByIdempotencyKey(idempotencyKey: string): Promise<NotificationRecord | null> {
+      try {
+        const row = await prisma.notification.findFirst({
+          where: {
+            channel: 'email',
+            data: {
+              path: ['idempotency_key'],
+              equals: idempotencyKey,
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        return row ? toNotificationRecord(row) : null;
+      } catch (error) {
+        throw repositoryError('Gagal mencari notifikasi email berdasarkan idempotency key', error);
+      }
+    },
+
     async createInApp(input: CreateInAppNotificationRecordInput): Promise<NotificationRecord> {
       try {
         const sentAt = input.sentAt ?? new Date();

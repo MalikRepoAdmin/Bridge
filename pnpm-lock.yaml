@@ -199,6 +199,12 @@ importers:
       '@bridge/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@bridge/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      '@bridge/notifications':
+        specifier: workspace:*
+        version: link:../../packages/notifications
       '@bridge/queue':
         specifier: workspace:*
         version: link:../../packages/queue

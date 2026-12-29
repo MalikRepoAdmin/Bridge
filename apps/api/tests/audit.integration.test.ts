@@ -5,6 +5,7 @@ import { loadConfig } from '@bridge/config';
 import { createDatabaseClient, type DatabaseClient } from '@bridge/database';
 import { createApp } from '../src/app.js';
 import { InMemoryLoginRateLimiter } from './helpers/in-memory-rate-limiter.js';
+import { createRecordingNotificationPort } from './helpers/in-memory-notifications.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -32,7 +33,10 @@ describe.skipIf(!databaseUrl)('T-ANA-02 integrasi audit auth.login terhadap Post
       DATABASE_URL: databaseUrl,
       JWT_SECRET: 'integration-secret-yang-panjangnya-minimal-32-karakter',
     });
-    const app = createApp(env, { loginRateLimiter: new InMemoryLoginRateLimiter() });
+    const app = createApp(env, {
+      loginRateLimiter: new InMemoryLoginRateLimiter(),
+      notificationService: createRecordingNotificationPort(),
+    });
 
     const register = await request(app).post('/api/v1/auth/register').send({
       email,

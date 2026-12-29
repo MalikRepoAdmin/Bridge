@@ -4,9 +4,13 @@ export {
   buildApplicationStatusChangedInAppNotification,
   buildApplicationSubmittedInAppNotification,
   buildCompanyVerificationDecidedInAppNotification,
+  isRetryableEmailError,
   type ApplicationStatusChangedNotificationInput,
   type ApplicationSubmittedNotificationInput,
   type CompanyVerificationNotificationInput,
+  type EmailDeliveryJobPayload,
+  type EmailDeliveryOutbox,
+  type EmailMessagePayload,
   type EmailTemplate,
   type EmailDeliveryStatus,
   type InAppNotificationType,
@@ -24,7 +28,9 @@ export * from './validation.js';
 export * from './brevo.js';
 export * from './smtp.js';
 export * from './provider-factory.js';
+export * from './dedupe.js';
 export * from './notification-service.js';
+export * from './delivery.js';
 export * from './prisma-repository.js';
 export * from './in-app-service.js';
 export * from './triggers.js';

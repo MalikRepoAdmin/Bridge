@@ -42,6 +42,15 @@ satu antrean utama `bridge-tasks` dan satu antrean gagal `bridge-tasks-dlq`.
 - `match` sebaiknya dijalankan di worker pool terpisah dengan `concurrency`
   `MATCH_WORKER_CONCURRENCY` (default 2) agar kuota LLM terkendali (NFR-SKL-02).
 
+## Antrean outbox email (`bridge-email`, TRD-14 §4)
+
+Selain 12 jenis tugas `bridge-tasks`, `packages/queue` menyediakan antrean khusus pengiriman email asinkron `bridge-email` (job `deliver_email`) agar kebijakan tugas AI dan pengiriman email tidak saling mempengaruhi:
+
+- `createEmailDeliveryProducer` / `createLazyEmailDeliveryOutbox`: mengimplementasikan port `EmailDeliveryOutbox` (`apps/api` enqueue `EmailDeliveryJobPayload` dari `sendEmail()`).
+- `createEmailDeliveryWorker`: worker BullMQ yang memanggil `deliver(payload, { jobId, attempt, maxAttempts })`; galat permanen (`isRetryableEmailError === false`, mis. 4xx/konfigurasi) dibungkus `UnrecoverableError` sehingga tidak diulang.
+- Retry singkat default: `attempts = 4` (1 awal + 3 ulang), backoff eksponensial mulai `500ms`, `removeOnComplete` 24 jam/maks 1000 job, `removeOnFail: false`.
+- Log terstruktur `email_job_enqueued`, `email_job_completed`, `email_job_failed`, `email_job_error` tanpa payload email/token/PII.
+
 ## Aturan dependensi
 
 - `packages/core/*` **tidak boleh** meng-import `bullmq`/`ioredis`.
@@ -123,3 +132,5 @@ tugas atau `admin` yang boleh melihat status.
 | `WORKER_CONCURRENCY` | `5` | Konkurensi worker umum |
 | `MATCH_WORKER_CONCURRENCY` | `2` | Konkurensi worker pool `match` (kuota LLM) |
 | `QUEUE_METRICS_INTERVAL_MS` | `5000` | Interval polling gauge kedalaman antrean (`createQueueMetricsCollector`) |
+| `EMAIL_OUTBOX_RETRY_ATTEMPTS` | `4` | Total percobaan job email `bridge-email` (1 awal + 3 ulang) |
+| `EMAIL_OUTBOX_RETRY_BACKOFF_MS` | `500` | Jeda awal backoff eksponensial job email (ms) |

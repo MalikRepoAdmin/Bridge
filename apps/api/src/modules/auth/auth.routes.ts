@@ -30,7 +30,9 @@ export function createAuthRouter(authService: AuthService, env: AppEnv): Router 
         throw AppError.validation('Validasi input gagal');
       }
 
-      const user = await authService.register(body);
+      const user = await authService.register(body, {
+        ...(req.requestId ? { requestId: req.requestId } : {}),
+      });
       res.status(201).json({ user });
     } catch (err) {
       next(err);

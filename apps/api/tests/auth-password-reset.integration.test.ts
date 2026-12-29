@@ -74,6 +74,12 @@ describe.skipIf(!databaseUrl)('T-AUT-06 integrasi PostgreSQL password forgot/res
     });
     expect(registered.status).toBe(201);
     const userId = registered.body.user.id as string;
+    expect(emailCalls).toHaveLength(1);
+    expect(emailCalls[0]).toMatchObject({
+      to: email,
+      template: 'registration_confirmation',
+    });
+    expect(emailCalls[0].text).toContain('https://app.bridge.id/login');
 
     const loginBefore = await request(app)
       .post('/api/v1/auth/login')
@@ -98,12 +104,13 @@ describe.skipIf(!databaseUrl)('T-AUT-06 integrasi PostgreSQL password forgot/res
     expect(forgotRes.status).toBe(202);
     expect(forgotRes.body).toEqual({ message: expect.any(String) });
     expect(forgotRes.body.message).toBe(forgotUnknown.body.message);
-    expect(emailCalls).toHaveLength(1);
+    expect(emailCalls).toHaveLength(2);
+    expect(emailCalls[1].template).toBe('password_reset');
 
-    const tokenMatch = emailCalls[0].text.match(/\/reset-password\?token=([A-Za-z0-9_-]+)/);
+    const tokenMatch = emailCalls[1].text.match(/\/reset-password\?token=([A-Za-z0-9_-]+)/);
     expect(tokenMatch).not.toBeNull();
     const rawToken = decodeURIComponent(tokenMatch![1]);
-    expect(emailCalls[0].text).toContain(
+    expect(emailCalls[1].text).toContain(
       `https://app.bridge.id/reset-password?token=${rawToken}`,
     );
 
@@ -131,13 +138,14 @@ describe.skipIf(!databaseUrl)('T-AUT-06 integrasi PostgreSQL password forgot/res
     expect(refreshTokens.length).toBeGreaterThanOrEqual(1);
     expect(refreshTokens.every((token) => token.revokedAt !== null)).toBe(true);
 
-    expect(emailCalls).toHaveLength(2);
-    expect(emailCalls[1].template).toBe('password_reset_confirmation');
+    expect(emailCalls).toHaveLength(3);
+    expect(emailCalls[2].template).toBe('password_reset_confirmation');
 
     const notifications = await client.notification.findMany({ where: { userId } });
     expect(notifications.map((row) => row.type).sort()).toEqual([
       'auth.password_reset',
       'auth.password_reset_confirmed',
+      'auth.registration_confirmation',
     ]);
     expect(notifications.every((row) => row.channel === 'email' && row.status === 'sent')).toBe(true);
     expect(JSON.stringify(notifications)).not.toContain(rawToken);
