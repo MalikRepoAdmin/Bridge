@@ -66,9 +66,23 @@ describe.skipIf(!databaseUrl)('T-NOT-03 & T-NOT-05 integrasi PostgreSQL notifika
       createPrismaNotificationRepository(prisma),
       { now: () => fixedNow },
     );
+    const notificationRepository = createPrismaNotificationRepository(prisma);
+    const emailCalls: Array<{ to: string; template?: string }> = [];
+    const provider: EmailProvider = {
+      async sendEmail(message) {
+        emailCalls.push({ to: message.to, template: message.template });
+        return { providerMessageId: '<brevo-int@local>' };
+      },
+    };
+    const notificationService = createNotificationService({
+      provider,
+      repository: notificationRepository,
+      now: () => fixedNow,
+    });
     const app = createApp(env, {
       loginRateLimiter: new InMemoryLoginRateLimiter(),
       inAppNotificationService,
+      notificationService,
     });
 
     const regSeeker = await request(app).post('/api/v1/auth/register').send({
@@ -105,16 +119,6 @@ describe.skipIf(!databaseUrl)('T-NOT-03 & T-NOT-05 integrasi PostgreSQL notifika
     const employerAccess = findCookie(employerCookies, ACCESS_COOKIE);
     const employerCsrf = findCookie(employerCookies, CSRF_COOKIE);
 
-    const provider: EmailProvider = {
-      async sendEmail() {
-        return { providerMessageId: '<brevo-int@local>' };
-      },
-    };
-    const notificationService = createNotificationService({
-      provider,
-      repository: createPrismaNotificationRepository(prisma),
-      now: () => fixedNow,
-    });
     const triggers = createNotificationTriggers(notificationService);
 
     const applicationId = randomUUID();
@@ -157,7 +161,17 @@ describe.skipIf(!databaseUrl)('T-NOT-03 & T-NOT-05 integrasi PostgreSQL notifika
 
     const seekerRows = await prisma.notification.findMany({ where: { userId: seekerId } });
     expect(seekerRows.filter((row) => row.channel === 'in_app')).toHaveLength(2);
-    expect(seekerRows.filter((row) => row.channel === 'email')).toHaveLength(1);
+    const seekerEmailRows = seekerRows.filter((row) => row.channel === 'email');
+    expect(seekerEmailRows).toHaveLength(2);
+    expect(seekerEmailRows.map((row) => row.type).sort()).toEqual([
+      'application.status_changed',
+      'auth.registration_confirmation',
+    ]);
+    expect(emailCalls.map((call) => call.template)).toEqual([
+      'registration_confirmation',
+      'registration_confirmation',
+      'application_status_changed',
+    ]);
     for (const row of seekerRows.filter((item) => item.channel === 'in_app')) {
       expect(row.status).toBe('sent');
       expect(row.readAt).toBeNull();

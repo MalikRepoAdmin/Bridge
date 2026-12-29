@@ -1,9 +1,9 @@
 # `@bridge/worker`
 
 Pemroses tugas asinkron `backend-api` (T-ARC-07, T-ARC-11, TRD-00 §5 & §9): menjalankan
-worker BullMQ untuk 12 jenis tugas, melayani endpoint health liveness/readiness dan
-metrik, menulis log JSON terstruktur, mengirim alert DLQ/biaya, dan berhenti secara
-graceful saat menerima `SIGTERM`/`SIGINT`.
+worker BullMQ untuk 12 jenis tugas serta email delivery worker `bridge-email`, melayani endpoint
+health liveness/readiness dan metrik, menulis log JSON terstruktur, mengirim alert DLQ/biaya, dan
+berhenti secara graceful saat menerima `SIGTERM`/`SIGINT`.
 
 ## Perintah
 
@@ -24,7 +24,14 @@ pnpm --filter @bridge/worker test
 | `WORKER_HOST` | `0.0.0.0` | Host bind server health |
 | `LOG_LEVEL` | `info` | Level pino (`fatal`..`silent`) |
 | `APP_NAME` | `bridge-worker` | Nilai field `service` pada log |
+| `DATABASE_URL` | (opsional di test) | Koneksi PostgreSQL untuk memperbarui status `notifications` saat mengirim email (`bridge-email`) |
 | `REDIS_URL` | `redis://localhost:6379` | Koneksi Redis untuk BullMQ |
+| `FRONTEND_URL` | `http://localhost:5173` | Base URL frontend untuk tautan email |
+| `BREVO_API_KEY` / `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | (opsional) / - / `Bridge` | Kredensial & identitas pengirim Brevo untuk email worker |
+| `BREVO_API_URL` / `EMAIL_SEND_TIMEOUT_MS` | `https://api.brevo.com/v3/smtp/email` / `10000` | Endpoint & timeout HTTP API Brevo |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASSWORD` | (opsional) | Alternatif SMTP Brevo |
+| `EMAIL_OUTBOX_RETRY_ATTEMPTS` | `4` | Total percobaan job email `bridge-email` (1 awal + 3 ulang) |
+| `EMAIL_OUTBOX_RETRY_BACKOFF_MS` | `500` | Jeda awal backoff eksponensial job email (ms) |
 | `WORKER_CONCURRENCY` | `5` | Konkurensi worker |
 | `MATCH_WORKER_CONCURRENCY` | `2` | Konkurensi pool `match` (dipakai saat modul matching tersedia) |
 | `CLOUDINARY_CLOUD_NAME` | (opsional) | Cloud name Cloudinary untuk unduhan berkas CV di worker |
@@ -71,6 +78,15 @@ Metrik utama worker (NFR-OBS-02):
   `bridge_ai_cost_usd_total{task_name}` — dicatat dari `ctx.recordAiUsage(...)` di handler
   (gunakan `parseAiUsageHeaders(response.headers)` dari `@bridge/shared`).
 - **Alert:** `bridge_alerts_total{alert_type,severity}`.
+
+## Email delivery worker (`bridge-email`, TRD-14 §4)
+
+`src/email-runtime.ts` (`createEmailWorkerRuntime`) dijalankan bersama worker utama saat `src/index.ts` start:
+
+- Menghubungkan antrean Redis/BullMQ `bridge-email` ke `createEmailDeliveryWorker` (`@bridge/queue`) dengan prosesor `createEmailDeliveryProcessor` (`@bridge/notifications`, provider Brevo/SMTP).
+- Mengirim email dari outbox `apps/api`, memperbarui baris `notifications` (`pending → sent` atau `failed` + `error_message` tersanitasi), serta melakukan retry singkat (`attempts=4`, exponential backoff `500ms`).
+- Log lifecycle: `email_worker_started`, `email_worker_stopped`; log proses: `email_enqueued`, `email_sent`, `email_retry_scheduled`, `email_failed`, `email_job_completed`, `email_job_failed` (tanpa payload email/token/PII).
+- Bila `DATABASE_URL` tidak diisi (mis. test proses), worker tetap berjalan dengan `database_enabled: false` (tidak memperbarui DB).
 
 ## Alert (NFR-OBS-03)
 

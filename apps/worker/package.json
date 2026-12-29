@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@bridge/config": "workspace:*",
+    "@bridge/database": "workspace:*",
+    "@bridge/notifications": "workspace:*",
     "@bridge/queue": "workspace:*",
     "@bridge/shared": "workspace:*",
     "pino": "^10.4.0"

@@ -9,7 +9,7 @@ export const EMAIL_TEMPLATES = [
 
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
-export type EmailDeliveryStatus = 'sent' | 'failed';
+export type EmailDeliveryStatus = 'pending' | 'sent' | 'failed';
 
 export interface SendEmailInput {
   to: string;
@@ -29,6 +29,82 @@ export interface SendEmailResult {
   status?: EmailDeliveryStatus;
   providerMessageId?: string | null;
   error?: string | null;
+  /** True bila pengiriman dilewati karena idempotencyKey sudah diproses dalam jendela dedupe. */
+  deduplicated?: boolean;
+}
+
+/** Pesan email yang sudah dirender dan siap dikirim worker/penyedia email. */
+export interface EmailMessagePayload {
+  to: string;
+  toName?: string;
+  subject: string;
+  html: string;
+  text: string;
+  type: string;
+  template?: EmailTemplate;
+}
+
+/**
+ * Payload job antrean pengiriman email (`bridge-email`, TRD-14 §4).
+ * `notificationId` hanya terisi bila baris `notifications` dipersist (mis. ada `userId`).
+ */
+export interface EmailDeliveryJobPayload {
+  /** ID referensi untuk log terstruktur. */
+  id: string;
+  notificationId: string | null;
+  userId?: string;
+  type: string;
+  template?: EmailTemplate;
+  requestId?: string;
+  message: EmailMessagePayload;
+}
+
+/** Port outbox pengiriman email asinkron (diimplementasikan adapter antrean `@bridge/queue`). */
+export interface EmailDeliveryOutbox {
+  enqueue(payload: EmailDeliveryJobPayload): Promise<{ jobId: string }>;
+}
+
+const NON_RETRYABLE_NOTIFICATION_CODES = new Set([
+  'INVALID_NOTIFICATION_CONFIG',
+  'INVALID_EMAIL_INPUT',
+  'INVALID_IN_APP_INPUT',
+  'UNKNOWN_EMAIL_TEMPLATE',
+  'INVALID_TEMPLATE_PARAM',
+  'EMAIL_NOT_CONFIGURED',
+]);
+
+/**
+ * Menentukan apakah galat pengiriman email layak di-retry oleh outbox worker:
+ * - `EmailDeliveryError` membawa flag `retryable` (5xx/429/network/timeout = true, 4xx = false),
+ * - galat konfigurasi/validasi (`NotificationConfigError`, `NotificationValidationError`,
+ *   `EMAIL_NOT_CONFIGURED`) tidak di-retry,
+ * - galat lain dianggap sementara.
+ */
+export function isRetryableEmailError(error: unknown): boolean {
+  if (error === null || error === undefined || typeof error !== 'object') {
+    return true;
+  }
+
+  const candidate = error as { retryable?: unknown; code?: unknown; name?: unknown };
+  if (typeof candidate.retryable === 'boolean') {
+    return candidate.retryable;
+  }
+
+  if (
+    candidate.name === 'NotificationValidationError' ||
+    candidate.name === 'NotificationConfigError'
+  ) {
+    return false;
+  }
+
+  if (
+    typeof candidate.code === 'string' &&
+    NON_RETRYABLE_NOTIFICATION_CODES.has(candidate.code)
+  ) {
+    return false;
+  }
+
+  return true;
 }
 
 /** Katalog tipe notifikasi in-app sesuai TRD-14 §2. */

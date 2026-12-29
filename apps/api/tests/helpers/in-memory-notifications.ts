@@ -8,6 +8,12 @@ import type {
   NotificationRecord,
   NotificationRepository,
 } from '@bridge/notifications';
+import type {
+  NotificationPort,
+  NotifyInAppInput,
+  SendEmailInput,
+  SendEmailResult,
+} from '@bridge/shared';
 
 export class InMemoryNotificationRepository implements NotificationRepository {
   records: NotificationRecord[] = [];
@@ -51,6 +57,16 @@ export class InMemoryNotificationRepository implements NotificationRepository {
     if (!record) return;
     record.status = 'failed';
     record.errorMessage = input.errorMessage;
+  }
+
+  async findEmailByIdempotencyKey(idempotencyKey: string): Promise<NotificationRecord | null> {
+    for (let index = this.records.length - 1; index >= 0; index -= 1) {
+      const record = this.records[index];
+      if (record.channel === 'email' && record.data?.idempotency_key === idempotencyKey) {
+        return record;
+      }
+    }
+    return null;
   }
 
   async createInApp(input: CreateInAppNotificationRecordInput): Promise<NotificationRecord> {
@@ -154,6 +170,35 @@ export function createCapturingNotificationLogger(): {
       error(data, message) {
         logs.push({ level: 'error', data, message });
       },
+    },
+  };
+}
+
+export interface RecordingNotificationPort extends NotificationPort {
+  emails: SendEmailInput[];
+  inApp: NotifyInAppInput[];
+}
+
+/** Port notifikasi sync untuk pengujian integrasi yang tidak menguji email. */
+export function createRecordingNotificationPort(): RecordingNotificationPort {
+  const emails: SendEmailInput[] = [];
+  const inApp: NotifyInAppInput[] = [];
+
+  return {
+    emails,
+    inApp,
+    async sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
+      emails.push(input);
+      return {
+        id: randomUUID(),
+        status: 'sent',
+        providerMessageId: null,
+        error: null,
+      };
+    },
+    async notifyInApp(input: NotifyInAppInput): Promise<{ id: string }> {
+      inApp.push(input);
+      return { id: randomUUID() };
     },
   };
 }

@@ -59,6 +59,12 @@ Semua endpoint memerlukan cookie autentikasi `bridge_access` (dan CSRF `X-CSRF-T
 
 Notifikasi email (`channel='email'`) tidak diekspos ke frontend. Pemicu in-app untuk lamaran (`application.submitted`), perubahan status lamaran (`application.status_changed`), dan verifikasi perusahaan (`company.verification_decided`) disediakan oleh `@bridge/notifications` (`createNotificationTriggers`).
 
+## Email transaksional (T-NOT-02, TRD-14 §2 & §4)
+
+- `POST /api/v1/auth/register` mengirim email konfirmasi registrasi (`template: registration_confirmation`, tautan `${FRONTEND_URL}/login`) sesuai FR-AUT-06; kegagalan email tidak menggagalkan registrasi dan tercatat sebagai baris `notifications` `failed`.
+- Pengiriman email pada aplikasi berjalan asinkron melalui outbox Redis/BullMQ `bridge-email` (`createLazyEmailDeliveryOutbox`) dan diproses worker `apps/worker`. `sendEmail()` menyimpan baris `notifications(channel='email', status='pending')` lalu enqueue job dan langsung kembali; worker memperbarui `sent`/`failed` dengan retry singkat (`EMAIL_OUTBOX_RETRY_ATTEMPTS`, exponential backoff `EMAIL_OUTBOX_RETRY_BACKOFF_MS`).
+- Dedupe berbasis `idempotencyKey` memakai Redis `SET NX EX` (`createRedisEmailDedupeStore`, jendela `EMAIL_DEDUPE_WINDOW_SECONDS`, default 60 dtk) sehingga event yang sama tidak mengirim email ganda; bila Redis bermasalah dedupe bersifat fail-open.
+
 ## Environment
 
 | Variabel | Default | Keterangan |
@@ -74,6 +80,12 @@ Notifikasi email (`channel='email'`) tidak diekspos ke frontend. Pemicu in-app u
 | `ACCESS_TOKEN_TTL_SECONDS` | `900` | Umur access token |
 | `REFRESH_TOKEN_TTL_SECONDS` | `604800` | Umur refresh token |
 | `PASSWORD_RESET_TOKEN_TTL_SECONDS` | `1800` | Umur token reset kata sandi (maks 86400) |
+| `BREVO_API_KEY` / `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | (opsional) / - / `Bridge` | Kredensial & identitas pengirim Brevo (`packages/notifications`) |
+| `BREVO_API_URL` / `EMAIL_SEND_TIMEOUT_MS` | `https://api.brevo.com/v3/smtp/email` / `10000` | Endpoint & timeout HTTP API Brevo |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASSWORD` | (opsional) | Alternatif SMTP Brevo; bila `SMTP_HOST` diisi menggantikan HTTP API |
+| `EMAIL_DEDUPE_WINDOW_SECONDS` | `60` | Jendela dedupe email per `idempotencyKey` (detik) |
+| `EMAIL_OUTBOX_RETRY_ATTEMPTS` | `4` | Total percobaan job email `bridge-email` (1 awal + 3 ulang) |
+| `EMAIL_OUTBOX_RETRY_BACKOFF_MS` | `500` | Jeda awal backoff eksponensial job email (ms) |
 | `REDIS_URL` | `redis://localhost:6379` | Koneksi Redis/BullMQ |
 | `WORKER_CONCURRENCY` | `5` | Konkurensi worker umum |
 | `MATCH_WORKER_CONCURRENCY` | `2` | Konkurensi pool `match` |
