@@ -16,6 +16,7 @@
     "@bridge/core/audit": "workspace:*",
     "@bridge/core/cv": "workspace:*",
     "@bridge/core/jobs": "workspace:*",
+    "@bridge/core/matching": "workspace:*",
     "@bridge/core/profiles": "workspace:*",
     "@bridge/database": "workspace:*",
     "@bridge/notifications": "workspace:*",
