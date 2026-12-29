@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Internal;
 
 use App\Http\Controllers\Controller;
+use App\Services\AiCallMetadata;
 use App\Services\AiOutputInvalid;
 use App\Services\AiUnavailable;
 use App\Services\LlmTaskService;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\Validator;
 
 final class LlmTaskController extends Controller
 {
+    public function __construct(private readonly AiCallMetadata $callMetadata) {}
+
     public function parseCv(Request $request, LlmTaskService $tasks): JsonResponse
     {
         return $this->run($request, [
@@ -143,7 +146,7 @@ final class LlmTaskController extends Controller
         }
 
         try {
-            return response()->json($action($validator->validated()['request']));
+            return $this->callMetadata->attachTo(response()->json($action($validator->validated()['request'])));
         } catch (AiOutputInvalid) {
             return $this->errorResponse(
                 'AI_OUTPUT_INVALID',

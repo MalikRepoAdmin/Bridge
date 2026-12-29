@@ -7,6 +7,8 @@ use App\Ai\Providers\LaravelAiLlmProvider;
 use App\Ai\Providers\LlmProviderInterface;
 use App\Ai\Support\LlmProviderRetryMiddleware;
 use App\Ai\Support\TaskTimeouts;
+use App\Services\AiCallMetadata;
+use App\Services\CostLogger;
 use App\Services\LlmService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
@@ -18,6 +20,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->scoped(AiCallMetadata::class);
+
         $this->app->bind(LlmProviderInterface::class, fn (): LaravelAiLlmProvider => new LaravelAiLlmProvider(
             (string) config('bridge_ai.llm_chain'),
         ));
@@ -36,6 +40,8 @@ class AppServiceProvider extends ServiceProvider
             $app->make(PromptLoader::class),
             (array) config('bridge_ai.retries', []),
             $app->make(TaskTimeouts::class),
+            $app->make(CostLogger::class),
+            $app->make(AiCallMetadata::class),
         ));
     }
 

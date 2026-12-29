@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Internal;
 
 use App\Http\Controllers\Controller;
+use App\Services\AiCallMetadata;
 use App\Services\AiOutputInvalid;
 use App\Services\AiUnavailable;
 use App\Services\IndicatorScoringService;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\Validator;
 
 final class MatchController extends Controller
 {
+    public function __construct(private readonly AiCallMetadata $callMetadata) {}
+
     public function __invoke(Request $request, IndicatorScoringService $scoring): JsonResponse
     {
         $requestId = (string) $request->header('X-Request-ID');
@@ -77,7 +80,7 @@ final class MatchController extends Controller
             );
         }
 
-        return response()->json($result);
+        return $this->callMetadata->attachTo(response()->json($result));
     }
 
     private function errorResponse(

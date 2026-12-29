@@ -48,6 +48,8 @@ jobs:
           restore-keys: composer-${{ runner.os }}-
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: php tests/check_ai.php
+      - name: Validate AI evaluation datasets
+        run: php artisan ai:eval --validate-only
       - name: Run PHPUnit
         run: vendor/bin/phpunit
         env:

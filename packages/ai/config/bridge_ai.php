@@ -25,6 +25,7 @@ return [
         'job_analysis' => 'v1',
     ],
     'task_timeouts' => TaskTimeouts::SECONDS_BY_TASK,
+    'model_pricing' => [],
 
     'max_chars' => 20000,
     'retries' => ['cv_parse' => 1, 'indicator_scoring' => 2],

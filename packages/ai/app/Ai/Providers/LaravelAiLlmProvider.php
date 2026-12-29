@@ -14,15 +14,18 @@ use Laravel\Ai\Exceptions\RateLimitedException;
 use RuntimeException;
 use Throwable;
 
-final class LaravelAiLlmProvider implements LlmProviderInterface
+final class LaravelAiLlmProvider implements LlmProviderInterface, UsageAwareLlmProvider
 {
     private ?string $responderId = null;
+
+    private ?LlmUsage $lastUsage = null;
 
     public function __construct(private readonly string $chain) {}
 
     public function complete(string $system, string $user, array $schema, array $options): string
     {
         $this->responderId = null;
+        $this->lastUsage = null;
         $chain = $this->parseChain();
         $budgetSeconds = max(1, (int) ($options['timeout'] ?? 15));
         $deadline = hrtime(true) + ($budgetSeconds * 1_000_000_000);
@@ -58,6 +61,10 @@ final class LaravelAiLlmProvider implements LlmProviderInterface
                 $responderProvider = $response->meta->provider ?: $target['provider'];
                 $responderModel = $response->meta->model ?: $target['model'];
                 $this->responderId = $responderProvider.':'.$responderModel;
+                $this->lastUsage = new LlmUsage(
+                    $response->usage->inputTokens,
+                    $response->usage->outputTokens,
+                );
 
                 return $response->text;
             } catch (Throwable $exception) {
@@ -81,6 +88,11 @@ final class LaravelAiLlmProvider implements LlmProviderInterface
         $firstTarget = $this->parseChain()[0];
 
         return $this->responderId ?? $firstTarget['provider'].':'.$firstTarget['model'];
+    }
+
+    public function usage(): ?LlmUsage
+    {
+        return $this->lastUsage;
     }
 
     /** @return list<array{provider: string, model: string}> */
