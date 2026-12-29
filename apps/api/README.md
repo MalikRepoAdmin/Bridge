@@ -112,6 +112,16 @@ Modul bisnis `@bridge/core/jobs` (`packages/core/jobs`) menangani draf lowongan,
 
 Skema database `jobs` dilengkapi pada migrasi `20261229183000_jobs_search_and_columns`: kolom `embedding_model_version`, `updated_at`, generated column `search_vector` (`tsvector`) + index GIN `idx_jobs_search_vector`, index katalog `jobs_status_created_at_idx`, verifikasi `is_remote`, index HNSW `idx_jobs_embedding`, serta CHECK gaji/level/bobot.
 
+## Unggah CV & berkas privat (T-CV-01, T-CV-02, TRD-03)
+
+Skema `cvs` dilengkapi pada migrasi `20261229200000_cv_schema`: kolom `embedding_model_version VARCHAR(255)`, kolom `deleted_at`, verifikasi index HNSW `idx_cvs_embedding` (`vector_cosine_ops`), serta index komposit `cvs_seeker_id_deleted_at_idx` (pengganti `cvs_seeker_id_idx`). Modul domain `@bridge/core/cv` (`packages/core/cv`) bebas adapter; penyimpanan privat memakai `packages/storage` dan antrean memakai `TaskQueuePort`.
+
+| Metode & Path | Keterangan |
+|---|---|
+| `POST /api/v1/cvs` | Seeker terautentikasi (cookie + CSRF) mengunggah multipart field `file` berupa PDF/DOCX maks 5 MB. Validasi ekstensi/MIME (`415 UNSUPPORTED_MEDIA_TYPE`), ukuran (`413 PAYLOAD_TOO_LARGE`), dan magic bytes `%PDF-`/`PK\x03\x04` (`422 VALIDATION_ERROR`). Membuat baris `cvs` (`source='upload'`, `parse_status='pending'`, `file_url=null`), mengunggah ke Cloudinary privat (`bridge/cvs/{cvId}/{randomName}`), menyimpan key opaque di `file_url` (tidak pernah dikirim ke frontend), lalu enqueue `parse_cv` dengan `idempotencyKey` deterministik `parse_cv_{cvId}_{sha256(file)}` dan payload `{ cvId, fileKey, uploadHash }`. Respons `202 { task_id, cv_id }`. Bila storage/antrean gagal → `503 INTERNAL_ERROR` dan baris/berkas dibersihkan. Dikenai rate limit per pengguna `cv_upload_rl:{userId}` (`10` permintaan/`900` detik secara default). |
+| `GET /api/v1/cvs/{id}/file` | Signed URL berumur pendek (`{ url, expires_at }`, TTL `SIGNED_URL_TTL_SECONDS`) untuk pemilik CV atau HR pelamar pada lowongan perusahaan terkait; pengguna lain → `403`. |
+| `GET /api/v1/tasks/{taskId}` | Status tugas `parse_cv` (`pending/processing/success/failed`) hanya untuk pemilik tugas (atau admin). |
+
 ## Environment
 
 | Variabel | Default | Keterangan |
@@ -131,6 +141,8 @@ Skema database `jobs` dilengkapi pada migrasi `20261229183000_jobs_search_and_co
 | `AUTH_RATE_LIMIT_WINDOW_SECONDS` | `900` | Jendela fixed-window rate limit endpoint auth publik (detik) |
 | `PUBLIC_JOBS_RATE_LIMIT_MAX_REQUESTS` | `60` | Batas permintaan per IP untuk `GET /public/jobs` dan `/public/jobs/{id}` |
 | `PUBLIC_JOBS_RATE_LIMIT_WINDOW_SECONDS` | `60` | Jendela fixed-window rate limit lowongan publik (detik) |
+| `CV_UPLOAD_RATE_LIMIT_MAX_REQUESTS` | `10` | Batas unggah CV `POST /cvs` per pengguna |
+| `CV_UPLOAD_RATE_LIMIT_WINDOW_SECONDS` | `900` | Jendela fixed-window rate limit unggah CV (detik) |
 | `BREVO_API_KEY` / `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | (opsional) / - / `Bridge` | Kredensial & identitas pengirim Brevo (`packages/notifications`) |
 | `BREVO_API_URL` / `EMAIL_SEND_TIMEOUT_MS` | `https://api.brevo.com/v3/smtp/email` / `10000` | Endpoint & timeout HTTP API Brevo |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASSWORD` | (opsional) | Alternatif SMTP Brevo; bila `SMTP_HOST` diisi menggantikan HTTP API |

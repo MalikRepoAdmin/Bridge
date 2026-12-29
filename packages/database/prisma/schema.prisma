@@ -330,22 +330,23 @@ model SeekerSkill {
 // ---------- CV & Claim Guard ----------
 
 model Cv {
-  id          String                       @id @default(uuid()) @db.Uuid
-  seekerId    String                       @map("seeker_id") @db.Uuid
-  source      CvSource
-  fileUrl     String?                      @map("file_url")
-  parsedData  Json?                        @map("parsed_data") @db.JsonB
-  parseStatus ParseStatus                  @default(pending) @map("parse_status")
-  embedding   Unsupported("vector(1536)")?
-  createdAt   DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
-  deletedAt   DateTime?                    @map("deleted_at") @db.Timestamptz(6)
+  id                    String                       @id @default(uuid()) @db.Uuid
+  seekerId              String                       @map("seeker_id") @db.Uuid
+  source                CvSource
+  fileUrl               String?                      @map("file_url")
+  parsedData            Json?                        @map("parsed_data") @db.JsonB
+  parseStatus           ParseStatus                  @default(pending) @map("parse_status")
+  embedding             Unsupported("vector(1536)")?
+  embeddingModelVersion String?                      @map("embedding_model_version") @db.VarChar(255)
+  createdAt             DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt             DateTime?                    @map("deleted_at") @db.Timestamptz(6)
 
   seeker            SeekerProfile      @relation(fields: [seekerId], references: [id], onDelete: Cascade)
   applications      Application[]
   claims            CvClaim[]
   applicationDrafts ApplicationDraft[]
 
-  @@index([seekerId])
+  @@index([seekerId, deletedAt])
   @@map("cvs")
 }
 

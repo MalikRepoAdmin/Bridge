@@ -1336,6 +1336,18 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          description: INTERNAL_ERROR — layanan penyimpanan atau antrean sedang tidak tersedia (coba lagi).
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: ./schemas/error.schema.json
       security:
       - cookieAuth: []
       parameters:
