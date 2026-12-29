@@ -33,3 +33,38 @@ export function buildLoginFailureKey(email: string, ipAddress: string): string {
   const normalizedIp = ipAddress.trim() || 'unknown';
   return `${LOGIN_FAILURE_KEY_PREFIX}:${normalizedEmail}:${normalizedIp}`;
 }
+
+export const AUTH_RATE_LIMIT_KEY_PREFIX = 'auth_rl';
+export const DEFAULT_AUTH_RATE_LIMIT_MAX_REQUESTS = 5;
+export const DEFAULT_AUTH_RATE_LIMIT_WINDOW_SECONDS = 900;
+
+/** Scope rate limit umum endpoint auth publik (TRD-01 §6). */
+export type AuthRateLimitScope = 'register' | 'password_forgot' | 'password_reset';
+
+export interface AuthRateLimitDecision {
+  allowed: boolean;
+  limit: number;
+  remaining: number;
+  /** Waktu (UTC) saat jendela rate limit berakhir. */
+  resetAt: Date;
+  /** Sisa waktu jendela/blokir dalam detik (minimal 1). */
+  retryAfterSeconds: number;
+}
+
+/**
+ * Port rate limit umum endpoint auth (`/register`, `/password/forgot`,
+ * `/password/reset`) untuk mencegah abuse (TRD-01 §6, NFR-SEC-05).
+ * Adapter konkret (Redis) disambungkan oleh aplikasi sesuai SRS §2.7.4 #3.
+ */
+export interface AuthRateLimiter {
+  consume(scope: AuthRateLimitScope, ipAddress: string): Promise<AuthRateLimitDecision>;
+}
+
+/**
+ * Kunci Redis fixed-window per endpoint & IP: `auth_rl:{scope}:{ip}`.
+ * Scope terpisah agar limit `/register` tidak memblokir `/password/forgot`.
+ */
+export function buildAuthRateLimitKey(scope: AuthRateLimitScope, ipAddress: string): string {
+  const normalizedIp = ipAddress.trim() || 'unknown';
+  return `${AUTH_RATE_LIMIT_KEY_PREFIX}:${scope}:${normalizedIp}`;
+}

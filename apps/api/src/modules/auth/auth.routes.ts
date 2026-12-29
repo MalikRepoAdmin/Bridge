@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { Request } from 'express';
+import type { Request, RequestHandler } from 'express';
 import type { AppEnv } from '@bridge/config';
 import { AppError } from '@bridge/shared';
 import {
@@ -7,6 +7,7 @@ import {
   LoginSchema,
   RegisterSchema,
   ResetPasswordSchema,
+  type AuthRateLimiter,
   type AuthService,
   type ForgotPasswordInput,
   type LoginInput,
@@ -14,16 +15,40 @@ import {
   type ResetPasswordInput,
 } from '@bridge/auth';
 import { validate } from '../../http/middleware/validate.js';
+import { createAuthRateLimitMiddleware } from '../../http/middleware/auth-rate-limit.js';
 import { createAuthenticate } from '../../http/middleware/authenticate.js';
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from './cookies.js';
 
 type Validated<T> = { validated?: { body?: T } };
 
-export function createAuthRouter(authService: AuthService, env: AppEnv): Router {
+export interface AuthRouterOptions {
+  authRateLimiter?: AuthRateLimiter;
+}
+
+export function createAuthRouter(
+  authService: AuthService,
+  env: AppEnv,
+  options: AuthRouterOptions = {},
+): Router {
   const router = Router();
   const authenticate = createAuthenticate(authService);
+  const passThrough: RequestHandler = (_req, _res, next) => next();
+  const limiter = options.authRateLimiter;
+  const registerRateLimit = limiter
+    ? createAuthRateLimitMiddleware(limiter, 'register')
+    : passThrough;
+  const forgotRateLimit = limiter
+    ? createAuthRateLimitMiddleware(limiter, 'password_forgot')
+    : passThrough;
+  const resetRateLimit = limiter
+    ? createAuthRateLimitMiddleware(limiter, 'password_reset')
+    : passThrough;
 
-  router.post('/register', validate({ body: RegisterSchema }), async (req, res, next) => {
+  router.post(
+    '/register',
+    registerRateLimit,
+    validate({ body: RegisterSchema }),
+    async (req, res, next) => {
     try {
       const body = (req as Request & Validated<RegisterInput>).validated?.body;
       if (!body) {
@@ -57,6 +82,7 @@ export function createAuthRouter(authService: AuthService, env: AppEnv): Router 
 
   router.post(
     '/password/forgot',
+    forgotRateLimit,
     validate({ body: ForgotPasswordSchema }),
     async (req, res, next) => {
       try {
@@ -77,6 +103,7 @@ export function createAuthRouter(authService: AuthService, env: AppEnv): Router 
 
   router.post(
     '/password/reset',
+    resetRateLimit,
     validate({ body: ResetPasswordSchema }),
     async (req, res, next) => {
       try {
