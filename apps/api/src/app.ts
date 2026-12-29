@@ -24,6 +24,7 @@ import {
   type LoginRateLimiter,
 } from '@bridge/auth';
 import { createAuditService, type AuditRecorder } from '@bridge/core/audit';
+import { createProfilesService, type ProfilesService } from '@bridge/core/profiles';
 import { createDatabaseClient, type DatabaseClient } from '@bridge/database';
 import {
   createEmailProviderFromEnv,
@@ -55,6 +56,9 @@ import { createPrismaAuditRepository } from './modules/audit/prisma-repository.j
 import { createTasksRouter } from './modules/tasks/tasks.routes.js';
 import { createNotificationsRouter } from './modules/notifications/notifications.routes.js';
 import { createRedisEmailDedupeStore } from './modules/notifications/redis-email-dedupe-store.js';
+import { createProfilesRouter } from './modules/profiles/profiles.routes.js';
+import { createPrismaProfilesRepository } from './modules/profiles/prisma-repository.js';
+import { createTriggeredCompanyVerificationNotifier } from './modules/profiles/notification-adapter.js';
 import { createApiAlertManager } from './observability/alerts.js';
 
 export function createLogger(env: AppEnv, destination?: DestinationStream): Logger {
@@ -111,6 +115,7 @@ export function createNotificationLogger(logger: Logger): NotificationLogger {
 export interface CreateAppDependencies {
   authService?: AuthService;
   auditService?: AuditRecorder;
+  profilesService?: ProfilesService;
   loginRateLimiter?: LoginRateLimiter;
   authRateLimiter?: AuthRateLimiter;
   notificationService?: NotificationPort;
@@ -257,9 +262,24 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
   };
 
   let authService = deps.authService;
+  let auditService = deps.auditService;
+  const getAuditService = (): AuditRecorder =>
+    (auditService ??= createAuditService(createPrismaAuditRepository(getPrisma())));
+
+  const profilesService: ProfilesService =
+    deps.profilesService ??
+    createProfilesService(createPrismaProfilesRepository(getPrisma), {
+      audit: {
+        record: (input) => getAuditService().record(input),
+      },
+      notifications: createTriggeredCompanyVerificationNotifier(
+        getNotificationService,
+        createNotificationLogger(logger),
+      ),
+      frontendUrl: env.FRONTEND_URL,
+    });
+
   if (!authService) {
-    const auditService =
-      deps.auditService ?? createAuditService(createPrismaAuditRepository(getPrisma()));
     const loginRateLimiter =
       deps.loginRateLimiter ??
       createRedisLoginRateLimiter({
@@ -281,9 +301,10 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
       jwtSecret: env.JWT_SECRET,
       accessTokenTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
       refreshTokenTtlSeconds: env.REFRESH_TOKEN_TTL_SECONDS,
-      audit: auditService,
+      audit: getAuditService(),
       rateLimiter: loginRateLimiter,
       notifications: getNotificationService(),
+      profileInitializer: profilesService,
       frontendUrl: env.FRONTEND_URL,
       passwordResetTokenTtlSeconds: env.PASSWORD_RESET_TOKEN_TTL_SECONDS,
     });
@@ -332,7 +353,8 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
       logger: createTaskLogger(logger),
     });
   app.use('/api/v1/tasks', createTasksRouter(taskQueue, authService));
-  // Modul berikutnya dipasang di sini: /me, /jobs, dst.
+  app.use('/api/v1', createProfilesRouter(profilesService, authService));
+  // Modul berikutnya dipasang di sini: /jobs, dst.
 
   // 8. 404 dan error handler harus didaftarkan paling akhir.
   app.use(notFoundHandler);

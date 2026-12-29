@@ -21,7 +21,13 @@ import {
   signAccessToken,
   verifyAccessToken,
 } from './tokens.js';
-import type { AuthRepository, AuthSession, PublicUser, UserRecord } from './types.js';
+import type {
+  AuthRepository,
+  AuthSession,
+  ProfileInitializer,
+  PublicUser,
+  UserRecord,
+} from './types.js';
 
 export const DEFAULT_FRONTEND_URL = 'http://localhost:5173';
 export const DEFAULT_PASSWORD_RESET_TOKEN_TTL_SECONDS = 1800;
@@ -39,6 +45,7 @@ export interface AuthServiceConfig {
   audit?: AuditRecorder;
   rateLimiter?: LoginRateLimiter;
   notifications?: NotificationPort;
+  profileInitializer?: ProfileInitializer;
   frontendUrl?: string;
   passwordResetTokenTtlSeconds?: number;
   now?: () => Date;
@@ -193,6 +200,18 @@ export function createAuthService(repository: AuthRepository, config: AuthServic
         role: input.role,
         consentAt: now(),
       });
+
+      if (config.profileInitializer) {
+        try {
+          await config.profileInitializer.initializeProfileForUser({
+            id: user.id,
+            email: user.email,
+            role: user.role,
+          });
+        } catch {
+          // Pembuatan profil kosong tidak boleh menggagalkan registrasi akun (TRD-01 §5.1).
+        }
+      }
 
       const baseUrl = (config.frontendUrl ?? DEFAULT_FRONTEND_URL).replace(/\/+$/, '');
       await sendNotificationSafely({

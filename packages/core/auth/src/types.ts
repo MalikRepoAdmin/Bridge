@@ -6,6 +6,19 @@ export interface PublicUser {
   role: UserRole;
 }
 
+/**
+ * Antarmuka pembuatan profil kosong saat registrasi (TRD-01 §5.1 langkah 4).
+ * Diimplementasikan modul `profiles` dan disambungkan di lapisan aplikasi agar
+ * modul core tetap bebas ketergantungan adapter.
+ */
+export interface ProfileInitializer {
+  initializeProfileForUser(user: {
+    id: string;
+    email: string;
+    role: UserRole;
+  }): Promise<void>;
+}
+
 export interface UserRecord {
   id: string;
   email: string;

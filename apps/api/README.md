@@ -71,6 +71,26 @@ Notifikasi email (`channel='email'`) tidak diekspos ke frontend. Pemicu in-app u
 - Rate limit umum (`POST /api/v1/auth/register`, `/auth/password/forgot`, `/auth/password/reset`): fixed-window per endpoint dan IP pada kunci Redis `auth_rl:{scope}:{ip}` dengan default **5 permintaan / 15 menit** (`AUTH_RATE_LIMIT_MAX_REQUESTS`, `AUTH_RATE_LIMIT_WINDOW_SECONDS`). Scope terpisah per endpoint sehingga limit `/register` tidak memblokir `/password/forgot`. Permintaan melebihi batas → `429 RATE_LIMITED` (`details[0]`: `field=scope`, `code=AUTH_RATE_LIMITED`, `reset_at`) + header `Retry-After` sesuai OpenAPI `RateLimited`. Permintaan dihitung sebelum validasi Zod (termasuk respons 422) untuk mencegah abuse.
 - Di lingkungan `NODE_ENV=test`, default memakai limiter in-memory agar pengujian tidak bergantung Redis; runtime (`development`/`production`) dan `apps/api/src/index.ts` memakai adapter Redis (`createRedisAuthRateLimiter`).
 
+## Profil, katalog skill, visibilitas & verifikasi perusahaan (T-PRF-01..05, TRD-02)
+
+Modul bisnis `@bridge/core/profiles` (`packages/core/profiles`) menangani logika profil dan verifikasi; adapter Prisma berada di `apps/api/src/modules/profiles/prisma-repository.ts`. Semua endpoint `/me/*` memakai `user_id` dari token dan memerlukan peran `seeker`; endpoint `/company*` memerlukan `employer`; endpoint `/admin/*` memerlukan `admin`; `/skills` terbuka untuk pengguna terautentikasi.
+
+| Metode & Path | Keterangan |
+|---|---|
+| `GET, PUT /api/v1/me/profile` | Lihat/ubah profil pencari kerja; `PUT` membuat profil bila belum ada dan tidak pernah mengubah `is_searchable`. |
+| `GET, POST /api/v1/me/educations`, `PUT, DELETE /api/v1/me/educations/{id}` | CRUD pendidikan dengan otorisasi pemilik (`403`) dan validasi rentang tanggal (`422`). |
+| `GET, POST /api/v1/me/experiences`, `PUT, DELETE /api/v1/me/experiences/{id}` | CRUD pengalaman; `end_date: null` berarti masih bekerja. |
+| `GET, POST /api/v1/me/certifications`, `PUT, DELETE /api/v1/me/certifications/{id}` | CRUD sertifikasi dengan tanggal terbit/kedaluwarsa opsional. |
+| `PUT /api/v1/me/skills` | Ganti seluruh keterampilan secara transaksional (`{ skills: [{ skill_id, level?, years? }] }`), `level` 1–5, `years >= 0`, tanpa duplikat. |
+| `PATCH /api/v1/me/visibility` | Atur `{ is_searchable: boolean }` (default `false`); perubahan dicatat ke audit `profile.visibility_changed` dengan nilai lama & baru. |
+| `GET /api/v1/skills?q=&page=&limit=` | Cari katalog skill (nama/kategori, case-insensitive) dengan paginasi; default limit 20. |
+| `POST /api/v1/admin/skills`, `PATCH /api/v1/admin/skills/{id}`, `DELETE /api/v1/admin/skills/{id}` | Kelola katalog skill admin; nama unik case-insensitive (`409`), hapus ditolak `409` bila dipakai `seeker_skills`/`job_skills`. |
+| `GET, PUT /api/v1/company`, `POST /api/v1/company/verification` | Profil perusahaan (satu per employer) dan pengajuan verifikasi (`pending`; `409` bila sudah `verified`; `422` bila nama perusahaan kosong). |
+| `GET /api/v1/admin/verifications?status=&page=&limit=`, `PATCH /api/v1/admin/verifications/{companyId}` | Antrean verifikasi dan keputusan `verified`/`rejected` (`reason?`); setiap keputusan mencatat audit `company.verification_decided` serta mengirim notifikasi in-app + email `company_verification` ke pemilik perusahaan. |
+| `GET /api/v1/seekers/{id}` | Akses HR (employer) hanya untuk kandidat yang melamar ke lowongan perusahaannya atau profil `is_searchable=true` (FR-PRF-13, AC-04). |
+
+Saat registrasi berhasil, `authService.register()` memanggil `initializeProfileForUser()` untuk membuat profil kosong (`seeker_profiles` atau `companies`) sesuai TRD-01 §5.1 langkah 4; kegagalan inisialisasi tidak menggagalkan registrasi.
+
 ## Environment
 
 | Variabel | Default | Keterangan |
