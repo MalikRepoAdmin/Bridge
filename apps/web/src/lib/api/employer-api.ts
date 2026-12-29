@@ -3,8 +3,10 @@ import type { components } from "@/lib/api/openapi";
 import { IS_MOCK_MODE } from "@/lib/env";
 import {
   useMockStore,
+  type ApplicationStage,
   type MockCompanyProfile,
   type MockEmployerJobDraft,
+  type MockHrCandidateDetail,
 } from "@/mocks/mockStore";
 
 type Company = components["schemas"]["Company"];
@@ -119,4 +121,41 @@ export async function submitCompanyVerificationApi(input: {
     note: input.note?.trim() || undefined,
     submittedAt: new Date().toISOString(),
   });
+}
+
+export async function fetchJobCandidatesApi(jobId: string): Promise<MockHrCandidateDetail[]> {
+  if (IS_MOCK_MODE) {
+    return useMockStore.getState().hrCandidates;
+  }
+  await apiClient.get(`/jobs/${encodeURIComponent(jobId)}/candidates`);
+  return useMockStore.getState().hrCandidates;
+}
+
+export async function updateApplicantStatusApi(params: {
+  applicationId: string;
+  candidateId: string;
+  status: ApplicationStage;
+  note: string;
+}): Promise<void> {
+  if (!IS_MOCK_MODE) {
+    await apiClient.patch(`/applications/${encodeURIComponent(params.applicationId)}/status`, {
+      status: params.status,
+      note: params.note,
+    });
+  }
+  useMockStore
+    .getState()
+    .updateCandidateDecision(params.candidateId, params.status, params.note);
+}
+
+export async function rematchCandidateApi(params: {
+  jobId: string;
+  candidateId: string;
+}): Promise<void> {
+  if (!IS_MOCK_MODE) {
+    await apiClient.post(`/jobs/${encodeURIComponent(params.jobId)}/rematch`);
+  } else {
+    await new Promise((resolve) => window.setTimeout(resolve, 450));
+  }
+  useMockStore.getState().rematchCandidate(params.candidateId);
 }
