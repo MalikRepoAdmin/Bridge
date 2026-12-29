@@ -1,5 +1,6 @@
 import { UnrecoverableError, Worker } from 'bullmq';
 import {
+  AiClientError,
   AppError,
   aiUsageLogFields,
   sanitizeAiUsageRecord,
@@ -72,10 +73,22 @@ function extractErrorCode(err: unknown): string {
  * diubah menjadi `UnrecoverableError` agar BullMQ tidak mengulanginya.
  * 408/429 tetap dianggap sementara dan di-retry.
  */
-function normalizeTaskError(err: unknown): Error {
+export function normalizeTaskError(err: unknown): Error {
   if (err instanceof Error) {
     if (isUnrecoverableError(err)) {
       return err;
+    }
+
+    // Galat permanen dari klien AI (mis. 422 AI_OUTPUT_INVALID, 401/403 token
+    // layanan, 4xx lain) tidak boleh di-retry sebagai error transport.
+    if (err instanceof AiClientError && err.classification === 'permanent') {
+      const unrecoverable = new UnrecoverableError(err.message) as UnrecoverableError & {
+        code?: string;
+        cause?: unknown;
+      };
+      unrecoverable.code = err.code;
+      unrecoverable.cause = err;
+      return unrecoverable;
     }
 
     if (

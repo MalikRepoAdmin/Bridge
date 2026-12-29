@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { TaskQueuePort } from '@bridge/shared';
+import {
+  AiClientConfigError,
+  AiOutputInvalidError,
+  AiUnavailableError,
+  type TaskQueuePort,
+} from '@bridge/shared';
 import {
   DEAD_LETTER_QUEUE_NAME,
   InvalidTaskIdError,
@@ -22,6 +27,7 @@ import {
   isJobName,
   isUnrecoverableError,
   mapJobStateToTaskStatus,
+  normalizeTaskError,
   resolveTaskId,
   resolveTaskPolicy,
   toBullJobOptions,
@@ -201,6 +207,29 @@ describe('T-ARC-06 pemetaan state BullMQ, error permanen, timeout, lazy queue', 
     const byName = new Error('permanen');
     byName.name = 'UnrecoverableError';
     expect(isUnrecoverableError(byName)).toBe(true);
+  });
+
+  it('normalizeTaskError memetakan AiClientError permanen ke UnrecoverableError, transient tetap layak retry', () => {
+    const outputInvalid = new AiOutputInvalidError('Keluaran tidak sesuai skema', {
+      requestId: 'req-ai-invalid',
+    });
+    const normalizedInvalid = normalizeTaskError(outputInvalid);
+    expect(normalizedInvalid).toBeInstanceOf(UnrecoverableError);
+    expect(normalizedInvalid).not.toBe(outputInvalid);
+    expect(normalizedInvalid).toMatchObject({
+      code: 'AI_OUTPUT_INVALID',
+      cause: outputInvalid,
+    });
+
+    const configError = new AiClientConfigError('SERVICE_TOKEN belum diisi');
+    const normalizedConfig = normalizeTaskError(configError);
+    expect(normalizedConfig).toBeInstanceOf(UnrecoverableError);
+    expect(normalizedConfig).toMatchObject({ code: 'INTERNAL_ERROR', cause: configError });
+
+    const unavailable = new AiUnavailableError('Layanan AI sedang tidak tersedia.', {
+      requestId: 'req-ai-down',
+    });
+    expect(normalizeTaskError(unavailable)).toBe(unavailable);
   });
 
   it('executeWithTimeout mengembalikan hasil atau melempar TaskTimeoutError + abort sinyal', async () => {
