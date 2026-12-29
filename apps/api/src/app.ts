@@ -14,6 +14,7 @@ import {
   AppError,
   MetricsRegistry,
   type EmailDeliveryOutbox,
+  type FileStorage,
   type NotificationPort,
   type TaskQueuePort,
 } from '@bridge/shared';
@@ -24,6 +25,7 @@ import {
   type LoginRateLimiter,
 } from '@bridge/auth';
 import { createAuditService, type AuditRecorder } from '@bridge/core/audit';
+import { createCvService, type CvService, type CvUploadRateLimiter } from '@bridge/core/cv';
 import { createJobsService, type JobsService, type PublicJobsRateLimiter } from '@bridge/core/jobs';
 import { createProfilesService, type ProfilesService } from '@bridge/core/profiles';
 import { createDatabaseClient, type DatabaseClient } from '@bridge/database';
@@ -41,6 +43,7 @@ import {
   createLazyTaskQueue,
   type TaskLogger,
 } from '@bridge/queue';
+import { createCloudinaryStorageFromEnv } from '@bridge/storage';
 import { requestIdMiddleware } from './http/middleware/request-id.js';
 import { notFoundHandler } from './http/middleware/not-found.js';
 import { errorHandler } from './http/middleware/error-handler.js';
@@ -64,6 +67,10 @@ import { createJobsRouter } from './modules/jobs/jobs.routes.js';
 import { createPrismaJobsRepository } from './modules/jobs/prisma-repository.js';
 import { createInMemoryPublicJobsRateLimiter } from './modules/jobs/in-memory-public-jobs-rate-limiter.js';
 import { createRedisPublicJobsRateLimiter } from './modules/jobs/redis-public-jobs-rate-limiter.js';
+import { createCvRouter } from './modules/cv/cv.routes.js';
+import { createPrismaCvRepository } from './modules/cv/prisma-repository.js';
+import { createInMemoryCvUploadRateLimiter } from './modules/cv/in-memory-cv-rate-limiter.js';
+import { createRedisCvUploadRateLimiter } from './modules/cv/redis-cv-rate-limiter.js';
 import { createApiAlertManager } from './observability/alerts.js';
 
 export function createLogger(env: AppEnv, destination?: DestinationStream): Logger {
@@ -122,9 +129,12 @@ export interface CreateAppDependencies {
   auditService?: AuditRecorder;
   profilesService?: ProfilesService;
   jobsService?: JobsService;
+  cvService?: CvService;
+  cvStorage?: FileStorage;
   loginRateLimiter?: LoginRateLimiter;
   authRateLimiter?: AuthRateLimiter;
   publicJobsRateLimiter?: PublicJobsRateLimiter;
+  cvUploadRateLimiter?: CvUploadRateLimiter;
   notificationService?: NotificationPort;
   inAppNotificationService?: InAppNotificationService;
   emailOutbox?: EmailDeliveryOutbox;
@@ -381,6 +391,52 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
             );
           },
         }));
+  const cvUploadRateLimiter =
+    deps.cvUploadRateLimiter ??
+    (env.NODE_ENV === 'test'
+      ? createInMemoryCvUploadRateLimiter({
+          maxRequests: env.CV_UPLOAD_RATE_LIMIT_MAX_REQUESTS,
+          windowSeconds: env.CV_UPLOAD_RATE_LIMIT_WINDOW_SECONDS,
+        })
+      : createRedisCvUploadRateLimiter({
+          redisUrl: env.REDIS_URL,
+          maxRequests: env.CV_UPLOAD_RATE_LIMIT_MAX_REQUESTS,
+          windowSeconds: env.CV_UPLOAD_RATE_LIMIT_WINDOW_SECONDS,
+          onError: (error) => {
+            logger.warn(
+              {
+                event: 'cv_upload_rate_limiter_error',
+                error_name: error instanceof Error ? error.name : 'UnknownError',
+                error_message: error instanceof Error ? error.message : String(error),
+              },
+              'cv_upload_rate_limiter_error',
+            );
+          },
+        }));
+  let cvStorage = deps.cvStorage;
+  const getCvStorage = (): FileStorage => {
+    cvStorage ??= createCloudinaryStorageFromEnv(env);
+    return cvStorage;
+  };
+  const lazyCvStorage: FileStorage = {
+    uploadPrivate: (buffer, meta) => getCvStorage().uploadPrivate(buffer, meta),
+    getSignedUrl: (key, ttlSec) => getCvStorage().getSignedUrl(key, ttlSec),
+    delete: (key) => getCvStorage().delete(key),
+    downloadPrivate: (key) => {
+      const storage = getCvStorage();
+      if (!storage.downloadPrivate) {
+        throw new Error('downloadPrivate tidak didukung oleh storage aktif');
+      }
+      return storage.downloadPrivate(key);
+    },
+  };
+  const cvService: CvService =
+    deps.cvService ??
+    createCvService(createPrismaCvRepository(getPrisma), {
+      storage: lazyCvStorage,
+      taskQueue,
+      signedUrlTtlSeconds: env.SIGNED_URL_TTL_SECONDS,
+    });
   const jobsService: JobsService =
     deps.jobsService ??
     createJobsService(createPrismaJobsRepository(getPrisma), {
@@ -395,6 +451,10 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     createJobsRouter(jobsService, authService, { publicJobsRateLimiter }),
   );
   app.use('/api/v1', createProfilesRouter(profilesService, authService));
+  app.use(
+    '/api/v1',
+    createCvRouter(cvService, authService, { cvUploadRateLimiter }),
+  );
   // Modul berikutnya dipasang di sini: /applications, dst.
 
   // 8. 404 dan error handler harus didaftarkan paling akhir.
