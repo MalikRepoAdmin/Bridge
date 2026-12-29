@@ -1818,6 +1818,35 @@ paths:
         description: Filter status lowongan.
       - $ref: '#/components/parameters/PageParam'
       - $ref: '#/components/parameters/LimitParam'
+  /jobs/criteria-template:
+    get:
+      operationId: getJobCriteriaTemplate
+      summary: Templat bobot awal indikator seleksi (FR-LOW-05)
+      tags:
+      - Lowongan
+      responses:
+        '200':
+          description: Templat bobot awal yang dapat diubah HR.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CriteriaTemplateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
   /jobs/{id}:
     get:
       operationId: getJob
@@ -2147,6 +2176,8 @@ paths:
                 $ref: '#/components/schemas/JobList'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
       security: []
@@ -2212,6 +2243,8 @@ paths:
                 $ref: '#/components/schemas/Job'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
       security: []
@@ -5212,6 +5245,39 @@ components:
           maximum: 100
         is_valid:
           type: boolean
+    CriteriaTemplateResponse:
+      type: object
+      required:
+      - weights
+      - criteria
+      properties:
+        weights:
+          type: object
+          additionalProperties: false
+          required:
+          - skill
+          - experience
+          - technical
+          - education
+          - certification
+          - special
+          properties:
+            skill:
+              type: number
+            experience:
+              type: number
+            technical:
+              type: number
+            education:
+              type: number
+            certification:
+              type: number
+            special:
+              type: number
+        criteria:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobCriterionInput'
     Job:
       type: object
       required:
@@ -5238,6 +5304,11 @@ components:
         salary_max: *id005
         status:
           $ref: '#/components/schemas/JobStatus'
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
         skills:
           type: array
           items:

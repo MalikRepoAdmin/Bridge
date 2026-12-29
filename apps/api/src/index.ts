@@ -3,6 +3,7 @@ import { createLazyEmailDeliveryOutbox, createLazyTaskQueue } from '@bridge/queu
 import { createApp, createLogger, createTaskLogger } from './app.js';
 import { createRedisAuthRateLimiter } from './modules/auth/redis-auth-rate-limiter.js';
 import { createRedisEmailDedupeStore } from './modules/notifications/redis-email-dedupe-store.js';
+import { createRedisPublicJobsRateLimiter } from './modules/jobs/redis-public-jobs-rate-limiter.js';
 
 const env = loadConfig();
 const logger = createLogger(env);
@@ -45,11 +46,28 @@ const authRateLimiter = createRedisAuthRateLimiter({
   },
 });
 
+const publicJobsRateLimiter = createRedisPublicJobsRateLimiter({
+  redisUrl: env.REDIS_URL,
+  maxRequests: env.PUBLIC_JOBS_RATE_LIMIT_MAX_REQUESTS,
+  windowSeconds: env.PUBLIC_JOBS_RATE_LIMIT_WINDOW_SECONDS,
+  onError: (error) => {
+    logger.warn(
+      {
+        event: 'public_jobs_rate_limiter_error',
+        error_name: error instanceof Error ? error.name : 'UnknownError',
+        error_message: error instanceof Error ? error.message : String(error),
+      },
+      'public_jobs_rate_limiter_error',
+    );
+  },
+});
+
 const app = createApp(env, {
   taskQueue,
   emailOutbox,
   emailDedupeStore,
   authRateLimiter,
+  publicJobsRateLimiter,
 });
 
 const server = app.listen(env.PORT, () => {
@@ -82,6 +100,12 @@ function shutdown(signal: NodeJS.Signals): void {
       await authRateLimiter.close();
     } catch (closeErr) {
       logger.error({ err: closeErr }, 'auth_rate_limiter_close_error');
+    }
+
+    try {
+      await publicJobsRateLimiter.close();
+    } catch (closeErr) {
+      logger.error({ err: closeErr }, 'public_jobs_rate_limiter_close_error');
     }
 
     if (err) {

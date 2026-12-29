@@ -24,7 +24,7 @@ import {
   type LoginRateLimiter,
 } from '@bridge/auth';
 import { createAuditService, type AuditRecorder } from '@bridge/core/audit';
-import { createJobsService, type JobsService } from '@bridge/core/jobs';
+import { createJobsService, type JobsService, type PublicJobsRateLimiter } from '@bridge/core/jobs';
 import { createProfilesService, type ProfilesService } from '@bridge/core/profiles';
 import { createDatabaseClient, type DatabaseClient } from '@bridge/database';
 import {
@@ -62,6 +62,8 @@ import { createPrismaProfilesRepository } from './modules/profiles/prisma-reposi
 import { createTriggeredCompanyVerificationNotifier } from './modules/profiles/notification-adapter.js';
 import { createJobsRouter } from './modules/jobs/jobs.routes.js';
 import { createPrismaJobsRepository } from './modules/jobs/prisma-repository.js';
+import { createInMemoryPublicJobsRateLimiter } from './modules/jobs/in-memory-public-jobs-rate-limiter.js';
+import { createRedisPublicJobsRateLimiter } from './modules/jobs/redis-public-jobs-rate-limiter.js';
 import { createApiAlertManager } from './observability/alerts.js';
 
 export function createLogger(env: AppEnv, destination?: DestinationStream): Logger {
@@ -122,6 +124,7 @@ export interface CreateAppDependencies {
   jobsService?: JobsService;
   loginRateLimiter?: LoginRateLimiter;
   authRateLimiter?: AuthRateLimiter;
+  publicJobsRateLimiter?: PublicJobsRateLimiter;
   notificationService?: NotificationPort;
   inAppNotificationService?: InAppNotificationService;
   emailOutbox?: EmailDeliveryOutbox;
@@ -356,6 +359,28 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
       redisUrl: env.REDIS_URL,
       logger: createTaskLogger(logger),
     });
+  const publicJobsRateLimiter =
+    deps.publicJobsRateLimiter ??
+    (env.NODE_ENV === 'test'
+      ? createInMemoryPublicJobsRateLimiter({
+          maxRequests: env.PUBLIC_JOBS_RATE_LIMIT_MAX_REQUESTS,
+          windowSeconds: env.PUBLIC_JOBS_RATE_LIMIT_WINDOW_SECONDS,
+        })
+      : createRedisPublicJobsRateLimiter({
+          redisUrl: env.REDIS_URL,
+          maxRequests: env.PUBLIC_JOBS_RATE_LIMIT_MAX_REQUESTS,
+          windowSeconds: env.PUBLIC_JOBS_RATE_LIMIT_WINDOW_SECONDS,
+          onError: (error) => {
+            logger.warn(
+              {
+                event: 'public_jobs_rate_limiter_error',
+                error_name: error instanceof Error ? error.name : 'UnknownError',
+                error_message: error instanceof Error ? error.message : String(error),
+              },
+              'public_jobs_rate_limiter_error',
+            );
+          },
+        }));
   const jobsService: JobsService =
     deps.jobsService ??
     createJobsService(createPrismaJobsRepository(getPrisma), {
@@ -365,7 +390,10 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
       taskQueue,
     });
   app.use('/api/v1/tasks', createTasksRouter(taskQueue, authService));
-  app.use('/api/v1', createJobsRouter(jobsService, authService));
+  app.use(
+    '/api/v1',
+    createJobsRouter(jobsService, authService, { publicJobsRateLimiter }),
+  );
   app.use('/api/v1', createProfilesRouter(profilesService, authService));
   // Modul berikutnya dipasang di sini: /applications, dst.
 

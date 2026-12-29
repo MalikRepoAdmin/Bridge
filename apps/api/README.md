@@ -65,6 +65,10 @@ Notifikasi email (`channel='email'`) tidak diekspos ke frontend. Pemicu in-app u
 - Pengiriman email pada aplikasi berjalan asinkron melalui outbox Redis/BullMQ `bridge-email` (`createLazyEmailDeliveryOutbox`) dan diproses worker `apps/worker`. `sendEmail()` menyimpan baris `notifications(channel='email', status='pending')` lalu enqueue job dan langsung kembali; worker memperbarui `sent`/`failed` dengan retry singkat (`EMAIL_OUTBOX_RETRY_ATTEMPTS`, exponential backoff `EMAIL_OUTBOX_RETRY_BACKOFF_MS`).
 - Dedupe berbasis `idempotencyKey` memakai Redis `SET NX EX` (`createRedisEmailDedupeStore`, jendela `EMAIL_DEDUPE_WINDOW_SECONDS`, default 60 dtk) sehingga event yang sama tidak mengirim email ganda; bila Redis bermasalah dedupe bersifat fail-open.
 
+## Rate limit endpoint lowongan publik (TRD-04 §5.7)
+
+- `GET /api/v1/public/jobs` (scope `search`) dan `GET /api/v1/public/jobs/{id}` (scope `detail`) memakai fixed-window per IP pada kunci Redis `public_jobs_rl:{scope}:{ip}` dengan default **60 permintaan / 60 detik** (`PUBLIC_JOBS_RATE_LIMIT_MAX_REQUESTS`, `PUBLIC_JOBS_RATE_LIMIT_WINDOW_SECONDS`). Melebihi batas → `429 RATE_LIMITED` (`details[0]`: `code=PUBLIC_JOBS_RATE_LIMITED`, `reset_at`) + header `Retry-After`. Di `NODE_ENV=test` default memakai limiter in-memory; runtime memakai adapter Redis.
+
 ## Rate limit endpoint auth publik (T-AUT-06 / TRD-01 §6)
 
 - Rate limit login gagal (`POST /api/v1/auth/login`): 5 kegagalan per 15 menit per akun+IP (`login_fail:{emailLower}:{ip}`) → 429 `RATE_LIMITED` dengan `Retry-After` & `details.reset_at`.
@@ -98,12 +102,13 @@ Modul bisnis `@bridge/core/jobs` (`packages/core/jobs`) menangani draf lowongan,
 | Metode & Path | Keterangan |
 |---|---|
 | `POST, GET /api/v1/jobs` | Buat draf lowongan (`201`, status `draft`); daftar lowongan milik perusahaan sendiri (`?status=draft|open|closed`, `?page=1`, `?limit=20` maks 100). |
+| `GET /api/v1/jobs/criteria-template` | Templat bobot awal indikator seleksi FR-LOW-05 (`weights` 30/25/20/10/10/5 + `criteria` siap dikirim ke `PUT /jobs/{id}/criteria`). Memerlukan peran `employer`. |
 | `GET, PUT /api/v1/jobs/{id}` | Lihat/ubah lowongan milik sendiri (`403` bila milik employer lain, `404` bila tidak ada). Validasi rentang gaji `salary_min <= salary_max`. |
 | `PUT /api/v1/jobs/{id}/skills` | Ganti daftar skill lowongan secara transaksional (`skill_id`, `is_required`, `min_level` nullable 1–5). Respons berupa `Job` lengkap. |
 | `PUT /api/v1/jobs/{id}/criteria` | Ganti indikator & bobot (`type`, `description`, `weight` 0–100 desimal 2 angka, `is_mandatory`). Respons `{ criteria, total_weight, is_valid }`; draf boleh tersimpan walau total != 100. Bobot awal FR-LOW-05 tersedia sebagai `DEFAULT_CRITERIA_WEIGHTS` (`skill 30, experience 25, technical 20, education 10, special 10, certification 5`). Pada lowongan `open`, total wajib 100 (`422 WEIGHT_TOTAL_NOT_100`), perubahan dicatat audit `job.criteria_changed` dan memicu task `match` (`trigger: hr_request`). |
 | `POST /api/v1/jobs/{id}/publish` | Validasi lengkap FR-LOW-06/07 (perusahaan `verified`, total bobot 100, judul/tanggung jawab/kualifikasi/lokasi atau remote/jenis pekerjaan terisi, minimal 1 indikator, minimal 1 skill wajib). Gagal → `422` dengan seluruh alasan dan lowongan tetap `draft`; sudah `open`/`closed` → `409`. Sukses → `200 { id, status: 'open', embedding_status: 'processing' }`, audit `job.published`, serta enqueue task `embed_job`, `assess_job_risk` (`trigger: publish`), dan `match` (`trigger: job_published`). |
-| `GET /api/v1/public/jobs` | Publik tanpa login. Hanya lowongan `status='open'`. Filter `q` (full-text PostgreSQL `search_vector @@ plainto_tsquery('simple', q)` + fallback ILIKE judul/kualifikasi), `location` (ILIKE), `job_type`, `salary_min`/`salary_max` (overlap rentang; lowongan tanpa gaji tersaring bila filter gaji dipakai), `is_remote`, paginasi `page`/`limit` (default 20, maks 50). |
-| `GET /api/v1/public/jobs/{id}` | Publik tanpa login. Detail lowongan `open` lengkap dengan skills & criteria; draf/closed → `404`; `embedding` tidak pernah dikirim. |
+| `GET /api/v1/public/jobs` | Publik tanpa login. Hanya lowongan `status='open'`. Filter `q` (full-text PostgreSQL `search_vector @@ plainto_tsquery('simple', q)` + fallback ILIKE judul/kualifikasi), `location` (ILIKE), `job_type`, `salary_min`/`salary_max` (overlap rentang; lowongan tanpa gaji tersaring bila filter gaji dipakai), `is_remote`, paginasi `page`/`limit` (default 20, maks 50). Dikenai rate limit per IP. |
+| `GET /api/v1/public/jobs/{id}` | Publik tanpa login. Detail lowongan `open` lengkap dengan skills & criteria; draf/closed → `404`; `embedding` tidak pernah dikirim. Dikenai rate limit per IP. |
 
 Skema database `jobs` dilengkapi pada migrasi `20261229183000_jobs_search_and_columns`: kolom `embedding_model_version`, `updated_at`, generated column `search_vector` (`tsvector`) + index GIN `idx_jobs_search_vector`, index katalog `jobs_status_created_at_idx`, verifikasi `is_remote`, index HNSW `idx_jobs_embedding`, serta CHECK gaji/level/bobot.
 
@@ -124,6 +129,8 @@ Skema database `jobs` dilengkapi pada migrasi `20261229183000_jobs_search_and_co
 | `PASSWORD_RESET_TOKEN_TTL_SECONDS` | `1800` | Umur token reset kata sandi (maks 86400) |
 | `AUTH_RATE_LIMIT_MAX_REQUESTS` | `5` | Batas permintaan per endpoint auth publik per IP (`register`, `password_forgot`, `password_reset`) |
 | `AUTH_RATE_LIMIT_WINDOW_SECONDS` | `900` | Jendela fixed-window rate limit endpoint auth publik (detik) |
+| `PUBLIC_JOBS_RATE_LIMIT_MAX_REQUESTS` | `60` | Batas permintaan per IP untuk `GET /public/jobs` dan `/public/jobs/{id}` |
+| `PUBLIC_JOBS_RATE_LIMIT_WINDOW_SECONDS` | `60` | Jendela fixed-window rate limit lowongan publik (detik) |
 | `BREVO_API_KEY` / `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | (opsional) / - / `Bridge` | Kredensial & identitas pengirim Brevo (`packages/notifications`) |
 | `BREVO_API_URL` / `EMAIL_SEND_TIMEOUT_MS` | `https://api.brevo.com/v3/smtp/email` / `10000` | Endpoint & timeout HTTP API Brevo |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASSWORD` | (opsional) | Alternatif SMTP Brevo; bila `SMTP_HOST` diisi menggantikan HTTP API |

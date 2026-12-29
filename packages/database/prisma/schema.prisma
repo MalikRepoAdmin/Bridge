@@ -400,6 +400,7 @@ model Job {
   salaryMin        Int?                         @map("salary_min")
   salaryMax        Int?                         @map("salary_max")
   status           JobStatus                    @default(draft)
+  publishedAt      DateTime?                    @map("published_at") @db.Timestamptz(6)
   embedding        Unsupported("vector(1536)")?
   embeddingModelVersion String?                 @map("embedding_model_version") @db.VarChar(255)
   createdAt        DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)

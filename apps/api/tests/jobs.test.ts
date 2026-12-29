@@ -59,6 +59,7 @@ describe('T-LOW-02 API CRUD lowongan draf + PUT /skills + PUT /criteria (FR-LOW-
       updated_at: ctx.clock.toISOString(),
     });
     const jobId = created.body.id as string;
+    expect(created.body.published_at).toBeNull();
     expect(jobId).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
     );
@@ -166,6 +167,7 @@ describe('T-LOW-02 API CRUD lowongan draf + PUT /skills + PUT /criteria (FR-LOW-
       .set('Cookie', auth.accessCookie);
     expect(detail.status).toBe(200);
     expect(detail.body.title).toBe('Backend Engineer');
+    expect(detail.body.published_at).toBeNull();
 
     const updated = await request(ctx.app)
       .put(`/api/v1/jobs/${jobId}`)
@@ -298,6 +300,40 @@ describe('T-LOW-02 API CRUD lowongan draf + PUT /skills + PUT /criteria (FR-LOW-
       .send({ skills: [] });
     expect(cleared.status).toBe(200);
     expect(cleared.body.skills).toEqual([]);
+  });
+
+  it('GET /jobs/criteria-template mengembalikan bobot awal FR-LOW-05 yang dapat langsung dipakai', async () => {
+    const { auth } = await seedJobsEmployer(ctx, 'template.low@example.com');
+    const seeker = await seedTestUser(ctx.authRepo, 'template.seeker@example.com', 'seeker');
+    const seekerAuth = await loginTestUser(ctx.app, seeker.email);
+
+    const res = await request(ctx.app)
+      .get('/api/v1/jobs/criteria-template')
+      .set('Cookie', auth.accessCookie);
+    expect(res.status).toBe(200);
+    expect(res.body.weights).toEqual({
+      skill: 30,
+      experience: 25,
+      technical: 20,
+      education: 10,
+      special: 10,
+      certification: 5,
+    });
+    expect(res.body.criteria).toHaveLength(6);
+    expect(
+      res.body.criteria.reduce(
+        (sum: number, item: { weight: number }) => sum + item.weight,
+        0,
+      ),
+    ).toBe(100);
+    expect(res.body.criteria.every((item: { is_mandatory: boolean }) => typeof item.is_mandatory === 'boolean')).toBe(true);
+
+    const forbidden = await request(ctx.app)
+      .get('/api/v1/jobs/criteria-template')
+      .set('Cookie', seekerAuth.accessCookie);
+    expect(forbidden.status).toBe(403);
+    const unauth = await request(ctx.app).get('/api/v1/jobs/criteria-template');
+    expect(unauth.status).toBe(401);
   });
 
   it('PUT /jobs/{id}/criteria menyimpan bobot draf walau != 100, melaporkan total & is_valid, dan memvalidasi tiap indikator', async () => {

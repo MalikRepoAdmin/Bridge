@@ -7,6 +7,7 @@ const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const schemaPath = `${packageRoot}/prisma/schema.prisma`;
 const initMigrationPath = `${packageRoot}/prisma/migrations/20261227153000_init/migration.sql`;
 const jobsMigrationPath = `${packageRoot}/prisma/migrations/20261229183000_jobs_search_and_columns/migration.sql`;
+const publishedAtMigrationPath = `${packageRoot}/prisma/migrations/20261229190000_jobs_published_at/migration.sql`;
 
 function extractModelBlock(schema: string, modelName: string): string {
   const pattern = new RegExp(`model\\s+${modelName}\\s*\\{([\\s\\S]*?)\\n\\}`);
@@ -26,6 +27,7 @@ describe('T-LOW-01 schema Prisma lowongan, job_skills, job_criteria', () => {
     assert.match(job, /\bsalaryMin\s+Int\?\s+@map\("salary_min"\)/);
     assert.match(job, /\bsalaryMax\s+Int\?\s+@map\("salary_max"\)/);
     assert.match(job, /\bstatus\s+JobStatus\s+@default\(draft\)/);
+    assert.match(job, /\bpublishedAt\s+DateTime\?\s+@map\("published_at"\)\s+@db\.Timestamptz\(6\)/);
     assert.match(job, /embedding\s+Unsupported\("vector\(1536\)"\)\?/);
     assert.match(job, /\bembeddingModelVersion\s+String\?\s+@map\("embedding_model_version"\)\s+@db\.VarChar\(255\)/);
     assert.match(job, /\bcreatedAt\s+DateTime\s+@default\(now\(\)\)\s+@map\("created_at"\)\s+@db\.Timestamptz\(6\)/);
@@ -78,5 +80,8 @@ describe('T-LOW-01 schema Prisma lowongan, job_skills, job_criteria', () => {
     assert.match(sql, /CREATE INDEX "idx_jobs_search_vector" ON "jobs" USING gin \("search_vector"\)/);
     assert.match(sql, /CREATE INDEX "jobs_status_created_at_idx" ON "jobs"\("status", "created_at" DESC\)/);
     assert.match(sql, /CREATE INDEX IF NOT EXISTS "idx_jobs_embedding" ON "jobs" USING hnsw \("embedding" vector_cosine_ops\)/);
+
+    const publishedSql = readFileSync(publishedAtMigrationPath, 'utf8');
+    assert.match(publishedSql, /ALTER TABLE "jobs" ADD COLUMN "published_at" TIMESTAMPTZ\(6\)/);
   });
 });
