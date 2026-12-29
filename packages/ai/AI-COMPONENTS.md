@@ -10,11 +10,12 @@
 
 ## Tersedia
 - Provider LLM Laravel AI dengan failover sesuai `LLM_CHAIN` dan pencatatan `model_version` dari provider yang menjawab.
+- Endpoint embedding stateless dengan `laravel/ai`; provider, model, dan dimensi diatur lewat `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, dan `EMBEDDING_DIM` (default: Gemini `gemini-embedding-2`, 1536 dimensi).
 - Middleware token layanan, health check internal, serta endpoint `POST /internal/v1/match/evaluate-indicators`.
 - Prompt/schema `indicator_scoring` berversi, validasi skema, retry, timeout per tugas, sanitasi, pembungkus data, dan verifikasi bukti.
 
 ## Belum ada
-- Implementasi konkret `EmbeddingProviderInterface` dengan `laravel/ai`.
+
 - Endpoint internal use case selain matching, `CostLogger`, dan perintah `ai:eval`.
 - Sisi TypeScript: registry alat agen, state machine HITL, status klaim, kuota, worker, Prisma.
 

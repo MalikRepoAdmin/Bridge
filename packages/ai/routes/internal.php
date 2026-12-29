@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Internal\ClaimSplitController;
+use App\Http\Controllers\Internal\EmbeddingController;
 use App\Http\Controllers\Internal\LlmTaskController;
 use App\Http\Controllers\Internal\MatchController;
 use App\Http\Middleware\VerifyServiceToken;
@@ -35,4 +36,6 @@ Route::middleware(VerifyServiceToken::class)
             ->name('internal.match.evaluate-indicators');
         Route::post('/claims/split', ClaimSplitController::class)
             ->name('internal.claims.split');
+        Route::post('/embeddings', EmbeddingController::class)
+            ->name('internal.embeddings');
     });
