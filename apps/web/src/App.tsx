@@ -6,7 +6,8 @@ import { TooltipProvider } from "@bridge/ui";
 import { GuestOnlyRoute } from "@/components/auth/guest-only-route";
 import { ProtectedRoute } from "@/components/auth/protected-route";
 import { AppShell } from "@/components/layout/app-shell";
-import { useMockStore } from "@/mocks/mockStore";
+import { AdminAgentsConsolePage } from "@/pages/admin/agents-console-page";
+import { AdminCompanyVerificationPage } from "@/pages/admin/company-verification-page";
 import { DesignSystemPreview } from "@/pages/design-system-preview";
 import { EmployerCandidatesPage } from "@/pages/employer/candidates-page";
 import { EmployerCompanyProfilePage } from "@/pages/employer/company-profile-page";
@@ -14,7 +15,6 @@ import { EmployerJobBuilderPage } from "@/pages/employer/job-builder-page";
 import { ErrorPage } from "@/pages/error-page";
 import { ForgotPasswordPage } from "@/pages/forgot-password-page";
 import { LoginPage } from "@/pages/login-page";
-import { PlaceholderPage } from "@/pages/placeholder-page";
 import { EvidenceVerifyPage } from "@/pages/public/evidence-verify-page";
 import { RegisterPage } from "@/pages/register-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
@@ -29,8 +29,6 @@ const queryClient = new QueryClient({
 });
 
 function AppRoutes() {
-  const auditCount = useMockStore((s) => s.agentAuditLogs.length);
-
   return (
     <Routes>
       {/* Sementara redirect ke /seeker/jobs — diganti Landing Page di Tahap 5 */}
@@ -73,27 +71,10 @@ function AppRoutes() {
       {/* Admin Routes */}
       <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
         <Route element={<AppShell />}>
-          <Route
-            path="/admin/console"
-            element={
-              <PlaceholderPage
-                title="Konsol Agen & HITL"
-                description="Pantau antrean persetujuan HITL, jejak alat agen, fallback aman, dan log audit."
-                stageLabel="Tahap 4"
-                mockSummary={`${auditCount} entri audit kronologis siap ditinjau (2 PENDING_APPROVAL, 1 FAILED fallback).`}
-              />
-            }
-          />
-          <Route
-            path="/admin/verifications"
-            element={
-              <PlaceholderPage
-                title="Verifikasi Perusahaan"
-                description="Tinjau pengajuan verifikasi domain dan legalitas perusahaan."
-                stageLabel="Tahap 4"
-              />
-            }
-          />
+          <Route path="/admin/console" element={<AdminAgentsConsolePage />} />
+          <Route path="/admin/agents" element={<AdminAgentsConsolePage />} />
+          <Route path="/admin/verifications" element={<AdminCompanyVerificationPage />} />
+          <Route path="/admin/verification" element={<AdminCompanyVerificationPage />} />
         </Route>
       </Route>
 
