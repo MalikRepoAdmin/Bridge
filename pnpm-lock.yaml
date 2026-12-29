@@ -35,6 +35,9 @@ importers:
       '@bridge/core/profiles':
         specifier: workspace:*
         version: link:../../packages/core/profiles
+      '@bridge/core/risk':
+        specifier: workspace:*
+        version: link:../../packages/core/risk
       '@bridge/database':
         specifier: workspace:*
         version: link:../../packages/database

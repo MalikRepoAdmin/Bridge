@@ -5,6 +5,9 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
-  }
+    ".": "./src/index.ts",
+    "./config/risk-signals": "./config/risk-signals.ts",
+    "./config/risk-signals.js": "./config/risk-signals.ts"
+  },
+  "type": "module"
 }

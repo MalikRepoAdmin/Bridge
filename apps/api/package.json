@@ -18,6 +18,7 @@
     "@bridge/core/jobs": "workspace:*",
     "@bridge/core/matching": "workspace:*",
     "@bridge/core/profiles": "workspace:*",
+    "@bridge/core/risk": "workspace:*",
     "@bridge/database": "workspace:*",
     "@bridge/notifications": "workspace:*",
     "@bridge/queue": "workspace:*",

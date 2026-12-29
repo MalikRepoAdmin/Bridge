@@ -248,8 +248,9 @@ model Company {
   verificationReason String?            @map("verification_reason")
   createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  owner User  @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
-  jobs  Job[]
+  owner              User               @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  jobs               Job[]
+  riskClarifications RiskClarification[]
 
   @@index([verificationStatus])
   @@map("companies")
@@ -415,6 +416,7 @@ model Job {
   matchResults      MatchResult[]
   matchFailures     MatchFailure[]
   riskAssessments   JobRiskAssessment[]
+  riskClarifications RiskClarification[]
   applicationDrafts ApplicationDraft[]
 
   @@index([status, companyId])
@@ -588,6 +590,23 @@ model JobRiskAssessment {
   @@index([jobId, computedAt(sort: Desc)])
   @@index([riskLevel])
   @@map("job_risk_assessments")
+}
+
+/// Klarifikasi perusahaan atas sinyal risiko lowongan (FR-GJR-05, TRD-10 §3).
+/// Dipisah dari assessment agar jejak waktu & audit tetap rapi.
+model RiskClarification {
+  id        String   @id @default(uuid()) @db.Uuid
+  jobId     String   @map("job_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  message   String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  job     Job     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, createdAt(sort: Desc)])
+  @@index([companyId, createdAt(sort: Desc)])
+  @@map("risk_clarifications")
 }
 
 // ---------- Audit ----------
