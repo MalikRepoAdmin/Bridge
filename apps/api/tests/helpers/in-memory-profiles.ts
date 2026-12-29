@@ -8,6 +8,9 @@ import {
 } from '@bridge/auth';
 import {
   createAuditService,
+  type AuditLogQueryFilters,
+  type AuditLogQueryRepository,
+  type AuditLogQueryResult,
   type AuditLogRecord,
   type AuditRecorder,
   type AuditRepository,
@@ -39,7 +42,9 @@ export const PROFILES_TEST_ENV = loadConfig({
   REFRESH_TOKEN_TTL_SECONDS: '604800',
 });
 
-export class InMemoryAuditRepository implements AuditRepository {
+export class InMemoryAuditRepository
+  implements AuditRepository, AuditLogQueryRepository
+{
   entries: AuditLogRecord[] = [];
 
   constructor(private readonly clock: () => Date = () => new Date('2026-12-29T12:00:00.000Z')) {}
@@ -56,6 +61,32 @@ export class InMemoryAuditRepository implements AuditRepository {
     };
     this.entries.push(record);
     return record;
+  }
+
+  async list(filters: AuditLogQueryFilters): Promise<AuditLogQueryResult> {
+    const filtered = this.entries
+      .filter((entry) => {
+        if (filters.userId && entry.userId !== filters.userId) return false;
+        if (filters.action && !entry.action.startsWith(filters.action)) return false;
+        if (filters.entity && entry.entity !== filters.entity) return false;
+        if (filters.entityId && entry.entityId !== filters.entityId) return false;
+        if (filters.from && entry.createdAt.getTime() < filters.from.getTime()) {
+          return false;
+        }
+        if (filters.to && entry.createdAt.getTime() > filters.to.getTime()) {
+          return false;
+        }
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id),
+      );
+    const skip = (filters.page - 1) * filters.limit;
+    return {
+      data: filtered.slice(skip, skip + filters.limit),
+      total: filtered.length,
+    };
   }
 }
 

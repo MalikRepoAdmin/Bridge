@@ -1,5 +1,8 @@
 import type { DatabaseClient, Prisma } from '@bridge/database';
 import type {
+  AuditLogQueryFilters,
+  AuditLogQueryRepository,
+  AuditLogQueryResult,
   AuditLogRecord,
   AuditMetadata,
   AuditRepository,
@@ -35,11 +38,14 @@ function toAuditLogRecord(log: PrismaAuditLogShape): AuditLogRecord {
 }
 
 /**
- * Adapter Prisma untuk port `AuditRepository` milik `packages/core/audit`.
- * Hanya menyediakan INSERT (append-only, FR-ANA-07); tidak ada update/delete.
- * Ditempatkan di `apps/api` sesuai SRS §2.7.4 #3.
+ * Adapter Prisma untuk port `AuditRepository` (tulis) dan
+ * `AuditLogQueryRepository` (baca admin) milik `packages/core/audit`.
+ * Hanya menyediakan INSERT & SELECT (append-only, FR-ANA-07); tidak ada
+ * update/delete. Ditempatkan di `apps/api` sesuai SRS §2.7.4 #3.
  */
-export function createPrismaAuditRepository(prisma: DatabaseClient): AuditRepository {
+export function createPrismaAuditRepository(
+  prisma: DatabaseClient,
+): AuditRepository & AuditLogQueryRepository {
   return {
     async create(input: CreateAuditLogInput): Promise<AuditLogRecord> {
       const data: {
@@ -61,6 +67,36 @@ export function createPrismaAuditRepository(prisma: DatabaseClient): AuditReposi
 
       const created = await prisma.auditLog.create({ data });
       return toAuditLogRecord(created);
+    },
+
+    async list(filters: AuditLogQueryFilters): Promise<AuditLogQueryResult> {
+      const where: Prisma.AuditLogWhereInput = {};
+      if (filters.userId) where.userId = filters.userId;
+      if (filters.action) where.action = { startsWith: filters.action };
+      if (filters.entity) where.entity = filters.entity;
+      if (filters.entityId) where.entityId = filters.entityId;
+      if (filters.from || filters.to) {
+        where.createdAt = {
+          ...(filters.from ? { gte: filters.from } : {}),
+          ...(filters.to ? { lte: filters.to } : {}),
+        };
+      }
+
+      const skip = (filters.page - 1) * filters.limit;
+      const [rows, total] = await Promise.all([
+        prisma.auditLog.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip,
+          take: filters.limit,
+        }),
+        prisma.auditLog.count({ where }),
+      ]);
+
+      return {
+        data: rows.map((row) => toAuditLogRecord(row as PrismaAuditLogShape)),
+        total,
+      };
     },
   };
 }

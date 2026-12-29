@@ -5,7 +5,14 @@ Modul core pencatatan audit append-only sesuai TRD-08 (§3, §3.1, §6), FR-ANA-
 ## Antarmuka publik
 
 ```ts
-import { createAuditService, type AuditRepository } from '@bridge/core/audit';
+import {
+  createAuditLogQueryService,
+  createAuditService,
+  ListAuditLogsQuerySchema,
+  type AuditLogQueryRepository,
+  type AuditLogQueryService,
+  type AuditRepository,
+} from '@bridge/core/audit';
 
 const audit = createAuditService(repository);
 
@@ -16,13 +23,26 @@ await audit.record({
   entityId: user.id, // opsional
   metadata: { status_from: 'pending', status_to: 'verified' }, // opsional
 });
+
+// Baca log audit untuk admin (FR-ANA-05, FR-ANA-07 — hanya SELECT).
+const auditQuery = createAuditLogQueryService(queryRepository);
+const page = await auditQuery.list(
+  ListAuditLogsQuerySchema.parse({ action: 'auth.login', page: 1, limit: 20 }),
+);
 ```
 
 - `action` dan `entity`: teks 1–100 karakter sesuai kolom `audit_logs` (`VarChar(100)`).
 - `userId` dan `entityId`: UUID bila diisi.
 - `metadata`: objek JSON opsional; `null` bila tidak ada detail.
-- Repository **hanya** memiliki operasi `create` (INSERT). Tidak ada operasi update/delete
-  (append-only, FR-ANA-07); penegakan tambahan ada di trigger/REVOKE PostgreSQL (T-ANA-01).
+- Repository tulis **hanya** memiliki operasi `create` (INSERT). Port baca
+  `AuditLogQueryRepository` terpisah dan hanya memiliki `list` (SELECT), tanpa
+  update/delete (append-only, FR-ANA-07); penegakan tambahan ada di trigger/REVOKE
+  PostgreSQL (T-ANA-01).
+- `createAuditService()` tetap kompatibel untuk repository tulis-saja; bila repository
+  juga mengimplementasikan `AuditLogQueryRepository`, `list()` ikut tersedia.
+- `ListAuditLogsQuerySchema` (T-ANA-03): filter `user_id` (UUID), `action` (prefix/persis),
+  `entity`, `entity_id` (UUID), `from`/`to` (ISO 8601), `page` (≥1), `limit` (1–100,
+  default 20); hasil urut `created_at DESC` dengan `meta: { page, limit, total }`.
 
 ## Katalog event minimum (FR-ANA-06)
 
