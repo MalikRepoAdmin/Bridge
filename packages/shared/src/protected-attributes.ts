@@ -79,7 +79,7 @@ const PROTECTED_STATEMENT_SOURCE =
   'usia|umur|age|berusia|status\\s*(?:pernikahan|perkawinan|kawin)|marital\\s*status|' +
   'disabilitas|disability|difabel|berkebutuhan\\s+khusus|foto|photo|born\\s+(?:on|in)|lahir\\s+(?:pada|tanggal)|' +
   '(?:saya|aku)\\s+(?:adalah\\s+)?(?:perempuan|wanita|pria|laki[\\s-]laki|non-biner|nonbinary)|' +
-  '(?:saya|aku)\\s+(?:seorang\\s+)?(?:muslim(?:ah)?|islam|kristen|katolik|hindu|buddha|budha|konghucu)|' +
+  '(?:saya|aku)\\s+(?:(?:adalah|seorang)\\s+)?(?:muslim(?:ah)?|islam|kristen|katolik|hindu|buddha|budha|konghucu)|' +
   '(?:saya|aku)\\s+(?:sudah|belum)\\s+menikah|penyandang\\s+disabilitas';
 
 /** Regex non-global untuk mendeteksi penyebutan atribut dilindungi pada teks. */

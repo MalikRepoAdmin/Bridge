@@ -133,7 +133,28 @@ Pada `SIGTERM`/`SIGINT`, worker:
 
 ## Registri handler
 
-`src/handlers.ts` (`createWorkerHandlers`) masih kosong pada tiket ini; handler
-modul bisnis (`core/cv`, `core/jobs`, `core/matching`, dst.) didaftarkan pada
-tiket modul masing-masing. Job tanpa handler terdaftar akan gagal permanen dan
-masuk `bridge-tasks-dlq` sesuai kebijakan T-ARC-06.
+`src/handlers.ts` (`createWorkerHandlers` / `createWorkerHandlersRuntime`)
+mendaftarkan seluruh 12 jenis tugas (implementasi di `src/task-handlers/`):
+
+| Job | Handler | Efek utama |
+|---|---|---|
+| `parse_cv` | `runParseCv` | unduh berkas privat → ekstrak teks PDF/DOCX lokal → `POST /internal/v1/cv/parse` → validasi skema → simpan `parsed_data` + `parse_status` (`success`/`failed`) |
+| `build_cv` | `runBuildCv` | `POST /internal/v1/cv/build` dengan profil tersanitasi → simpan draf `parsed_data` |
+| `embed_cv` | `runEmbedCv` | sanitasi teks CV → `POST /internal/v1/embeddings` (`cv`) → simpan `cvs.embedding` + `embedding_model_version` → enqueue `match` (`cv_ready`) |
+| `analyze_job` | `runAnalyzeJob` | `POST /internal/v1/jobs/analyze` → usulan deskripsi/indikator pada task (tidak menimpa lowongan) |
+| `embed_job` | `runEmbedJob` | `POST /internal/v1/embeddings` (`job`) → simpan `jobs.embedding` → enqueue `match` (`job_published`) & `assess_job_risk` (`publish`); lowongan `closed` dilewati |
+| `match` | `runMatch` | seleksi pasangan (5.1) → payload tanpa bobot & atribut dilindungi → `evaluate-indicators` per pasangan → `computeAndPersist` (5.3); kegagalan per pasangan ke `match_failures`, galat transient dilempar untuk retry |
+| `draft_cover_letter` | `runDraftCoverLetter` | `POST /internal/v1/applications/cover-letter` → teks usulan (tidak mengirim lamaran); perbarui draf bila `draftId` ada |
+| `analyze_cv` | `runAnalyzeCv` | `POST /internal/v1/assistant/cv-analysis` → hasil sementara pada task (tidak disimpan permanen) |
+| `assess_job_risk` | `runAssessJobRisk` | hitung Risk Score deterministik (`@bridge/core/risk`) → simpan `job_risk_assessments`; tanpa AI dan tidak menyentuh `match_results` |
+| `classify_claims` | `runClassifyClaims` | `POST /internal/v1/claims/split` → status LLM diabaikan, klaim baru dipaksa `UNVERIFIED_CLAIM` dan dideduplikasi |
+| `send_evidence_request` | `runSendEvidenceRequest` | kirim email referensi (Brevo) dengan token sekali pakai; DB hanya menyimpan hash token SHA-256 (berlaku 7 hari) |
+| `agent_action` | `runAgentAction` | kunci atomik `APPROVED → EXECUTING`, allowlist `send_application`/`send_evidence_request`, update state `SUCCEEDED`/`FAILED` + audit `agent.action_executed` |
+
+Semua handler memanggil `backend-ai` lewat `AiClient` (`@bridge/shared`) dengan
+`SERVICE_TOKEN`, `X-Request-ID`, timeout per tugas, dan mencatat token/biaya via
+`ctx.recordAiUsage`. Galat permanen (`4xx`/`AI_OUTPUT_INVALID`/config) menjadi
+`UnrecoverableError` dan masuk `bridge-tasks-dlq`; galat transient di-retry
+dengan backoff eksponensial sesuai T-ARC-06 (NFR-AND-02/03/04). Dependensi
+Prisma/AI/storage/antrean dibuat lazy di `createWorkerHandlersRuntime` dan
+ditutup saat shutdown graceful.
