@@ -199,12 +199,63 @@ export interface MockCandidateRanking {
 export interface MockAgentAuditEntry {
   id: string;
   timestamp: string;
+  timeLabel?: string;
   actor: string;
   toolName: string;
+  entityType?: string;
   entityId: string;
   summary: string;
   state: AgentActionState;
   fallbackNote?: string;
+}
+
+export interface MockTraceToolNode {
+  id: string;
+  name: string;
+  durationMs: number;
+  subtitle: string;
+  status: "success" | "warning" | "pending" | "failed";
+  payload: Record<string, unknown>;
+}
+
+export interface MockAdminTrace {
+  id: string;
+  traceCode: string;
+  actor: string;
+  jobId: string;
+  entityType: string;
+  entityId: string;
+  activeToolName: string;
+  totalDurationMs: number;
+  status: AgentActionState;
+  expiresInLabel: string;
+  escalated?: boolean;
+  escalationNote?: string;
+  nodes: MockTraceToolNode[];
+}
+
+export interface MockCompanyVerificationCheck {
+  id: string;
+  label: string;
+  passed: boolean;
+  detail: string;
+  isMono?: boolean;
+}
+
+export interface MockCompanyVerificationItem {
+  id: string;
+  name: string;
+  industry: string;
+  location: string;
+  website: string;
+  corporateEmail: string;
+  description: string;
+  status: "pending" | "verified" | "rejected";
+  submittedDateShort: string;
+  submittedAtLabel: string;
+  decidedAtLabel?: string;
+  decisionNote?: string;
+  checks: MockCompanyVerificationCheck[];
 }
 
 export interface MockNotification {
@@ -945,11 +996,342 @@ const INITIAL_HR_CANDIDATES: MockHrCandidateDetail[] = [
   },
 ];
 
+const INITIAL_ADMIN_TRACES: MockAdminTrace[] = [
+  {
+    id: "act_001",
+    traceCode: "trace_app_deco_101",
+    actor: "usr_deco_01",
+    jobId: "job_ggl_101",
+    entityType: "application",
+    entityId: "app_deco_101",
+    activeToolName: "prepare_application_diff",
+    totalDurationMs: 642,
+    status: "PENDING_APPROVAL",
+    expiresInLabel: "Kedaluwarsa dalam 23 jam",
+    nodes: [
+      {
+        id: "node_inspect",
+        name: "inspect_job_metadata",
+        durationMs: 210,
+        subtitle: "job_ggl_101 (Google) • Risiko 12/100 • Terverifikasi",
+        status: "success",
+        payload: {
+          action: "inspect_job_metadata",
+          actor_id: "usr_deco_01",
+          entity: "job",
+          entity_id: "job_ggl_101",
+          risk_score: 12,
+          company_verified: true,
+          model_version: "bridge-agent-v2.1",
+          status: "APPROVED",
+        },
+      },
+      {
+        id: "node_claims",
+        name: "verify_cv_claims",
+        durationMs: 248,
+        subtitle: "2 terverifikasi • 1 UNVERIFIED_CLAIM (clm_deco_03)",
+        status: "warning",
+        payload: {
+          action: "verify_cv_claims",
+          actor_id: "usr_deco_01",
+          entity: "cv",
+          entity_id: "cv_deco_01",
+          verified_claims: ["clm_deco_01", "clm_deco_02"],
+          held_claims: ["clm_deco_03"],
+          model_version: "bridge-agent-v2.1",
+          status: "PENDING_APPROVAL",
+        },
+      },
+      {
+        id: "node_diff",
+        name: "prepare_application_diff",
+        durationMs: 184,
+        subtitle: "app_deco_101 • Menunggu persetujuan HITL",
+        status: "pending",
+        payload: {
+          action: "approve_application_submit",
+          actor_id: "usr_deco_01",
+          entity: "application",
+          entity_id: "app_deco_101",
+          job_id: "job_ggl_101",
+          held_claims: ["clm_deco_03"],
+          autofill_verified: 4,
+          model_version: "bridge-agent-v2.1",
+          status: "PENDING_APPROVAL",
+        },
+      },
+    ],
+  },
+  {
+    id: "act_002",
+    traceCode: "trace_clm_deco_03",
+    actor: "usr_deco_01",
+    jobId: "job_ggl_101",
+    entityType: "claim",
+    entityId: "clm_deco_03",
+    activeToolName: "send_evidence_request",
+    totalDurationMs: 412,
+    status: "PENDING_APPROVAL",
+    expiresInLabel: "Kedaluwarsa dalam 22 jam",
+    nodes: [
+      {
+        id: "node_detect_claim",
+        name: "detect_unverified_claim",
+        durationMs: 196,
+        subtitle: "clm_deco_03 • \"Meningkatkan konversi checkout 40%\"",
+        status: "warning",
+        payload: {
+          action: "detect_unverified_claim",
+          actor_id: "usr_deco_01",
+          entity: "claim",
+          entity_id: "clm_deco_03",
+          claim_status: "UNVERIFIED_CLAIM",
+          model_version: "bridge-agent-v2.1",
+          status: "APPROVED",
+        },
+      },
+      {
+        id: "node_evidence_draft",
+        name: "send_evidence_request",
+        durationMs: 216,
+        subtitle: "bangkit@tokokita.id • Menunggu persetujuan kirim HITL",
+        status: "pending",
+        payload: {
+          action: "send_evidence_request",
+          actor_id: "usr_deco_01",
+          entity: "claim",
+          entity_id: "clm_deco_03",
+          reference_email: "bangkit@tokokita.id",
+          token_ttl_days: 7,
+          model_version: "bridge-agent-v2.1",
+          status: "PENDING_APPROVAL",
+        },
+      },
+    ],
+  },
+  {
+    id: "act_006",
+    traceCode: "trace_job_kd_204",
+    actor: "agent_risk",
+    jobId: "job_kd_204",
+    entityType: "job",
+    entityId: "job_kd_204",
+    activeToolName: "verify_company_domain",
+    totalDurationMs: 5000,
+    status: "FAILED",
+    expiresInLabel: "Fallback aman aktif • Tinjauan operator",
+    nodes: [
+      {
+        id: "node_domain_timeout",
+        name: "verify_company_domain",
+        durationMs: 5000,
+        subtitle: "job_kd_204 (CV Karya Digital) • Timeout 5000ms",
+        status: "failed",
+        payload: {
+          action: "verify_company_domain",
+          actor_id: "agent_risk",
+          entity: "job",
+          entity_id: "job_kd_204",
+          company_name: "CV Karya Digital",
+          error: "UPSTREAM_DNS_TIMEOUT_5000MS",
+          fallback_action: "route_to_manual_operator_review",
+          model_version: "bridge-agent-v2.1",
+          status: "FAILED",
+        },
+      },
+    ],
+  },
+];
+
+const INITIAL_COMPANY_VERIFICATIONS: MockCompanyVerificationItem[] = [
+  {
+    id: "cmp_fintech_01",
+    name: "PT FinTech Nusantara",
+    industry: "Finansial Digital",
+    location: "Bandung, Indonesia",
+    website: "fintechnusantara.co.id",
+    corporateEmail: "hr@fintechnusantara.co.id",
+    description:
+      "Perusahaan teknologi finansial berbasis di Bandung yang menyediakan infrastruktur pembayaran digital dan manajemen kas untuk UMKM Indonesia.",
+    status: "pending",
+    submittedDateShort: "26 Des 2026",
+    submittedAtLabel: "Diajukan 26 Des 2026, 08:15 WIB",
+    checks: [
+      {
+        id: "chk_domain",
+        label: "Domain email korporat cocok",
+        passed: true,
+        detail: "fintechnusantara.co.id",
+        isMono: true,
+      },
+      {
+        id: "chk_profile",
+        label: "Profil organisasi lengkap",
+        passed: true,
+        detail: "Industri, lokasi & deskripsi terisi",
+      },
+      {
+        id: "chk_dup",
+        label: "Tidak ada duplikasi akun",
+        passed: true,
+        detail: "Unik di sistem",
+      },
+    ],
+  },
+  {
+    id: "cmp_logistik_02",
+    name: "PT Logistik Prima",
+    industry: "Logistik & Rantai Pasok",
+    location: "Surabaya, Indonesia",
+    website: "logistikprima.co.id",
+    corporateEmail: "talent@logistikprima.co.id",
+    description:
+      "Operator logistik multimoda dan manajemen gudang berbasis data yang melayani distribusi nasional di Pulau Jawa dan Sumatra.",
+    status: "pending",
+    submittedDateShort: "25 Des 2026",
+    submittedAtLabel: "Diajukan 25 Des 2026, 14:40 WIB",
+    checks: [
+      {
+        id: "chk_domain",
+        label: "Domain email korporat cocok",
+        passed: true,
+        detail: "logistikprima.co.id",
+        isMono: true,
+      },
+      {
+        id: "chk_profile",
+        label: "Profil organisasi lengkap",
+        passed: true,
+        detail: "Industri, lokasi & deskripsi terisi",
+      },
+      {
+        id: "chk_dup",
+        label: "Tidak ada duplikasi akun",
+        passed: true,
+        detail: "Unik di sistem",
+      },
+    ],
+  },
+  {
+    id: "cmp_google_01",
+    name: "Google",
+    industry: "Teknologi & Layanan Cloud",
+    location: "Jakarta Selatan, Indonesia",
+    website: "google.com",
+    corporateEmail: "recruiting-id@google.com",
+    description:
+      "Perusahaan teknologi global yang mengembangkan layanan pencarian, komputasi awan, sistem operasi, serta kecerdasan buatan untuk ekosistem digital Indonesia.",
+    status: "verified",
+    submittedDateShort: "25 Des 2026",
+    submittedAtLabel: "Disetujui 25 Des 2026, 10:00 WIB",
+    decidedAtLabel: "25 Des 2026, 10:00 WIB",
+    decisionNote: "Domain korporat dan identitas legal terverifikasi penuh.",
+    checks: [
+      {
+        id: "chk_domain",
+        label: "Domain email korporat cocok",
+        passed: true,
+        detail: "google.com",
+        isMono: true,
+      },
+      {
+        id: "chk_profile",
+        label: "Profil organisasi lengkap",
+        passed: true,
+        detail: "Industri, lokasi & deskripsi terisi",
+      },
+      {
+        id: "chk_dup",
+        label: "Tidak ada duplikasi akun",
+        passed: true,
+        detail: "Unik di sistem",
+      },
+    ],
+  },
+  {
+    id: "cmp_aws_02",
+    name: "Amazon Web Services (AWS)",
+    industry: "Infrastruktur Cloud",
+    location: "Jakarta Selatan, Indonesia",
+    website: "aws.amazon.com",
+    corporateEmail: "campus-id@amazon.com",
+    description:
+      "Penyedia layanan komputasi awan global dengan region Jakarta yang berfokus pada pengembangan talenta cloud engineering.",
+    status: "verified",
+    submittedDateShort: "21 Des 2026",
+    submittedAtLabel: "Disetujui 21 Des 2026, 15:20 WIB",
+    decidedAtLabel: "21 Des 2026, 15:20 WIB",
+    decisionNote: "Terverifikasi melalui domain resmi perusahaan.",
+    checks: [
+      {
+        id: "chk_domain",
+        label: "Domain email korporat cocok",
+        passed: true,
+        detail: "amazon.com",
+        isMono: true,
+      },
+      {
+        id: "chk_profile",
+        label: "Profil organisasi lengkap",
+        passed: true,
+        detail: "Industri, lokasi & deskripsi terisi",
+      },
+      {
+        id: "chk_dup",
+        label: "Tidak ada duplikasi akun",
+        passed: true,
+        detail: "Unik di sistem",
+      },
+    ],
+  },
+  {
+    id: "cmp_karyadigital_99",
+    name: "CV Karya Digital",
+    industry: "Agensi Digital",
+    location: "Jakarta, Indonesia",
+    website: "karyadigital-indo.example",
+    corporateEmail: "rekrutmen.karyadigital@gmail.com",
+    description:
+      "Agensi pengembangan web dan pemasaran digital skala kecil dengan kebutuhan tenaga pengembang serba bisa.",
+    status: "rejected",
+    submittedDateShort: "19 Des 2026",
+    submittedAtLabel: "Ditolak 19 Des 2026, 16:05 WIB",
+    decidedAtLabel: "19 Des 2026, 16:05 WIB",
+    decisionNote:
+      "Email korporat menggunakan domain publik (@gmail.com) dan tautan situs web tidak dapat diverifikasi.",
+    checks: [
+      {
+        id: "chk_domain",
+        label: "Domain email korporat cocok",
+        passed: false,
+        detail: "gmail.com ≠ domain usaha",
+        isMono: true,
+      },
+      {
+        id: "chk_profile",
+        label: "Profil organisasi lengkap",
+        passed: true,
+        detail: "Industri, lokasi & deskripsi terisi",
+      },
+      {
+        id: "chk_dup",
+        label: "Tidak ada duplikasi akun",
+        passed: true,
+        detail: "Unik di sistem",
+      },
+    ],
+  },
+];
+
 interface MockStoreState {
   candidate: MockCandidateProfile;
   companyProfile: MockCompanyProfile;
   employerJobDraft: MockEmployerJobDraft;
   hrCandidates: MockHrCandidateDetail[];
+  adminTraces: MockAdminTrace[];
+  companyVerifications: MockCompanyVerificationItem[];
+  verifiedCompanyBaseCount: number;
   isDiscoverable: boolean;
   cvData: MockCvData;
   cvDocuments: MockCvDocument[];
@@ -1004,6 +1386,13 @@ interface MockStoreState {
     note: string,
   ) => void;
   rematchCandidate: (candidateId: string) => void;
+  escalateAgentAction: (traceId: string, note: string) => void;
+  cancelAgentSession: (traceId: string, note: string) => void;
+  decideCompanyVerification: (
+    companyId: string,
+    decision: "verified" | "rejected",
+    note: string,
+  ) => void;
   setTaskState: (task: MockAsyncTask) => void;
 
   // Application Diff Review & HITL actions
@@ -1061,6 +1450,9 @@ export const useMockStore = create<MockStoreState>()(
       companyProfile: INITIAL_COMPANY_PROFILE,
       employerJobDraft: INITIAL_EMPLOYER_JOB_DRAFT,
       hrCandidates: INITIAL_HR_CANDIDATES,
+      adminTraces: INITIAL_ADMIN_TRACES,
+      companyVerifications: INITIAL_COMPANY_VERIFICATIONS,
+      verifiedCompanyBaseCount: 12,
       cvData: INITIAL_CV_DATA,
       cvDocuments: INITIAL_CV_DOCUMENTS,
       emptyFields: INITIAL_EMPTY_FIELDS,
@@ -1323,59 +1715,71 @@ export const useMockStore = create<MockStoreState>()(
       agentAuditLogs: [
         {
           id: "act_001",
-          timestamp: "2026-12-28T00:42:00Z",
+          timestamp: "2026-12-28T02:42:18Z",
+          timeLabel: "09:42:18",
           actor: "usr_deco_01",
           toolName: "prepare_application_diff",
+          entityType: "application",
           entityId: "app_deco_101",
           summary: "Menyiapkan draf autofill lamaran Google Backend — menunggu persetujuan",
           state: "PENDING_APPROVAL",
         },
         {
           id: "act_002",
-          timestamp: "2026-12-28T00:38:00Z",
+          timestamp: "2026-12-28T02:40:12Z",
+          timeLabel: "09:40:12",
           actor: "usr_deco_01",
-          toolName: "draft_evidence_request",
+          toolName: "send_evidence_request",
+          entityType: "claim",
           entityId: "clm_deco_03",
           summary: "Draf permintaan bukti klaim checkout 40% ke bangkit@tokokita.id",
           state: "PENDING_APPROVAL",
         },
         {
           id: "act_003",
-          timestamp: "2026-12-28T00:25:00Z",
+          timestamp: "2026-12-28T02:38:05Z",
+          timeLabel: "09:38:05",
           actor: "usr_deco_01",
-          toolName: "submit_application",
-          entityId: "app_deco_101",
-          summary: "Surat lamaran disunting oleh kandidat lalu disetujui untuk dikirim",
+          toolName: "sync_cv_profile",
+          entityType: "cv",
+          entityId: "cv_deco_01",
+          summary: "Data ekstraksi CV disunting oleh kandidat lalu disetujui untuk disimpan",
           state: "EDIT_AND_APPROVED",
         },
         {
           id: "act_004",
-          timestamp: "2026-12-28T00:15:00Z",
-          actor: "usr_deco_01",
-          toolName: "verify_cv_claims",
-          entityId: "clm_deco_01",
-          summary: "Verifikasi kredensial Bangkit Academy 2026 disetujui",
+          timestamp: "2026-12-28T02:36:44Z",
+          timeLabel: "09:36:44",
+          actor: "hr_ggl_02",
+          toolName: "update_application_status",
+          entityType: "application",
+          entityId: "app_nadia_099",
+          summary: "HR Google menyetujui transisi kandidat Nadia Kusuma ke tahap Interview",
           state: "APPROVED",
         },
         {
           id: "act_005",
-          timestamp: "2026-12-27T23:55:00Z",
+          timestamp: "2026-12-28T02:35:12Z",
+          timeLabel: "09:35:12",
           actor: "usr_deco_01",
-          toolName: "prepare_application_diff",
+          toolName: "reject_high_risk_job",
+          entityType: "job",
           entityId: "job_kd_204",
           summary: "Pengajuan ke CV Karya Digital ditolak karena skor risiko 76/100",
           state: "REJECTED",
         },
         {
           id: "act_006",
-          timestamp: "2026-12-27T23:40:00Z",
-          actor: "system_agent",
-          toolName: "extract_cv_structured",
-          entityId: "cv_deco_01",
-          summary: "Timeout layanan ekstraksi OCR — dialihkan ke fallback terstruktur",
+          timestamp: "2026-12-28T02:34:50Z",
+          timeLabel: "09:34:50",
+          actor: "agent_risk",
+          toolName: "verify_company_domain",
+          entityType: "job",
+          entityId: "job_kd_204",
+          summary: "Timeout 5000ms verifikasi domain — dialihkan ke tinjauan manual operator tanpa crash",
           state: "FAILED",
           fallbackNote:
-            "Fallback aman aktif: data profil sebelumnya dipertahankan tanpa kehilangan state.",
+            "job_kd_204 (CV Karya Digital) • Timeout 5000ms — Dialihkan ke tinjauan manual operator tanpa crash.",
         },
       ],
 
@@ -1496,30 +1900,76 @@ export const useMockStore = create<MockStoreState>()(
         })),
 
       setCompanyVerificationStatus: (status, submission) =>
-        set((state) => ({
-          companyProfile: {
-            ...state.companyProfile,
-            verificationStatus: status,
-            domain: submission?.domain || state.companyProfile.domain,
-            verificationSubmission:
-              submission !== undefined ? submission : state.companyProfile.verificationSubmission,
-          },
-          agentAuditLogs:
+        set((state) => {
+          const domain = submission?.domain || state.companyProfile.domain;
+          const nextVerifications =
             status === "pending"
               ? [
                   {
-                    id: `act_cmp_ver_${Date.now()}`,
-                    timestamp: new Date().toISOString(),
-                    actor: "usr_hr_google_01",
-                    toolName: "request_company_verification",
-                    entityId: state.companyProfile.id,
-                    summary: `Pengajuan verifikasi perusahaan ${state.companyProfile.name} dikirim ke antrean Admin`,
-                    state: "PENDING_APPROVAL",
+                    id: state.companyProfile.id,
+                    name: state.companyProfile.name,
+                    industry: state.companyProfile.industry,
+                    location: state.companyProfile.location,
+                    website: domain,
+                    corporateEmail: `hr@${domain}`,
+                    description: state.companyProfile.description,
+                    status: "pending" as const,
+                    submittedDateShort: "29 Des 2026",
+                    submittedAtLabel: "Diajukan 29 Des 2026, Baru saja",
+                    checks: [
+                      {
+                        id: "chk_domain",
+                        label: "Domain email korporat cocok",
+                        passed: true,
+                        detail: domain,
+                        isMono: true,
+                      },
+                      {
+                        id: "chk_profile",
+                        label: "Profil organisasi lengkap",
+                        passed: true,
+                        detail: "Industri, lokasi & deskripsi terisi",
+                      },
+                      {
+                        id: "chk_dup",
+                        label: "Tidak ada duplikasi akun",
+                        passed: true,
+                        detail: "Unik di sistem",
+                      },
+                    ],
                   },
-                  ...state.agentAuditLogs,
+                  ...state.companyVerifications.filter((c) => c.id !== state.companyProfile.id),
                 ]
-              : state.agentAuditLogs,
-        })),
+              : state.companyVerifications;
+
+          return {
+            companyProfile: {
+              ...state.companyProfile,
+              verificationStatus: status,
+              domain,
+              verificationSubmission:
+                submission !== undefined ? submission : state.companyProfile.verificationSubmission,
+            },
+            companyVerifications: nextVerifications,
+            agentAuditLogs:
+              status === "pending"
+                ? [
+                    {
+                      id: `act_cmp_ver_${Date.now()}`,
+                      timestamp: new Date().toISOString(),
+                      timeLabel: new Date().toTimeString().slice(0, 8),
+                      actor: "usr_hr_google_01",
+                      toolName: "request_company_verification",
+                      entityType: "company",
+                      entityId: state.companyProfile.id,
+                      summary: `Pengajuan verifikasi perusahaan ${state.companyProfile.name} dikirim ke antrean Admin`,
+                      state: "PENDING_APPROVAL",
+                    },
+                    ...state.agentAuditLogs,
+                  ]
+                : state.agentAuditLogs,
+          };
+        }),
 
       saveEmployerJobDraft: (draft) =>
         set({
@@ -1793,6 +2243,165 @@ export const useMockStore = create<MockStoreState>()(
           tasks: { ...state.tasks, [task.task_id]: task },
         })),
 
+      escalateAgentAction: (traceId, note) => {
+        const now = new Date();
+        const timeLabel = now.toTimeString().slice(0, 8);
+        set((state) => {
+          const trace = state.adminTraces.find((t) => t.id === traceId);
+          if (!trace) return state;
+
+          return {
+            adminTraces: state.adminTraces.map((t) =>
+              t.id === traceId
+                ? {
+                    ...t,
+                    escalated: true,
+                    escalationNote: note.trim() || "Dieskalasi untuk tinjauan tim operasional.",
+                  }
+                : t,
+            ),
+            agentAuditLogs: [
+              {
+                id: `act_esc_${Date.now()}`,
+                timestamp: now.toISOString(),
+                timeLabel,
+                actor: "admin_op_01",
+                toolName: "escalate_hitl_session",
+                entityType: trace.entityType,
+                entityId: trace.entityId,
+                summary:
+                  note.trim() ||
+                  `Operator menandai eskalasi pada sesi ${trace.traceCode} (${trace.activeToolName})`,
+                state: "PENDING_APPROVAL",
+              },
+              ...state.agentAuditLogs,
+            ],
+          };
+        });
+      },
+
+      cancelAgentSession: (traceId, note) => {
+        const now = new Date();
+        const timeLabel = now.toTimeString().slice(0, 8);
+        set((state) => {
+          const trace = state.adminTraces.find((t) => t.id === traceId);
+          if (!trace) return state;
+
+          return {
+            adminTraces: state.adminTraces.map((t) =>
+              t.id === traceId
+                ? {
+                    ...t,
+                    status: "REJECTED",
+                    expiresInLabel: "Sesi dibatalkan oleh Operator Admin",
+                    escalationNote: note.trim() || "Dibatalkan oleh operator.",
+                  }
+                : t,
+            ),
+            agentAuditLogs: [
+              {
+                id: `act_cancel_${Date.now()}`,
+                timestamp: now.toISOString(),
+                timeLabel,
+                actor: "admin_op_01",
+                toolName: "cancel_agent_session",
+                entityType: trace.entityType,
+                entityId: trace.entityId,
+                summary:
+                  note.trim() ||
+                  `Operator membatalkan sesi agen ${trace.traceCode} tanpa mengeksekusi aksi`,
+                state: "REJECTED",
+              },
+              ...state.agentAuditLogs.map((entry) =>
+                entry.id === traceId ? { ...entry, state: "REJECTED" as const } : entry,
+              ),
+            ],
+          };
+        });
+      },
+
+      decideCompanyVerification: (companyId, decision, note) => {
+        const now = new Date();
+        const timeLabel = now.toTimeString().slice(0, 8);
+        const decidedLabel = `29 Des 2026, ${timeLabel.slice(0, 5)} WIB`;
+        set((state) => {
+          const target = state.companyVerifications.find((c) => c.id === companyId);
+          if (!target) return state;
+
+          const trimmedNote = note.trim();
+          const nextVerifications = state.companyVerifications.map((c) =>
+            c.id === companyId
+              ? {
+                  ...c,
+                  status: decision,
+                  decidedAtLabel: decidedLabel,
+                  decisionNote:
+                    trimmedNote ||
+                    (decision === "verified"
+                      ? "Seluruh pemeriksaan dasar terpenuhi dan disetujui Admin Bridge."
+                      : "Pengajuan verifikasi ditolak oleh Admin Bridge."),
+                }
+              : c,
+          );
+
+          const syncCompanyProfile =
+            state.companyProfile.id === companyId
+              ? {
+                  ...state.companyProfile,
+                  verificationStatus:
+                    decision === "verified" ? ("verified" as const) : ("unverified" as const),
+                  verifiedAtLabel:
+                    decision === "verified"
+                      ? "Disetujui 29 Des 2026 oleh Admin Bridge"
+                      : state.companyProfile.verifiedAtLabel,
+                }
+              : state.companyProfile;
+
+          return {
+            companyVerifications: nextVerifications,
+            companyProfile: syncCompanyProfile,
+            agentAuditLogs: [
+              {
+                id: `act_verif_${Date.now()}`,
+                timestamp: now.toISOString(),
+                timeLabel,
+                actor: "admin_op_01",
+                toolName:
+                  decision === "verified"
+                    ? "approve_company_verification"
+                    : "reject_company_verification",
+                entityType: "company",
+                entityId: companyId,
+                summary:
+                  decision === "verified"
+                    ? `Verifikasi perusahaan ${target.name} disetujui Admin${trimmedNote ? ` — ${trimmedNote}` : ""}`
+                    : `Verifikasi perusahaan ${target.name} ditolak Admin — ${trimmedNote || "Dokumen tidak memenuhi syarat"}`,
+                state: decision === "verified" ? "APPROVED" : "REJECTED",
+              },
+              ...state.agentAuditLogs,
+            ],
+            notifications: [
+              {
+                id: `notif_verif_${Date.now()}`,
+                type: "company.verification_decided",
+                title:
+                  decision === "verified"
+                    ? `Verifikasi disetujui: ${target.name}`
+                    : `Verifikasi ditolak: ${target.name}`,
+                body:
+                  trimmedNote ||
+                  (decision === "verified"
+                    ? `${target.name} kini dapat mempublikasikan lowongan di Bridge.`
+                    : `Keputusan penolakan telah dikirim ke ${target.corporateEmail}.`),
+                createdAt: "Baru saja",
+                readAt: null,
+              },
+              ...state.notifications,
+            ],
+          };
+        });
+      },
+
       updateCvData: (partial) =>
         set((state) => ({
           cvData: { ...state.cvData, ...partial },
@@ -1983,6 +2592,8 @@ export const useMockStore = create<MockStoreState>()(
         companyProfile: state.companyProfile,
         employerJobDraft: state.employerJobDraft,
         hrCandidates: state.hrCandidates,
+        adminTraces: state.adminTraces,
+        companyVerifications: state.companyVerifications,
         isDiscoverable: state.isDiscoverable,
         cvData: state.cvData,
         cvDocuments: state.cvDocuments,
