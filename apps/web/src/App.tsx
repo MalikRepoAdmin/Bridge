@@ -9,6 +9,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { AdminAgentsConsolePage } from "@/pages/admin/agents-console-page";
 import { AdminCompanyVerificationPage } from "@/pages/admin/company-verification-page";
 import { DesignSystemPreview } from "@/pages/design-system-preview";
+import { EmployerAnalyticsPage } from "@/pages/employer/analytics-page";
 import { EmployerCandidatesPage } from "@/pages/employer/candidates-page";
 import { EmployerCompanyProfilePage } from "@/pages/employer/company-profile-page";
 import { EmployerJobBuilderPage } from "@/pages/employer/job-builder-page";
@@ -65,6 +66,8 @@ function AppRoutes() {
           <Route path="/employer/candidates" element={<EmployerCandidatesPage />} />
           <Route path="/hr/jobs/new" element={<EmployerJobBuilderPage />} />
           <Route path="/employer/jobs/new" element={<EmployerJobBuilderPage />} />
+          <Route path="/hr/analytics" element={<EmployerAnalyticsPage />} />
+          <Route path="/employer/analytics" element={<EmployerAnalyticsPage />} />
           <Route path="/hr/company" element={<EmployerCompanyProfilePage />} />
           <Route path="/employer/company" element={<EmployerCompanyProfilePage />} />
         </Route>

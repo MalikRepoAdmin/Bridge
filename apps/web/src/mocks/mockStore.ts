@@ -286,6 +286,42 @@ export interface MockAssistantCvTaskRef {
   cvFileName: string | null;
 }
 
+export type EmployerJobLifecycleStatus = "open" | "draft" | "closed";
+
+export interface MockEmployerAnalyticsJob {
+  jobId: string;
+  title: string;
+  location: string;
+  jobTypeLabel: string;
+  status: EmployerJobLifecycleStatus;
+  createdDaysAgo: number;
+  applicantsByStatus: {
+    submitted: number;
+    screening: number;
+    interview: number;
+    accepted: number;
+    rejected: number;
+  };
+  /** null ≠ 0: null berarti belum ada pelamar yang dinilai */
+  averageScore: number | null;
+  unscoredApplicants: number;
+  avgDays: {
+    submittedToScreening: number;
+    screeningToInterview: number;
+    interviewToAccepted: number;
+    totalProcessDays: number;
+  };
+}
+
+export type MarketSkillCategory = "Backend" | "Frontend" | "Data & AI" | "Cloud & DevOps";
+
+export interface MockMarketSkillRawItem {
+  skillId: string;
+  name: string;
+  category: MarketSkillCategory;
+  demandCount: number;
+}
+
 const DEFAULT_RISK_DISCLAIMER =
   "Skor risiko adalah indikator awal berbasis data publik dan aktivitas lowongan, bukan tuduhan hukum. Lowongan tetap dapat dilihat.";
 
@@ -1336,11 +1372,147 @@ const INITIAL_COMPANY_VERIFICATIONS: MockCompanyVerificationItem[] = [
   },
 ];
 
+const INITIAL_EMPLOYER_ANALYTICS_JOBS: MockEmployerAnalyticsJob[] = [
+  {
+    jobId: "job_ggl_101",
+    title: "Software Engineer (Backend)",
+    location: "Jakarta (Hybrid)",
+    jobTypeLabel: "Full-time",
+    status: "open",
+    createdDaysAgo: 14,
+    applicantsByStatus: {
+      submitted: 11,
+      screening: 8,
+      interview: 5,
+      accepted: 1,
+      rejected: 4,
+    },
+    averageScore: 81.4,
+    unscoredApplicants: 2,
+    avgDays: {
+      submittedToScreening: 2.4,
+      screeningToInterview: 4.1,
+      interviewToAccepted: 4.9,
+      totalProcessDays: 11.4,
+    },
+  },
+  {
+    jobId: "job_ggl_102",
+    title: "Cloud Infrastructure Engineer",
+    location: "Jakarta (Hybrid)",
+    jobTypeLabel: "Full-time",
+    status: "open",
+    createdDaysAgo: 21,
+    applicantsByStatus: {
+      submitted: 9,
+      screening: 6,
+      interview: 4,
+      accepted: 1,
+      rejected: 5,
+    },
+    averageScore: 76.8,
+    unscoredApplicants: 1,
+    avgDays: {
+      submittedToScreening: 2.9,
+      screeningToInterview: 4.8,
+      interviewToAccepted: 5.2,
+      totalProcessDays: 12.9,
+    },
+  },
+  {
+    jobId: "job_ggl_103",
+    title: "Frontend Engineer (React & TypeScript)",
+    location: "Remote (Indonesia)",
+    jobTypeLabel: "Full-time",
+    status: "closed",
+    createdDaysAgo: 52,
+    applicantsByStatus: {
+      submitted: 14,
+      screening: 10,
+      interview: 6,
+      accepted: 2,
+      rejected: 12,
+    },
+    averageScore: 79.2,
+    unscoredApplicants: 0,
+    avgDays: {
+      submittedToScreening: 2.1,
+      screeningToInterview: 3.6,
+      interviewToAccepted: 4.4,
+      totalProcessDays: 10.1,
+    },
+  },
+  {
+    jobId: "job_ggl_104",
+    title: "Data Platform Intern",
+    location: "Jakarta (Hybrid)",
+    jobTypeLabel: "Internship",
+    status: "draft",
+    createdDaysAgo: 4,
+    applicantsByStatus: {
+      submitted: 0,
+      screening: 0,
+      interview: 0,
+      accepted: 0,
+      rejected: 0,
+    },
+    averageScore: null,
+    unscoredApplicants: 0,
+    avgDays: {
+      submittedToScreening: 0,
+      screeningToInterview: 0,
+      interviewToAccepted: 0,
+      totalProcessDays: 0,
+    },
+  },
+  {
+    jobId: "job_ggl_105",
+    title: "Platform Security Engineer",
+    location: "Jakarta Selatan",
+    jobTypeLabel: "Full-time",
+    status: "closed",
+    createdDaysAgo: 118,
+    applicantsByStatus: {
+      submitted: 8,
+      screening: 5,
+      interview: 3,
+      accepted: 1,
+      rejected: 6,
+    },
+    averageScore: 83.5,
+    unscoredApplicants: 0,
+    avgDays: {
+      submittedToScreening: 3.1,
+      screeningToInterview: 5.0,
+      interviewToAccepted: 5.8,
+      totalProcessDays: 13.9,
+    },
+  },
+];
+
+const INITIAL_MARKET_SKILLS_RAW: MockMarketSkillRawItem[] = [
+  { skillId: "sk_ts", name: "TypeScript", category: "Frontend", demandCount: 48 },
+  { skillId: "sk_node", name: "Node.js", category: "Backend", demandCount: 42 },
+  { skillId: "sk_pg", name: "PostgreSQL", category: "Backend", demandCount: 39 },
+  { skillId: "sk_react", name: "React", category: "Frontend", demandCount: 36 },
+  { skillId: "sk_docker", name: "Docker", category: "Cloud & DevOps", demandCount: 31 },
+  { skillId: "sk_python", name: "Python", category: "Data & AI", demandCount: 28 },
+  { skillId: "sk_sql", name: "SQL & Data Modeling", category: "Data & AI", demandCount: 24 },
+  { skillId: "sk_aws", name: "AWS / GCP Cloud", category: "Cloud & DevOps", demandCount: 22 },
+  { skillId: "sk_k8s", name: "Kubernetes", category: "Cloud & DevOps", demandCount: 14 },
+  { skillId: "sk_go", name: "Go (Golang)", category: "Backend", demandCount: 12 },
+  // 2 item di bawah ambang minimum (< 5 lowongan) untuk membuktikan guard Lampiran B bekerja
+  { skillId: "sk_rust_emb", name: "Rust (Embedded)", category: "Backend", demandCount: 3 },
+  { skillId: "sk_elixir", name: "Elixir / Phoenix", category: "Backend", demandCount: 2 },
+];
+
 interface MockStoreState {
   candidate: MockCandidateProfile;
   companyProfile: MockCompanyProfile;
   employerJobDraft: MockEmployerJobDraft;
   hrCandidates: MockHrCandidateDetail[];
+  employerAnalyticsJobs: MockEmployerAnalyticsJob[];
+  marketSkillsRaw: MockMarketSkillRawItem[];
   adminTraces: MockAdminTrace[];
   companyVerifications: MockCompanyVerificationItem[];
   verifiedCompanyBaseCount: number;
@@ -1469,6 +1641,8 @@ export const useMockStore = create<MockStoreState>()(
       companyProfile: INITIAL_COMPANY_PROFILE,
       employerJobDraft: INITIAL_EMPLOYER_JOB_DRAFT,
       hrCandidates: INITIAL_HR_CANDIDATES,
+      employerAnalyticsJobs: INITIAL_EMPLOYER_ANALYTICS_JOBS,
+      marketSkillsRaw: INITIAL_MARKET_SKILLS_RAW,
       adminTraces: INITIAL_ADMIN_TRACES,
       companyVerifications: INITIAL_COMPANY_VERIFICATIONS,
       verifiedCompanyBaseCount: 12,

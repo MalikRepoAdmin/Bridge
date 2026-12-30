@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { motion } from "motion/react";
 import {
+  BarChart3,
   Briefcase,
   Building2,
   Check,
@@ -76,6 +77,7 @@ const ROLE_NAV: Record<AuthenticatedRole, { group: string; items: NavItem[] }> =
     items: [
       { to: "/hr/candidates", label: "Skor Kandidat", icon: Users, badgeKey: "candidates" },
       { to: "/hr/jobs/new", label: "Buat Lowongan", icon: FilePlus2 },
+      { to: "/hr/analytics", label: "Analitik", icon: BarChart3 },
       { to: "/hr/company", label: "Profil Perusahaan", icon: Building2 },
     ],
   },
