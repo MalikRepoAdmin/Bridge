@@ -322,6 +322,47 @@ export interface MockMarketSkillRawItem {
   demandCount: number;
 }
 
+export type ModeratedJobReviewStatus = "needs_review" | "reviewed_ok" | "closed";
+
+export interface MockModeratedJob {
+  jobId: string;
+  title: string;
+  companyName: string;
+  riskScore: number;
+  reportTag: string | null;
+  primarySignal: string;
+  signals: string[];
+  clarification: string | null;
+  clarificationDate?: string;
+  reviewStatus: ModeratedJobReviewStatus;
+  closedReason?: string;
+}
+
+export interface MockModeratedAccount {
+  id: string;
+  name: string;
+  email: string;
+  role: "seeker" | "employer";
+  status: "active" | "disabled";
+  note: string;
+}
+
+export type CatalogSkillCategory =
+  | "Backend"
+  | "Frontend"
+  | "Data & AI"
+  | "Cloud & DevOps"
+  | "Produk & Desain"
+  | "Soft Skill";
+
+export interface MockCatalogSkill {
+  id: string;
+  name: string;
+  category: CatalogSkillCategory;
+  active: boolean;
+  updatedLabel: string;
+}
+
 const DEFAULT_RISK_DISCLAIMER =
   "Skor risiko adalah indikator awal berbasis data publik dan aktivitas lowongan, bukan tuduhan hukum. Lowongan tetap dapat dilihat.";
 
@@ -1506,6 +1547,117 @@ const INITIAL_MARKET_SKILLS_RAW: MockMarketSkillRawItem[] = [
   { skillId: "sk_elixir", name: "Elixir / Phoenix", category: "Backend", demandCount: 2 },
 ];
 
+const INITIAL_MODERATED_JOBS: MockModeratedJob[] = [
+  {
+    jobId: "job_kd_204",
+    title: "Fullstack Developer",
+    companyName: "CV Karya Digital",
+    riskScore: 76,
+    reportTag: null,
+    primarySignal: "Usia tayang 68 hari • Repost 3x • 0 perubahan status > 30 hari",
+    signals: [
+      "Lowongan aktif 68 hari dengan 3 kali publikasi ulang tanpa pembaruan posisi.",
+      "Pelamar tidak mengalami perubahan status selama lebih dari 30 hari.",
+      "Rentang gaji terlalu lebar dan deskripsi tanggung jawab umum.",
+    ],
+    clarification:
+      "Kami sedang menyesuaikan jadwal wawancara tim produk Q1 dan akan memperbarui status seluruh pelamar dalam 5 hari kerja ke depan.",
+    clarificationDate: "28 Des 2026",
+    reviewStatus: "needs_review",
+  },
+  {
+    jobId: "job_disc_301",
+    title: "Admin Operasional Gudang",
+    companyName: "PT Sumber Jaya Makmur",
+    riskScore: 54,
+    reportTag: "Laporan Diskriminatif (O-14)",
+    primarySignal: "Memuat syarat usia maksimal 24 tahun & belum menikah (O-14)",
+    signals: [
+      "Dilaporkan oleh 2 pencari kerja karena mencantumkan batasan status pernikahan.",
+      "Persyaratan usia dan penampilan tidak relevan dengan kompetensi inti pekerjaan.",
+    ],
+    clarification: null,
+    reviewStatus: "needs_review",
+  },
+  {
+    jobId: "job_nlm_104",
+    title: "Business Development Associate",
+    companyName: "PT Nusantara Logistik Mandiri",
+    riskScore: 42,
+    reportTag: null,
+    primarySignal: "Aktif 19 hari • Repost 1x • Skema komisi umum",
+    signals: [
+      "Target komisi awalnya disebutkan secara umum tanpa rincian skema.",
+      "Rata-rata pembaruan status pelamar membutuhkan 12–16 hari.",
+    ],
+    clarification:
+      "Rincian skema bonus komisi sudah kami tambahkan ke deskripsi lowongan dan dijelaskan secara transparan saat tahap screening.",
+    clarificationDate: "27 Des 2026",
+    reviewStatus: "reviewed_ok",
+  },
+  {
+    jobId: "job_ghost_309",
+    title: "Senior Sales Executive",
+    companyName: "CV Mitra Abadi",
+    riskScore: 84,
+    reportTag: "Ghost-Job Terkonfirmasi",
+    primarySignal: "Usia tayang 92 hari • Repost 4x • 42 pelamar tanpa respons",
+    signals: [
+      "Lowongan aktif lebih dari 90 hari tanpa satu pun kandidat yang diproses.",
+      "Tidak ada tanggapan klarifikasi dari perusahaan setelah 7 hari pemberitahuan.",
+    ],
+    clarification: null,
+    reviewStatus: "closed",
+    closedReason: "Ghost-Job Terkonfirmasi — Tidak ada aktivitas seleksi selama lebih dari 90 hari.",
+  },
+];
+
+const INITIAL_MODERATED_ACCOUNTS: MockModeratedAccount[] = [
+  {
+    id: "usr_deco_01",
+    name: "Deco Akbar",
+    email: "deco.akbar@ui.ac.id",
+    role: "seeker",
+    status: "active",
+    note: "Tidak ada catatan",
+  },
+  {
+    id: "usr_hr_google_01",
+    name: "Rina Wijaya (Google)",
+    email: "rina.wijaya@google.com",
+    role: "employer",
+    status: "active",
+    note: "Tidak ada catatan",
+  },
+  {
+    id: "usr_hr_kd_02",
+    name: "Budi Santoso (CV Karya Digital)",
+    email: "rekrutmen.karyadigital@gmail.com",
+    role: "employer",
+    status: "active",
+    note: "2 laporan lowongan tidak responsif > 30 hari",
+  },
+  {
+    id: "usr_spam_09",
+    name: "Andi Promosi",
+    email: "promo.cepat@mail-example.id",
+    role: "seeker",
+    status: "disabled",
+    note: "Dinonaktifkan — Mengirim tautan promosi eksternal berulang pada lamaran",
+  },
+];
+
+const INITIAL_CATALOG_SKILLS: MockCatalogSkill[] = [
+  { id: "sk_cat_01", name: "TypeScript", category: "Frontend", active: true, updatedLabel: "26 Des 2026" },
+  { id: "sk_cat_02", name: "Node.js", category: "Backend", active: true, updatedLabel: "26 Des 2026" },
+  { id: "sk_cat_03", name: "PostgreSQL", category: "Backend", active: true, updatedLabel: "25 Des 2026" },
+  { id: "sk_cat_04", name: "React", category: "Frontend", active: true, updatedLabel: "25 Des 2026" },
+  { id: "sk_cat_05", name: "Docker", category: "Cloud & DevOps", active: true, updatedLabel: "24 Des 2026" },
+  { id: "sk_cat_06", name: "Python", category: "Data & AI", active: true, updatedLabel: "23 Des 2026" },
+  { id: "sk_cat_07", name: "Figma", category: "Produk & Desain", active: true, updatedLabel: "22 Des 2026" },
+  { id: "sk_cat_08", name: "Komunikasi Teknis", category: "Soft Skill", active: true, updatedLabel: "20 Des 2026" },
+];
+
 interface MockStoreState {
   candidate: MockCandidateProfile;
   companyProfile: MockCompanyProfile;
@@ -1513,6 +1665,9 @@ interface MockStoreState {
   hrCandidates: MockHrCandidateDetail[];
   employerAnalyticsJobs: MockEmployerAnalyticsJob[];
   marketSkillsRaw: MockMarketSkillRawItem[];
+  moderatedJobs: MockModeratedJob[];
+  moderatedAccounts: MockModeratedAccount[];
+  catalogSkills: MockCatalogSkill[];
   adminTraces: MockAdminTrace[];
   companyVerifications: MockCompanyVerificationItem[];
   verifiedCompanyBaseCount: number;
@@ -1580,6 +1735,19 @@ interface MockStoreState {
     decision: "verified" | "rejected",
     note: string,
   ) => void;
+  markJobRiskReviewed: (jobId: string, actor: string) => void;
+  closeJobByAdmin: (jobId: string, category: string, reason: string, actor: string) => void;
+  disableUserAccount: (userId: string, reason: string, actor: string) => void;
+  enableUserAccount: (userId: string, note: string, actor: string) => void;
+  createCatalogSkill: (
+    input: { name: string; category: CatalogSkillCategory },
+    actor: string,
+  ) => void;
+  updateCatalogSkill: (
+    skillId: string,
+    input: { name: string; category: CatalogSkillCategory; active: boolean },
+    actor: string,
+  ) => void;
   consumeAssistantQuota: () => boolean;
   setAssistantQuotaRemaining: (remaining: number) => void;
   setAssistantCvTask: (ref: MockAssistantCvTaskRef) => void;
@@ -1643,6 +1811,9 @@ export const useMockStore = create<MockStoreState>()(
       hrCandidates: INITIAL_HR_CANDIDATES,
       employerAnalyticsJobs: INITIAL_EMPLOYER_ANALYTICS_JOBS,
       marketSkillsRaw: INITIAL_MARKET_SKILLS_RAW,
+      moderatedJobs: INITIAL_MODERATED_JOBS,
+      moderatedAccounts: INITIAL_MODERATED_ACCOUNTS,
+      catalogSkills: INITIAL_CATALOG_SKILLS,
       adminTraces: INITIAL_ADMIN_TRACES,
       companyVerifications: INITIAL_COMPANY_VERIFICATIONS,
       verifiedCompanyBaseCount: 12,
@@ -2659,6 +2830,187 @@ export const useMockStore = create<MockStoreState>()(
         });
       },
 
+      markJobRiskReviewed: (jobId, actor) => {
+        const now = new Date();
+        set((state) => {
+          const target = state.moderatedJobs.find((j) => j.jobId === jobId);
+          if (!target) return state;
+          return {
+            moderatedJobs: state.moderatedJobs.map((j) =>
+              j.jobId === jobId ? { ...j, reviewStatus: "reviewed_ok" as const } : j,
+            ),
+            agentAuditLogs: [
+              {
+                id: `act_mod_ok_${Date.now()}`,
+                timestamp: now.toISOString(),
+                timeLabel: now.toTimeString().slice(0, 8),
+                actor,
+                toolName: "JOB_RISK_REVIEWED",
+                entityType: "job",
+                entityId: jobId,
+                summary: `Lowongan "${target.title}" (${target.companyName}) ditandai wajar setelah tinjauan admin`,
+                state: "APPROVED",
+              },
+              ...state.agentAuditLogs,
+            ],
+          };
+        });
+      },
+
+      closeJobByAdmin: (jobId, category, reason, actor) => {
+        const now = new Date();
+        const fullReason = `${category} — ${reason.trim()}`;
+        set((state) => {
+          const target = state.moderatedJobs.find((j) => j.jobId === jobId);
+          if (!target) return state;
+          return {
+            moderatedJobs: state.moderatedJobs.map((j) =>
+              j.jobId === jobId
+                ? { ...j, reviewStatus: "closed" as const, closedReason: fullReason }
+                : j,
+            ),
+            agentAuditLogs: [
+              {
+                id: `act_mod_close_${Date.now()}`,
+                timestamp: now.toISOString(),
+                timeLabel: now.toTimeString().slice(0, 8),
+                actor,
+                toolName: "JOB_CLOSED_BY_ADMIN",
+                entityType: "job",
+                entityId: jobId,
+                summary: `Lowongan "${target.title}" (${target.companyName}) ditutup: ${fullReason}`,
+                state: "REJECTED",
+              },
+              ...state.agentAuditLogs,
+            ],
+          };
+        });
+      },
+
+      disableUserAccount: (userId, reason, actor) => {
+        const now = new Date();
+        const trimmed = reason.trim();
+        set((state) => {
+          const target = state.moderatedAccounts.find((u) => u.id === userId);
+          if (!target) return state;
+          return {
+            moderatedAccounts: state.moderatedAccounts.map((u) =>
+              u.id === userId
+                ? { ...u, status: "disabled" as const, note: `Dinonaktifkan — ${trimmed}` }
+                : u,
+            ),
+            agentAuditLogs: [
+              {
+                id: `act_usr_dis_${Date.now()}`,
+                timestamp: now.toISOString(),
+                timeLabel: now.toTimeString().slice(0, 8),
+                actor,
+                toolName: "USER_DEACTIVATED",
+                entityType: "user",
+                entityId: userId,
+                summary: `Akun ${target.name} (${target.email}) dinonaktifkan: ${trimmed}`,
+                state: "REJECTED",
+              },
+              ...state.agentAuditLogs,
+            ],
+          };
+        });
+      },
+
+      enableUserAccount: (userId, note, actor) => {
+        const now = new Date();
+        const trimmed = note.trim() || "Akun dipulihkan setelah peninjauan admin.";
+        set((state) => {
+          const target = state.moderatedAccounts.find((u) => u.id === userId);
+          if (!target) return state;
+          return {
+            moderatedAccounts: state.moderatedAccounts.map((u) =>
+              u.id === userId
+                ? { ...u, status: "active" as const, note: `Dipulihkan — ${trimmed}` }
+                : u,
+            ),
+            agentAuditLogs: [
+              {
+                id: `act_usr_en_${Date.now()}`,
+                timestamp: now.toISOString(),
+                timeLabel: now.toTimeString().slice(0, 8),
+                actor,
+                toolName: "USER_REACTIVATED",
+                entityType: "user",
+                entityId: userId,
+                summary: `Akun ${target.name} (${target.email}) diaktifkan kembali: ${trimmed}`,
+                state: "APPROVED",
+              },
+              ...state.agentAuditLogs,
+            ],
+          };
+        });
+      },
+
+      createCatalogSkill: (input, actor) => {
+        const now = new Date();
+        const cleanName = input.name.trim();
+        const newId = `sk_cat_${Date.now()}`;
+        set((state) => ({
+          catalogSkills: [
+            {
+              id: newId,
+              name: cleanName,
+              category: input.category,
+              active: true,
+              updatedLabel: "30 Des 2026",
+            },
+            ...state.catalogSkills,
+          ],
+          agentAuditLogs: [
+            {
+              id: `act_sk_add_${Date.now()}`,
+              timestamp: now.toISOString(),
+              timeLabel: now.toTimeString().slice(0, 8),
+              actor,
+              toolName: "SKILL_CREATED",
+              entityType: "skill",
+              entityId: newId,
+              summary: `Skill "${cleanName}" (${input.category}) ditambahkan ke katalog terstandar`,
+              state: "APPROVED",
+            },
+            ...state.agentAuditLogs,
+          ],
+        }));
+      },
+
+      updateCatalogSkill: (skillId, input, actor) => {
+        const now = new Date();
+        const cleanName = input.name.trim();
+        set((state) => ({
+          catalogSkills: state.catalogSkills.map((s) =>
+            s.id === skillId
+              ? {
+                  ...s,
+                  name: cleanName,
+                  category: input.category,
+                  active: input.active,
+                  updatedLabel: "30 Des 2026",
+                }
+              : s,
+          ),
+          agentAuditLogs: [
+            {
+              id: `act_sk_upd_${Date.now()}`,
+              timestamp: now.toISOString(),
+              timeLabel: now.toTimeString().slice(0, 8),
+              actor,
+              toolName: "SKILL_UPDATED",
+              entityType: "skill",
+              entityId: skillId,
+              summary: `Skill "${cleanName}" diperbarui (${input.category}, status: ${input.active ? "Aktif" : "Nonaktif"})`,
+              state: "EDIT_AND_APPROVED",
+            },
+            ...state.agentAuditLogs,
+          ],
+        }));
+      },
+
       updateCvData: (partial) =>
         set((state) => ({
           cvData: { ...state.cvData, ...partial },
@@ -2851,6 +3203,9 @@ export const useMockStore = create<MockStoreState>()(
         hrCandidates: state.hrCandidates,
         adminTraces: state.adminTraces,
         companyVerifications: state.companyVerifications,
+        moderatedJobs: state.moderatedJobs,
+        moderatedAccounts: state.moderatedAccounts,
+        catalogSkills: state.catalogSkills,
         assistantQuota: state.assistantQuota,
         seekerSkillLevels: state.seekerSkillLevels,
         isDiscoverable: state.isDiscoverable,

@@ -8,6 +8,7 @@ import { ProtectedRoute } from "@/components/auth/protected-route";
 import { AppShell } from "@/components/layout/app-shell";
 import { AdminAgentsConsolePage } from "@/pages/admin/agents-console-page";
 import { AdminCompanyVerificationPage } from "@/pages/admin/company-verification-page";
+import { AdminModerationPage } from "@/pages/admin/moderation-page";
 import { DesignSystemPreview } from "@/pages/design-system-preview";
 import { EmployerAnalyticsPage } from "@/pages/employer/analytics-page";
 import { EmployerCandidatesPage } from "@/pages/employer/candidates-page";
@@ -80,6 +81,7 @@ function AppRoutes() {
           <Route path="/admin/agents" element={<AdminAgentsConsolePage />} />
           <Route path="/admin/verifications" element={<AdminCompanyVerificationPage />} />
           <Route path="/admin/verification" element={<AdminCompanyVerificationPage />} />
+          <Route path="/admin/moderation" element={<AdminModerationPage />} />
         </Route>
       </Route>
 

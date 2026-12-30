@@ -10,6 +10,7 @@ import {
   FileCheck2,
   FilePlus2,
   LogOut,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Terminal,
@@ -86,6 +87,7 @@ const ROLE_NAV: Record<AuthenticatedRole, { group: string; items: NavItem[] }> =
     items: [
       { to: "/admin/console", label: "Konsol Agen & HITL", icon: Terminal, badgeKey: "hitl" },
       { to: "/admin/verifications", label: "Verifikasi Perusahaan", icon: ShieldCheck },
+      { to: "/admin/moderation", label: "Moderasi", icon: ShieldAlert },
     ],
   },
 };
