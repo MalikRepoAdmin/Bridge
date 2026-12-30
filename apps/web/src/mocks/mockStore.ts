@@ -274,6 +274,18 @@ export interface MockAsyncTask {
   error?: string | null;
 }
 
+export interface MockAssistantQuota {
+  limit: number;
+  remaining: number;
+  resetAtLabel: string;
+}
+
+export interface MockAssistantCvTaskRef {
+  taskId: string | null;
+  cvId: string | null;
+  cvFileName: string | null;
+}
+
 const DEFAULT_RISK_DISCLAIMER =
   "Skor risiko adalah indikator awal berbasis data publik dan aktivitas lowongan, bukan tuduhan hukum. Lowongan tetap dapat dilihat.";
 
@@ -1332,6 +1344,9 @@ interface MockStoreState {
   adminTraces: MockAdminTrace[];
   companyVerifications: MockCompanyVerificationItem[];
   verifiedCompanyBaseCount: number;
+  assistantQuota: MockAssistantQuota;
+  assistantCvTask: MockAssistantCvTaskRef;
+  seekerSkillLevels: Record<string, number>;
   isDiscoverable: boolean;
   cvData: MockCvData;
   cvDocuments: MockCvDocument[];
@@ -1393,6 +1408,10 @@ interface MockStoreState {
     decision: "verified" | "rejected",
     note: string,
   ) => void;
+  consumeAssistantQuota: () => boolean;
+  setAssistantQuotaRemaining: (remaining: number) => void;
+  setAssistantCvTask: (ref: MockAssistantCvTaskRef) => void;
+  addSkillToProfile: (skillName: string, level?: number) => void;
   setTaskState: (task: MockAsyncTask) => void;
 
   // Application Diff Review & HITL actions
@@ -1453,6 +1472,29 @@ export const useMockStore = create<MockStoreState>()(
       adminTraces: INITIAL_ADMIN_TRACES,
       companyVerifications: INITIAL_COMPANY_VERIFICATIONS,
       verifiedCompanyBaseCount: 12,
+      assistantQuota: {
+        limit: 20,
+        remaining: 17,
+        resetAtLabel: "00:00 WIB",
+      },
+      assistantCvTask: {
+        taskId: null,
+        cvId: null,
+        cvFileName: null,
+      },
+      seekerSkillLevels: {
+        "Node.js": 4,
+        PostgreSQL: 4,
+        Express: 4,
+        TypeScript: 4,
+        "REST API": 4,
+        Git: 4,
+        React: 2,
+        "React (dasar)": 2,
+        Docker: 1,
+        "Analisis Data": 3,
+        Komunikasi: 4,
+      },
       cvData: INITIAL_CV_DATA,
       cvDocuments: INITIAL_CV_DOCUMENTS,
       emptyFields: INITIAL_EMPTY_FIELDS,
@@ -2243,6 +2285,47 @@ export const useMockStore = create<MockStoreState>()(
           tasks: { ...state.tasks, [task.task_id]: task },
         })),
 
+      consumeAssistantQuota: () => {
+        const current = get().assistantQuota;
+        if (current.remaining <= 0) return false;
+        set({
+          assistantQuota: {
+            ...current,
+            remaining: Math.max(0, current.remaining - 1),
+          },
+        });
+        return true;
+      },
+
+      setAssistantQuotaRemaining: (remaining) =>
+        set((state) => ({
+          assistantQuota: {
+            ...state.assistantQuota,
+            remaining: Math.max(0, Math.min(state.assistantQuota.limit, remaining)),
+          },
+        })),
+
+      setAssistantCvTask: (ref) => set({ assistantCvTask: ref }),
+
+      addSkillToProfile: (skillName, level = 2) =>
+        set((state) => {
+          const normalized = skillName.trim();
+          if (!normalized) return state;
+          const exists = state.cvData.skills.some(
+            (s) => s.toLowerCase() === normalized.toLowerCase(),
+          );
+          return {
+            cvData: {
+              ...state.cvData,
+              skills: exists ? state.cvData.skills : [...state.cvData.skills, normalized],
+            },
+            seekerSkillLevels: {
+              ...state.seekerSkillLevels,
+              [normalized]: Math.max(state.seekerSkillLevels[normalized] ?? 0, level),
+            },
+          };
+        }),
+
       escalateAgentAction: (traceId, note) => {
         const now = new Date();
         const timeLabel = now.toTimeString().slice(0, 8);
@@ -2594,6 +2677,8 @@ export const useMockStore = create<MockStoreState>()(
         hrCandidates: state.hrCandidates,
         adminTraces: state.adminTraces,
         companyVerifications: state.companyVerifications,
+        assistantQuota: state.assistantQuota,
+        seekerSkillLevels: state.seekerSkillLevels,
         isDiscoverable: state.isDiscoverable,
         cvData: state.cvData,
         cvDocuments: state.cvDocuments,

@@ -20,6 +20,7 @@ import { RegisterPage } from "@/pages/register-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
 import { SeekerApplicationsPage } from "@/pages/seeker/applications-page";
 import { SeekerApplyDiffPage } from "@/pages/seeker/apply-diff-page";
+import { SeekerAssistantPage } from "@/pages/seeker/assistant-page";
 import { SeekerCvPage } from "@/pages/seeker/cv-page";
 import { SeekerProfilePage } from "@/pages/seeker/profile-page";
 import { SeekerJobsPage } from "@/pages/seeker-jobs-page";
@@ -52,6 +53,7 @@ function AppRoutes() {
           <Route path="/seeker/apply/:jobId" element={<SeekerApplyDiffPage />} />
           <Route path="/seeker/cv" element={<SeekerCvPage />} />
           <Route path="/seeker/applications" element={<SeekerApplicationsPage />} />
+          <Route path="/seeker/assistant" element={<SeekerAssistantPage />} />
           <Route path="/seeker/profile" element={<SeekerProfilePage />} />
         </Route>
       </Route>
