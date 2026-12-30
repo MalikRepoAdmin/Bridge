@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { motion } from "motion/react";
 import {
+  BarChart3,
   Briefcase,
   Building2,
   Check,
@@ -9,6 +10,7 @@ import {
   FileCheck2,
   FilePlus2,
   LogOut,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Terminal,
@@ -76,6 +78,7 @@ const ROLE_NAV: Record<AuthenticatedRole, { group: string; items: NavItem[] }> =
     items: [
       { to: "/hr/candidates", label: "Skor Kandidat", icon: Users, badgeKey: "candidates" },
       { to: "/hr/jobs/new", label: "Buat Lowongan", icon: FilePlus2 },
+      { to: "/hr/analytics", label: "Analitik", icon: BarChart3 },
       { to: "/hr/company", label: "Profil Perusahaan", icon: Building2 },
     ],
   },
@@ -84,6 +87,7 @@ const ROLE_NAV: Record<AuthenticatedRole, { group: string; items: NavItem[] }> =
     items: [
       { to: "/admin/console", label: "Konsol Agen & HITL", icon: Terminal, badgeKey: "hitl" },
       { to: "/admin/verifications", label: "Verifikasi Perusahaan", icon: ShieldCheck },
+      { to: "/admin/moderation", label: "Moderasi", icon: ShieldAlert },
     ],
   },
 };
