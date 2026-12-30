@@ -220,6 +220,21 @@ importers:
       '@bridge/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@bridge/core/audit':
+        specifier: workspace:*
+        version: link:../../packages/core/audit
+      '@bridge/core/cv':
+        specifier: workspace:*
+        version: link:../../packages/core/cv
+      '@bridge/core/jobs':
+        specifier: workspace:*
+        version: link:../../packages/core/jobs
+      '@bridge/core/matching':
+        specifier: workspace:*
+        version: link:../../packages/core/matching
+      '@bridge/core/risk':
+        specifier: workspace:*
+        version: link:../../packages/core/risk
       '@bridge/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -232,9 +247,15 @@ importers:
       '@bridge/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@bridge/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
       pino:
         specifier: ^10.4.0
         version: 10.4.0
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^26.6.12

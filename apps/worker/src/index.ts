@@ -1,15 +1,16 @@
 import { loadWorkerConfig } from '@bridge/config';
 import { createEmailWorkerRuntime } from './email-runtime.js';
-import { createWorkerHandlers } from './handlers.js';
+import { createWorkerHandlersRuntime } from './handlers.js';
 import { createWorkerLogger, errorLogFields } from './logger.js';
 import { createWorkerRuntime } from './runtime.js';
 
 async function main(): Promise<void> {
   const env = loadWorkerConfig();
   const logger = createWorkerLogger(env);
+  const handlerRuntime = createWorkerHandlersRuntime({ env, logger });
   const runtime = createWorkerRuntime({
     env,
-    handlers: createWorkerHandlers(),
+    handlers: handlerRuntime.handlers,
     logger,
   });
   const emailRuntime = createEmailWorkerRuntime({ env, logger });
@@ -40,6 +41,7 @@ async function main(): Promise<void> {
         );
       })
       .then(() => runtime.stop(reason))
+      .then(() => handlerRuntime.close())
       .then(() => {
         logger.info(
           { event: 'worker_process_exit', reason, exit_code: exitCode },
@@ -100,6 +102,7 @@ async function main(): Promise<void> {
     );
     await emailRuntime.stop('startup_failed').catch(() => undefined);
     await runtime.stop('startup_failed').catch(() => undefined);
+    await handlerRuntime.close().catch(() => undefined);
     process.exitCode = 1;
   }
 }

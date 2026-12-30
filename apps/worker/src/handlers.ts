@@ -1,21 +1,42 @@
-import type { TaskHandlers } from '@bridge/queue';
-
 /**
  * Registri handler tugas untuk `apps/worker`.
  *
- * Handler modul bisnis didaftarkan bertahap mengikuti tiket modulnya:
- * - `parse_cv`, `build_cv`, `embed_cv` → modul `core/cv` (T-CV-*)
- * - `analyze_job`, `embed_job` → modul `core/jobs` (T-LOW-*)
- * - `match` → modul `core/matching` (T-MAT-*)
- * - `draft_cover_letter` → modul `core/applications` (T-LAM-*)
- * - `analyze_cv` → modul `core/assistant` (T-AST-*)
- * - `assess_job_risk` → modul `core/risk` (T-GJR-*)
- * - `classify_claims`, `send_evidence_request` → modul `core/claims` (T-CLM-*)
- * - `agent_action` → modul `core/agent` (T-AGT-*)
+ * Seluruh 12 jenis tugas pada TRD-00 §5.1 telah didaftarkan:
+ * - `parse_cv`, `build_cv`, `embed_cv` → modul `core/cv`
+ * - `analyze_job`, `embed_job` → modul `core/jobs`
+ * - `match` → modul `core/matching`
+ * - `draft_cover_letter` → modul `applications`
+ * - `analyze_cv` → modul `assistant`
+ * - `assess_job_risk` → modul `risk` (deterministik, tanpa AI)
+ * - `classify_claims`, `send_evidence_request` → modul `claims`
+ * - `agent_action` → modul `agent`
  *
- * Sampai modul terkait tersedia, antrean tetap kosong untuk handler ini; job yang
- * masuk tanpa handler terdaftar akan gagal permanen dan masuk DLQ (T-ARC-06).
+ * Implementasi berada di `./task-handlers/*`; lihat `./task-handlers/index.ts`.
  */
-export function createWorkerHandlers(): TaskHandlers {
-  return {};
-}
+export {
+  createHandlerResolver,
+  createWorkerHandlers,
+  createWorkerHandlersRuntime,
+  createPrismaWorkerTaskRepository,
+  extractCvText,
+  extractTextFromDocx,
+  extractTextFromPdf,
+  runAgentAction,
+  runAnalyzeCv,
+  runAnalyzeJob,
+  runAssessJobRisk,
+  runBuildCv,
+  runClassifyClaims,
+  runDraftCoverLetter,
+  runEmbedCv,
+  runEmbedJob,
+  runMatch,
+  runParseCv,
+  runSendEvidenceRequest,
+} from './task-handlers/index.js';
+export type {
+  HandlerResolver,
+  WorkerHandlersRuntime,
+  WorkerHandlerDependencies,
+  WorkerTaskRepository,
+} from './task-handlers/index.js';
