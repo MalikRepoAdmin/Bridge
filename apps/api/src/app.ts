@@ -31,6 +31,11 @@ import {
   type AuditRecorder,
   type AuditService,
 } from '@bridge/core/audit';
+import {
+  createApplicationsService,
+  type ApplicationRateLimiter,
+  type ApplicationsService,
+} from '@bridge/core/applications';
 import { createCvService, type CvService, type CvUploadRateLimiter } from '@bridge/core/cv';
 import { createJobsService, type JobAnalyzeRateLimiter, type JobsService, type PublicJobsRateLimiter } from '@bridge/core/jobs';
 import {
@@ -78,6 +83,11 @@ import { createJobsRouter } from './modules/jobs/jobs.routes.js';
 import { createPrismaJobsRepository } from './modules/jobs/prisma-repository.js';
 import { createMatchingRouter } from './modules/matching/matching.routes.js';
 import { createPrismaMatchingRepository } from './modules/matching/prisma-repository.js';
+import { createApplicationsRouter } from './modules/applications/applications.routes.js';
+import { createPrismaApplicationsRepository } from './modules/applications/prisma-repository.js';
+import { createTriggeredApplicationNotifier } from './modules/applications/notification-adapter.js';
+import { createInMemoryApplicationRateLimiter } from './modules/applications/in-memory-application-rate-limiter.js';
+import { createRedisApplicationRateLimiter } from './modules/applications/redis-application-rate-limiter.js';
 import { createInMemoryPublicJobsRateLimiter } from './modules/jobs/in-memory-public-jobs-rate-limiter.js';
 import { createRedisPublicJobsRateLimiter } from './modules/jobs/redis-public-jobs-rate-limiter.js';
 import { createInMemoryJobAnalyzeRateLimiter } from './modules/jobs/in-memory-job-analyze-rate-limiter.js';
@@ -146,6 +156,7 @@ export interface CreateAppDependencies {
   profilesService?: ProfilesService;
   jobsService?: JobsService;
   matchingRankingService?: MatchingRankingService;
+  applicationsService?: ApplicationsService;
   cvService?: CvService;
   cvStorage?: FileStorage;
   loginRateLimiter?: LoginRateLimiter;
@@ -153,6 +164,7 @@ export interface CreateAppDependencies {
   publicJobsRateLimiter?: PublicJobsRateLimiter;
   jobAnalyzeRateLimiter?: JobAnalyzeRateLimiter;
   cvUploadRateLimiter?: CvUploadRateLimiter;
+  applicationRateLimiter?: ApplicationRateLimiter;
   notificationService?: NotificationPort;
   inAppNotificationService?: InAppNotificationService;
   emailOutbox?: EmailDeliveryOutbox;
@@ -506,6 +518,44 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     createMatchingRankingService(createPrismaMatchingRepository(getPrisma), {
       taskQueue,
     });
+  const applicationRateLimiter: ApplicationRateLimiter =
+    deps.applicationRateLimiter ??
+    (env.NODE_ENV === 'test'
+      ? createInMemoryApplicationRateLimiter()
+      : createRedisApplicationRateLimiter({
+          redisUrl: env.REDIS_URL,
+          onError: (error) => {
+            logger.warn(
+              {
+                event: 'application_rate_limiter_error',
+                error_name: error instanceof Error ? error.name : 'UnknownError',
+                error_message: error instanceof Error ? error.message : String(error),
+              },
+              'application_rate_limiter_error',
+            );
+          },
+        }));
+  const applicationsService: ApplicationsService =
+    deps.applicationsService ??
+    createApplicationsService({
+      repository: createPrismaApplicationsRepository(getPrisma),
+      taskQueue,
+      audit: {
+        record: (input) => getAuditService().record(input),
+      },
+      notifier: createTriggeredApplicationNotifier(
+        getNotificationService,
+        createNotificationLogger(logger),
+      ),
+      signCvFile: async (fileKey) => {
+        const url = await lazyCvStorage.getSignedUrl(fileKey, env.SIGNED_URL_TTL_SECONDS);
+        return {
+          url,
+          expires_at: new Date(Date.now() + env.SIGNED_URL_TTL_SECONDS * 1000).toISOString(),
+        };
+      },
+      frontendUrl: env.FRONTEND_URL,
+    });
   app.use('/api/v1/tasks', createTasksRouter(taskQueue, authService));
   app.use(
     '/api/v1',
@@ -517,6 +567,12 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
   app.use(
     '/api/v1',
     createMatchingRouter(matchingRankingService, authService),
+  );
+  app.use(
+    '/api/v1',
+    createApplicationsRouter(applicationsService, authService, {
+      rateLimiter: applicationRateLimiter,
+    }),
   );
   app.use('/api/v1', createProfilesRouter(profilesService, authService));
   app.use(
@@ -530,7 +586,7 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     '/api/v1',
     createCvRouter(cvService, authService, { cvUploadRateLimiter }),
   );
-  // Modul berikutnya dipasang di sini: /applications, dst.
+  // Modul berikutnya dipasang di sini: /claims, /analytics, dst.
 
   // 8. 404 dan error handler harus didaftarkan paling akhir.
   app.use(notFoundHandler);

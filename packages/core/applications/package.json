@@ -6,5 +6,12 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts"
-  }
+  },
+  "dependencies": {
+    "@bridge/core/audit": "workspace:*",
+    "@bridge/core/matching": "workspace:*",
+    "@bridge/shared": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "type": "module"
 }
