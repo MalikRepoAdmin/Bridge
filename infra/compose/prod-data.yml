@@ -40,4 +40,5 @@ volumes:
 
 networks:
   bridge-prod:
+    external: true
     name: bridge-prod

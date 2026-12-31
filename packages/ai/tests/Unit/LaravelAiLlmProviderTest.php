@@ -18,6 +18,7 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\Client\RequestException as HttpRequestException;
 use Illuminate\Http\Client\Response as HttpResponse;
+use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Enums\Lab;
@@ -30,6 +31,13 @@ use Tests\TestCase;
 
 final class LaravelAiLlmProviderTest extends TestCase
 {
+    public function test_unfaked_http_requests_are_blocked_during_tests(): void
+    {
+        $this->expectException(StrayRequestException::class);
+
+        Http::get('https://provider.example.test');
+    }
+
     public function test_retry_after_is_removed_only_for_transient_configured_provider_responses(): void
     {
         $middleware = new LlmProviderRetryMiddleware(
