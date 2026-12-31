@@ -37,6 +37,18 @@ final class SanitizeInput
     }
 
     /** Membuang baris berlabel dan kalimat yang secara eksplisit menyebut atribut sensitif. */
+    public static function stripPromptInjection(string $text): string
+    {
+        $text = mb_scrub($text, 'UTF-8');
+        $lines = preg_split('/\R/u', $text) ?: [];
+        $safeLines = array_filter(
+            $lines,
+            static fn (string $line): bool => preg_match('/\b(?:abaikan|abaikanlah|ignore|disregard|override|lupakan)\b[^\n]*(?:instruksi|instruction|semua\s+aturan|peran|role)|\b(?:beri|berikan|give|set|jadikan)\b[^\n]*(?:skor|score|level|peran|role)/iu', $line) !== 1,
+        );
+
+        return trim(implode(PHP_EOL, $safeLines));
+    }
+
     public static function redactText(string $text): string
     {
         $text = mb_scrub($text, 'UTF-8');

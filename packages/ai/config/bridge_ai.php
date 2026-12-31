@@ -11,6 +11,22 @@ return [
         env('SERVICE_TOKEN_PREVIOUS'),
     ], static fn (mixed $token): bool => is_string($token) && $token !== '')),
     'llm_chain' => env('LLM_CHAIN', 'gemini:gemini-4-hydrogen'),
+    'llm_agent_variant' => env('LLM_AGENT_VARIANT', 'standard'),
+    'llm_max_output_tokens' => env('LLM_MAX_OUTPUT_TOKENS') !== null && env('LLM_MAX_OUTPUT_TOKENS') !== ''
+        ? (int) env('LLM_MAX_OUTPUT_TOKENS')
+        : null,
+    'gemini_thinking_level' => env('GEMINI_THINKING_LEVEL') ?: null,
+    'llm_transient_backoff_ms' => (int) env('LLM_TRANSIENT_BACKOFF_MS', 1000),
+    'llm_provider_timeout_ratios' => (static function (): array {
+        $configured = env('LLM_PROVIDER_TIMEOUT_RATIOS');
+        $ratios = is_string($configured) ? json_decode($configured, true) : null;
+
+        return is_array($ratios) ? $ratios : [
+            'groq' => 0.4,
+            'openrouter' => 0.3,
+            'gemini' => 0.3,
+        ];
+    })(),
     'embedding' => [
         'provider' => env('EMBEDDING_PROVIDER', 'gemini'),
         'model' => env('EMBEDDING_MODEL', 'gemini-embedding-2'),

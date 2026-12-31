@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Ai\Providers\LlmAgent;
+use App\Ai\Providers\LlmAgentWithGenerationControls;
 use App\Ai\Providers\LlmProviderInterface;
 use App\Ai\Support\TaskTimeouts;
 use Illuminate\Database\Schema\Blueprint;
@@ -66,6 +67,21 @@ final class ServiceBootstrapTest extends TestCase
 
         $this->assertSame('configured response', $provider->complete('system', 'user', [], ['timeout' => 10]));
         $this->assertSame('deepseek:deepseek-chat', $provider->id());
+    }
+
+    public function test_llm_generation_control_variant_can_be_selected_through_bridge_ai_config(): void
+    {
+        config()->set('bridge_ai.llm_chain', 'gemini:test-model');
+        config()->set('bridge_ai.llm_agent_variant', 'generation_controls');
+        config()->set('bridge_ai.llm_max_output_tokens', 4096);
+        config()->set('bridge_ai.gemini_thinking_level', 'low');
+        LlmAgentWithGenerationControls::fake(['configured response']);
+        $provider = $this->app->make(LlmProviderInterface::class);
+
+        $response = $provider->complete('system', 'user', [], ['timeout' => 10]);
+
+        $this->assertSame('configured response', $response);
+        $this->assertSame('gemini:test-model', $provider->id());
     }
 
     public function test_task_timeouts_can_be_overridden_through_bridge_ai_config(): void
