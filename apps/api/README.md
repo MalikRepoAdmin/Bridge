@@ -68,6 +68,7 @@ Notifikasi email (`channel='email'`) tidak diekspos ke frontend. Pemicu in-app u
 ## Rate limit endpoint lowongan publik (TRD-04 §5.7)
 
 - `GET /api/v1/public/jobs` (scope `search`) dan `GET /api/v1/public/jobs/{id}` (scope `detail`) memakai fixed-window per IP pada kunci Redis `public_jobs_rl:{scope}:{ip}` dengan default **60 permintaan / 60 detik** (`PUBLIC_JOBS_RATE_LIMIT_MAX_REQUESTS`, `PUBLIC_JOBS_RATE_LIMIT_WINDOW_SECONDS`). Melebihi batas → `429 RATE_LIMITED` (`details[0]`: `code=PUBLIC_JOBS_RATE_LIMITED`, `reset_at`) + header `Retry-After`. Di `NODE_ENV=test` default memakai limiter in-memory; runtime memakai adapter Redis.
+- `POST /api/v1/jobs/{id}/analyze` memakai fixed-window per pengguna pada kunci Redis `job_analyze_rl:{userId}` dengan default **10 permintaan / 900 detik** (`JOB_ANALYZE_RATE_LIMIT_MAX_REQUESTS`, `JOB_ANALYZE_RATE_LIMIT_WINDOW_SECONDS`). Melebihi batas → `429 RATE_LIMITED` (`details[0]`: `field=analyze`, `code=JOB_ANALYZE_RATE_LIMITED`, `reset_at`) + header `Retry-After`.
 
 ## Rate limit endpoint auth publik (T-AUT-06 / TRD-01 §6)
 
@@ -112,7 +113,9 @@ Modul bisnis `@bridge/core/jobs` (`packages/core/jobs`) menangani draf lowongan,
 | `GET, PUT /api/v1/jobs/{id}` | Lihat/ubah lowongan milik sendiri (`403` bila milik employer lain, `404` bila tidak ada). Validasi rentang gaji `salary_min <= salary_max`. |
 | `PUT /api/v1/jobs/{id}/skills` | Ganti daftar skill lowongan secara transaksional (`skill_id`, `is_required`, `min_level` nullable 1–5). Respons berupa `Job` lengkap. |
 | `PUT /api/v1/jobs/{id}/criteria` | Ganti indikator & bobot (`type`, `description`, `weight` 0–100 desimal 2 angka, `is_mandatory`). Respons `{ criteria, total_weight, is_valid }`; draf boleh tersimpan walau total != 100. Bobot awal FR-LOW-05 tersedia sebagai `DEFAULT_CRITERIA_WEIGHTS` (`skill 30, experience 25, technical 20, education 10, special 10, certification 5`). Pada lowongan `open`, total wajib 100 (`422 WEIGHT_TOTAL_NOT_100`), perubahan dicatat audit `job.criteria_changed` dan memicu task `match` (`trigger: hr_request`). |
+| `POST /api/v1/jobs/{id}/analyze` | Minta AI merapikan deskripsi & mengusulkan indikator (`202 { task_id }`), enqueue task `analyze_job`. Hasil usulan tersedia via `GET /api/v1/tasks/{task_id}` dan tidak menimpa lowongan otomatis. Dikenai rate limit per pengguna (`429 JOB_ANALYZE_RATE_LIMITED`). |
 | `POST /api/v1/jobs/{id}/publish` | Validasi lengkap FR-LOW-06/07 (perusahaan `verified`, total bobot 100, judul/tanggung jawab/kualifikasi/lokasi atau remote/jenis pekerjaan terisi, minimal 1 indikator, minimal 1 skill wajib). Gagal → `422` dengan seluruh alasan dan lowongan tetap `draft`; sudah `open`/`closed` → `409`. Sukses → `200 { id, status: 'open', embedding_status: 'processing' }`, audit `job.published`, serta enqueue task `embed_job`, `assess_job_risk` (`trigger: publish`), dan `match` (`trigger: job_published`). |
+| `POST /api/v1/jobs/{id}/close` | Tutup lowongan `open` → `closed` (`200 Job`), mencatat audit `job.closed` (`status_from: open`, `status_to: closed`). Lowongan `draft` atau sudah `closed` → `409`. Lowongan tertutup tidak muncul di `/public/jobs` dan tidak dinilai matching. |
 | `GET /api/v1/public/jobs` | Publik tanpa login. Hanya lowongan `status='open'`. Filter `q` (full-text PostgreSQL `search_vector @@ plainto_tsquery('simple', q)` + fallback ILIKE judul/kualifikasi), `location` (ILIKE), `job_type`, `salary_min`/`salary_max` (overlap rentang; lowongan tanpa gaji tersaring bila filter gaji dipakai), `is_remote`, paginasi `page`/`limit` (default 20, maks 50). Dikenai rate limit per IP. |
 | `GET /api/v1/public/jobs/{id}` | Publik tanpa login. Detail lowongan `open` lengkap dengan skills & criteria; draf/closed → `404`; `embedding` tidak pernah dikirim. Dikenai rate limit per IP. |
 
@@ -170,6 +173,8 @@ Skema `cvs` dilengkapi pada migrasi `20261229200000_cv_schema`: kolom `embedding
 | `AUTH_RATE_LIMIT_WINDOW_SECONDS` | `900` | Jendela fixed-window rate limit endpoint auth publik (detik) |
 | `PUBLIC_JOBS_RATE_LIMIT_MAX_REQUESTS` | `60` | Batas permintaan per IP untuk `GET /public/jobs` dan `/public/jobs/{id}` |
 | `PUBLIC_JOBS_RATE_LIMIT_WINDOW_SECONDS` | `60` | Jendela fixed-window rate limit lowongan publik (detik) |
+| `JOB_ANALYZE_RATE_LIMIT_MAX_REQUESTS` | `10` | Batas permintaan analisis lowongan `POST /jobs/{id}/analyze` per pengguna |
+| `JOB_ANALYZE_RATE_LIMIT_WINDOW_SECONDS` | `900` | Jendela fixed-window rate limit analisis lowongan (detik) |
 | `CV_UPLOAD_RATE_LIMIT_MAX_REQUESTS` | `10` | Batas unggah CV `POST /cvs` per pengguna |
 | `CV_UPLOAD_RATE_LIMIT_WINDOW_SECONDS` | `900` | Jendela fixed-window rate limit unggah CV (detik) |
 | `BREVO_API_KEY` / `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | (opsional) / - / `Bridge` | Kredensial & identitas pengirim Brevo (`packages/notifications`) |

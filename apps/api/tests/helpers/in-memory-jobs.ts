@@ -7,6 +7,7 @@ import {
 } from '@bridge/core/audit';
 import {
   createJobsService,
+  type JobAnalyzeRateLimiter,
   type PublicJobsRateLimiter,
   type CompanyVerificationStatus,
   type JobCriterionRecord,
@@ -256,6 +257,14 @@ export class InMemoryJobsRepository implements JobsRepository {
     return this.toRecord(job);
   }
 
+  async closeJobIfOpen(id: string, closedAt: Date): Promise<JobRecord | null> {
+    const job = this.jobs.find((item) => item.id === id);
+    if (!job || job.status !== 'open') return null;
+    job.status = 'closed';
+    job.updatedAt = new Date(closedAt);
+    return this.toRecord(job);
+  }
+
   async revertPublishedJobToDraft(id: string): Promise<void> {
     const job = this.jobs.find((item) => item.id === id && item.status === 'open');
     if (!job) return;
@@ -326,7 +335,10 @@ export interface JobsTestContext {
 }
 
 export function createJobsTestContext(
-  options: { publicJobsRateLimiter?: PublicJobsRateLimiter } = {},
+  options: {
+    publicJobsRateLimiter?: PublicJobsRateLimiter;
+    jobAnalyzeRateLimiter?: JobAnalyzeRateLimiter;
+  } = {},
 ): JobsTestContext {
   const clock = new Date('2026-12-29T12:00:00.000Z');
   const authRepo = new InMemoryAuthRepository();
@@ -352,6 +364,9 @@ export function createJobsTestContext(
     taskQueue,
     ...(options.publicJobsRateLimiter
       ? { publicJobsRateLimiter: options.publicJobsRateLimiter }
+      : {}),
+    ...(options.jobAnalyzeRateLimiter
+      ? { jobAnalyzeRateLimiter: options.jobAnalyzeRateLimiter }
       : {}),
   });
   return {

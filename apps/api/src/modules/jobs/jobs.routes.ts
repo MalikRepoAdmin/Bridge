@@ -9,6 +9,7 @@ import {
   JobSkillsUpdateSchema,
   ListMyJobsQuerySchema,
   SearchPublicJobsQuerySchema,
+  type JobAnalyzeRateLimiter,
   type JobCriteriaUpdate,
   type JobIdParams,
   type JobInput,
@@ -21,6 +22,7 @@ import {
 import { validate } from '../../http/middleware/validate.js';
 import { createAuthenticate } from '../../http/middleware/authenticate.js';
 import { requireRole } from '../../http/middleware/require-role.js';
+import { createJobAnalyzeRateLimitMiddleware } from '../../http/middleware/job-analyze-rate-limit.js';
 import { createPublicJobsRateLimitMiddleware } from '../../http/middleware/public-jobs-rate-limit.js';
 
 type BodyValidated<T> = { validated?: { body?: T } };
@@ -54,6 +56,7 @@ function requireUser(req: Request): { id: string; role: string } {
 
 export interface JobsRouterOptions {
   publicJobsRateLimiter?: PublicJobsRateLimiter;
+  jobAnalyzeRateLimiter?: JobAnalyzeRateLimiter;
 }
 
 export function createJobsRouter(
@@ -65,6 +68,9 @@ export function createJobsRouter(
   const authenticate = createAuthenticate(authService);
   const employer = requireRole('employer');
   const passThrough: RequestHandler = (_req, _res, next) => next();
+  const analyzeRateLimit = options.jobAnalyzeRateLimiter
+    ? createJobAnalyzeRateLimitMiddleware(options.jobAnalyzeRateLimiter)
+    : passThrough;
   const publicSearchRateLimit = options.publicJobsRateLimiter
     ? createPublicJobsRateLimitMiddleware(options.publicJobsRateLimiter, 'search')
     : passThrough;
@@ -195,6 +201,29 @@ export function createJobsRouter(
     },
   );
 
+  // ---------- T-LOW-05: Analisis lowongan dengan AI ----------
+
+  router.post(
+    '/jobs/:id/analyze',
+    authenticate,
+    employer,
+    validate({ params: JobIdParamsSchema }),
+    analyzeRateLimit,
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams<JobIdParams>(req);
+        const result = await jobsService.analyzeJob(user.id, params.id, {
+          ...(req.requestId ? { requestId: req.requestId } : {}),
+          role: user.role,
+        });
+        res.status(202).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
   // ---------- T-LOW-03: Publikasi lowongan ----------
 
   router.post(
@@ -207,6 +236,28 @@ export function createJobsRouter(
         const user = requireUser(req);
         const params = getParams<JobIdParams>(req);
         const result = await jobsService.publishJob(user.id, params.id, {
+          ...(req.requestId ? { requestId: req.requestId } : {}),
+          role: user.role,
+        });
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // ---------- T-LOW-07: Penutupan lowongan ----------
+
+  router.post(
+    '/jobs/:id/close',
+    authenticate,
+    employer,
+    validate({ params: JobIdParamsSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams<JobIdParams>(req);
+        const result = await jobsService.closeJob(user.id, params.id, {
           ...(req.requestId ? { requestId: req.requestId } : {}),
           role: user.role,
         });

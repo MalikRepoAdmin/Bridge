@@ -32,7 +32,7 @@ import {
   type AuditService,
 } from '@bridge/core/audit';
 import { createCvService, type CvService, type CvUploadRateLimiter } from '@bridge/core/cv';
-import { createJobsService, type JobsService, type PublicJobsRateLimiter } from '@bridge/core/jobs';
+import { createJobsService, type JobAnalyzeRateLimiter, type JobsService, type PublicJobsRateLimiter } from '@bridge/core/jobs';
 import { createProfilesService, type ProfilesService } from '@bridge/core/profiles';
 import { createDatabaseClient, type DatabaseClient } from '@bridge/database';
 import {
@@ -74,6 +74,8 @@ import { createJobsRouter } from './modules/jobs/jobs.routes.js';
 import { createPrismaJobsRepository } from './modules/jobs/prisma-repository.js';
 import { createInMemoryPublicJobsRateLimiter } from './modules/jobs/in-memory-public-jobs-rate-limiter.js';
 import { createRedisPublicJobsRateLimiter } from './modules/jobs/redis-public-jobs-rate-limiter.js';
+import { createInMemoryJobAnalyzeRateLimiter } from './modules/jobs/in-memory-job-analyze-rate-limiter.js';
+import { createRedisJobAnalyzeRateLimiter } from './modules/jobs/redis-job-analyze-rate-limiter.js';
 import { createCvRouter } from './modules/cv/cv.routes.js';
 import { createPrismaCvRepository } from './modules/cv/prisma-repository.js';
 import { createInMemoryCvUploadRateLimiter } from './modules/cv/in-memory-cv-rate-limiter.js';
@@ -142,6 +144,7 @@ export interface CreateAppDependencies {
   loginRateLimiter?: LoginRateLimiter;
   authRateLimiter?: AuthRateLimiter;
   publicJobsRateLimiter?: PublicJobsRateLimiter;
+  jobAnalyzeRateLimiter?: JobAnalyzeRateLimiter;
   cvUploadRateLimiter?: CvUploadRateLimiter;
   notificationService?: NotificationPort;
   inAppNotificationService?: InAppNotificationService;
@@ -411,6 +414,28 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
             );
           },
         }));
+  const jobAnalyzeRateLimiter =
+    deps.jobAnalyzeRateLimiter ??
+    (env.NODE_ENV === 'test'
+      ? createInMemoryJobAnalyzeRateLimiter({
+          maxRequests: env.JOB_ANALYZE_RATE_LIMIT_MAX_REQUESTS,
+          windowSeconds: env.JOB_ANALYZE_RATE_LIMIT_WINDOW_SECONDS,
+        })
+      : createRedisJobAnalyzeRateLimiter({
+          redisUrl: env.REDIS_URL,
+          maxRequests: env.JOB_ANALYZE_RATE_LIMIT_MAX_REQUESTS,
+          windowSeconds: env.JOB_ANALYZE_RATE_LIMIT_WINDOW_SECONDS,
+          onError: (error) => {
+            logger.warn(
+              {
+                event: 'job_analyze_rate_limiter_error',
+                error_name: error instanceof Error ? error.name : 'UnknownError',
+                error_message: error instanceof Error ? error.message : String(error),
+              },
+              'job_analyze_rate_limiter_error',
+            );
+          },
+        }));
   const cvUploadRateLimiter =
     deps.cvUploadRateLimiter ??
     (env.NODE_ENV === 'test'
@@ -472,7 +497,10 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
   app.use('/api/v1/tasks', createTasksRouter(taskQueue, authService));
   app.use(
     '/api/v1',
-    createJobsRouter(jobsService, authService, { publicJobsRateLimiter }),
+    createJobsRouter(jobsService, authService, {
+      publicJobsRateLimiter,
+      jobAnalyzeRateLimiter,
+    }),
   );
   app.use('/api/v1', createProfilesRouter(profilesService, authService));
   app.use(

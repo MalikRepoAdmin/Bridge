@@ -38,7 +38,9 @@ export async function runAnalyzeJob(
     throw AppError.notFound('Lowongan tidak ditemukan');
   }
 
-  const requestBody: Record<string, string> = { title: job.title };
+  const requestBody: Record<string, string> = {
+    title: prepareTextForAi(job.title),
+  };
   if (job.responsibilities && job.responsibilities.trim().length > 0) {
     requestBody.responsibilities = prepareTextForAi(job.responsibilities);
   }

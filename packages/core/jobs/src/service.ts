@@ -8,6 +8,7 @@ import type {
   SearchPublicJobsQuery,
 } from './schemas.js';
 import type {
+  AnalyzeJobResponse,
   CriteriaTemplateResponse,
   JobCriterionRecord,
   JobCriterionResponse,
@@ -56,11 +57,21 @@ export interface JobsService {
     input: JobCriteriaUpdate,
     context?: JobActionContext,
   ): Promise<JobCriteriaResponse>;
+  analyzeJob(
+    userId: string,
+    jobId: string,
+    context?: JobActionContext,
+  ): Promise<AnalyzeJobResponse>;
   publishJob(
     userId: string,
     jobId: string,
     context?: JobActionContext,
   ): Promise<PublishJobResponse>;
+  closeJob(
+    userId: string,
+    jobId: string,
+    context?: JobActionContext,
+  ): Promise<JobResponse>;
   searchPublicJobs(query: SearchPublicJobsQuery): Promise<JobListResponse>;
   getPublicJob(jobId: string): Promise<JobResponse>;
 }
@@ -370,6 +381,26 @@ export function createJobsService(
       };
     },
 
+    async analyzeJob(userId, jobId, context = {}): Promise<AnalyzeJobResponse> {
+      const job = await findOwnedJob(userId, jobId);
+      if (!config.taskQueue) {
+        throw AppError.internal('Antrean tugas tidak tersedia untuk analisis lowongan');
+      }
+
+      const requestId = context.requestId?.trim() || 'job-analyze';
+      const role = context.role ?? 'employer';
+      const enqueued = await config.taskQueue.enqueue({
+        name: 'analyze_job',
+        payload: { jobId: job.id },
+        userId,
+        role,
+        requestId,
+        idempotencyKey: `analyze_job:${job.id}:${requestId}:${now().getTime()}`,
+      });
+
+      return { task_id: enqueued.taskId };
+    },
+
     async publishJob(userId, jobId, context = {}): Promise<PublishJobResponse> {
       const job = await findOwnedJob(userId, jobId);
       if (job.status === 'open') {
@@ -510,6 +541,34 @@ export function createJobsService(
         status: 'open',
         embedding_status: 'processing',
       };
+    },
+
+    async closeJob(userId, jobId): Promise<JobResponse> {
+      const job = await findOwnedJob(userId, jobId);
+      if (job.status === 'closed') {
+        throw AppError.conflict('Lowongan sudah ditutup');
+      }
+      if (job.status !== 'open') {
+        throw AppError.conflict('Lowongan belum dipublikasikan');
+      }
+
+      const updated = await repository.closeJobIfOpen(job.id, now());
+      if (!updated) {
+        throw AppError.conflict('Status lowongan sudah berubah; penutupan dibatalkan');
+      }
+
+      await config.audit.record({
+        userId,
+        action: AUDIT_ACTIONS.JOB_CLOSED,
+        entity: 'jobs',
+        entityId: updated.id,
+        metadata: {
+          status_from: 'open',
+          status_to: 'closed',
+        },
+      });
+
+      return toJobResponse(updated);
     },
 
     async searchPublicJobs(query): Promise<JobListResponse> {

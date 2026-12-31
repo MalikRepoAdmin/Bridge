@@ -4,6 +4,7 @@ import { createApp, createLogger, createTaskLogger } from './app.js';
 import { createRedisAuthRateLimiter } from './modules/auth/redis-auth-rate-limiter.js';
 import { createRedisEmailDedupeStore } from './modules/notifications/redis-email-dedupe-store.js';
 import { createRedisPublicJobsRateLimiter } from './modules/jobs/redis-public-jobs-rate-limiter.js';
+import { createRedisJobAnalyzeRateLimiter } from './modules/jobs/redis-job-analyze-rate-limiter.js';
 import { createRedisCvUploadRateLimiter } from './modules/cv/redis-cv-rate-limiter.js';
 
 const env = loadConfig();
@@ -63,6 +64,22 @@ const publicJobsRateLimiter = createRedisPublicJobsRateLimiter({
   },
 });
 
+const jobAnalyzeRateLimiter = createRedisJobAnalyzeRateLimiter({
+  redisUrl: env.REDIS_URL,
+  maxRequests: env.JOB_ANALYZE_RATE_LIMIT_MAX_REQUESTS,
+  windowSeconds: env.JOB_ANALYZE_RATE_LIMIT_WINDOW_SECONDS,
+  onError: (error) => {
+    logger.warn(
+      {
+        event: 'job_analyze_rate_limiter_error',
+        error_name: error instanceof Error ? error.name : 'UnknownError',
+        error_message: error instanceof Error ? error.message : String(error),
+      },
+      'job_analyze_rate_limiter_error',
+    );
+  },
+});
+
 const cvUploadRateLimiter = createRedisCvUploadRateLimiter({
   redisUrl: env.REDIS_URL,
   maxRequests: env.CV_UPLOAD_RATE_LIMIT_MAX_REQUESTS,
@@ -85,6 +102,7 @@ const app = createApp(env, {
   emailDedupeStore,
   authRateLimiter,
   publicJobsRateLimiter,
+  jobAnalyzeRateLimiter,
   cvUploadRateLimiter,
 });
 
@@ -124,6 +142,12 @@ function shutdown(signal: NodeJS.Signals): void {
       await publicJobsRateLimiter.close();
     } catch (closeErr) {
       logger.error({ err: closeErr }, 'public_jobs_rate_limiter_close_error');
+    }
+
+    try {
+      await jobAnalyzeRateLimiter.close();
+    } catch (closeErr) {
+      logger.error({ err: closeErr }, 'job_analyze_rate_limiter_close_error');
     }
 
     try {
