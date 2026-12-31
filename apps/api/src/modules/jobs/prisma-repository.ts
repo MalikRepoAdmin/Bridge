@@ -354,6 +354,20 @@ export function createPrismaJobsRepository(
       return toJobRecord(row as PrismaJobShape);
     },
 
+    async closeJobIfOpen(id, closedAt: Date) {
+      const prisma = getPrisma();
+      const transitioned = await prisma.job.updateMany({
+        where: { id, status: 'open' },
+        data: { status: 'closed', updatedAt: closedAt },
+      });
+      if (transitioned.count === 0) return null;
+      const row = await prisma.job.findUniqueOrThrow({
+        where: { id },
+        include: jobInclude,
+      });
+      return toJobRecord(row as PrismaJobShape);
+    },
+
     async revertPublishedJobToDraft(id) {
       await getPrisma().job.updateMany({
         where: { id, status: 'open' },

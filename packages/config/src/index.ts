@@ -85,6 +85,8 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
   PUBLIC_JOBS_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(60),
   PUBLIC_JOBS_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+  JOB_ANALYZE_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(10),
+  JOB_ANALYZE_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
   CV_UPLOAD_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(10),
   CV_UPLOAD_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),

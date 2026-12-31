@@ -218,6 +218,10 @@ export interface PublishJobResponse {
   embedding_status: 'processing';
 }
 
+export interface AnalyzeJobResponse {
+  task_id: string;
+}
+
 export interface PublicJobSearchFilters {
   q?: string;
   location?: string;
@@ -250,6 +254,8 @@ export interface JobsRepository {
   ): Promise<JobRecord>;
   /** Transisi atomik draft → open + isi published_at; null bila status sudah bukan draft. */
   publishJobIfDraft(id: string, publishedAt: Date): Promise<JobRecord | null>;
+  /** Transisi atomik open → closed; null bila status sudah bukan open. */
+  closeJobIfOpen(id: string, closedAt: Date): Promise<JobRecord | null>;
   /** Kembalikan lowongan open ke draft (mis. bila enqueue pemicu gagal). */
   revertPublishedJobToDraft(id: string): Promise<void>;
   findSkillsByIds(ids: string[]): Promise<SkillSummary[]>;

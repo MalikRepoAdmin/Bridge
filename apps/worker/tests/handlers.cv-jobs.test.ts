@@ -306,6 +306,30 @@ describe('handler embed_cv & embed_job (T-LOW-04, T-CV-05)', () => {
     expect(ai.calls).toHaveLength(0);
     expect(queue.enqueued).toHaveLength(0);
   });
+
+  it('embed_job membatalkan penyimpanan dan pemicu bila lowongan ditutup saat panggilan AI berlangsung', async () => {
+    const repo = new InMemoryWorkerTaskRepository();
+    const job = makeJob({ id: 'job-closing', status: 'open' });
+    repo.jobs.set(job.id, job);
+    const ai = createMockAiClient(() => {
+      // Lowongan ditutup di tengah panggilan embedding.
+      repo.jobs.set(job.id, { ...job, status: 'closed' });
+      return {
+        body: { model_version: 'embed-job-v1', dimension: 2, embedding: [0.5, 0.6] },
+      };
+    });
+    const queue = new FakeTaskQueue();
+    const { handlers } = setupHandlers({ repo, ai, queue });
+
+    const result = await handlers.embed_job!(
+      { jobId: job.id },
+      makeContext('embed_job'),
+    );
+
+    expect(result).toMatchObject({ job_id: job.id, skipped: 'job_closed' });
+    expect(repo.jobsEmbeddings.has(job.id)).toBe(false);
+    expect(queue.enqueued).toHaveLength(0);
+  });
 });
 
 describe('handler analyze_job (T-LOW-05)', () => {
@@ -329,6 +353,11 @@ describe('handler analyze_job (T-LOW-05)', () => {
     const result = await handlers.analyze_job!({ jobId: job.id }, makeContext('analyze_job'));
 
     expect(ai.calls[0]?.url).toBe('http://ai.internal:8080/internal/v1/jobs/analyze');
+    expect(ai.calls[0]?.body).toMatchObject({
+      title: 'Backend Engineer',
+      responsibilities: expect.stringContaining('Merancang'),
+      qualifications: expect.stringContaining('Menguasai SQL'),
+    });
     expect(result).toMatchObject({
       job_id: job.id,
       model_version: 'test:model/job_analysis@v1',
