@@ -77,6 +77,20 @@ export async function runEmbedJob(
   }
 
   const parsed = parseAiPayload(embeddingsResponseSchema, response.data, 'embeddings_job');
+
+  // Lowongan bisa ditutup saat panggilan AI berlangsung; batalkan penyimpanan
+  // embedding dan pemicu match/risk bila status sudah bukan open (TRD-04 §5.4).
+  const latestJob = await deps.repo.findJobDetailById(job.id);
+  if (!latestJob) {
+    throw AppError.notFound('Lowongan tidak ditemukan');
+  }
+  if (latestJob.status !== 'open') {
+    return {
+      job_id: jobId,
+      skipped: latestJob.status === 'closed' ? 'job_closed' : 'job_not_open',
+    };
+  }
+
   await deps.repo.saveJobEmbedding(job.id, parsed.embedding, parsed.model_version);
 
   let matchTaskId: string | null = null;
