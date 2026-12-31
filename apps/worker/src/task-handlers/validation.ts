@@ -148,11 +148,13 @@ export const coverLetterResponseSchema = z
 export const cvAnalysisResponseSchema = z
   .object({
     model_version: nonEmptyStringSchema,
+    score: z.number().min(0).max(100).optional(),
     analysis: z
       .object({
         strengths: z.array(z.string()),
         gaps: z.array(z.string()),
         suggestions: z.array(z.string()),
+        score: z.number().min(0).max(100).optional(),
       })
       .strict(),
   })

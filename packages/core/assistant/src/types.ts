@@ -54,10 +54,36 @@ export interface AssistantRepository {
   findJobById(jobId: string): Promise<AssistantJobRecord | null>;
   hasApplicationToJob(seekerProfileId: string, jobId: string): Promise<boolean>;
   findLatestParsedCv(seekerId: string): Promise<AssistantCvRecord | null>;
+  listEducations?(seekerId: string): Promise<AssistantEducationRecord[]>;
+  listExperiences?(seekerId: string): Promise<AssistantExperienceRecord[]>;
+  listCertifications?(seekerId: string): Promise<AssistantCertificationRecord[]>;
+}
+
+export interface AssistantEducationRecord {
+  institution: string;
+  degree: string;
+  major: string | null;
+  startDate: string | null;
+  endDate: string | null;
+}
+
+export interface AssistantExperienceRecord {
+  companyName: string;
+  position: string;
+  description: string | null;
+  startDate: string;
+  endDate: string | null;
+}
+
+export interface AssistantCertificationRecord {
+  name: string;
+  issuer: string | null;
+  issuedDate: string | null;
+  expiryDate: string | null;
 }
 
 export interface ApiAiUsageEvent {
-  taskName: 'interview_questions' | 'interview_feedback' | 'career_chat' | 'agent_propose';
+  taskName: 'interview_questions' | 'interview_feedback' | 'career_chat' | 'agent_propose' | 'profile_summary';
   userId: string;
   requestId?: string;
   success: boolean;
@@ -159,7 +185,16 @@ export interface AssistantService {
   ): Promise<InterviewFeedbackResponse>;
   careerChat(
     userId: string,
-    input: { message: string },
+    input: { message: string; context?: Record<string, unknown> },
     context?: AssistantRequestContext,
   ): Promise<ChatResponse>;
+  summarizeProfile(
+    userId: string,
+    context?: AssistantRequestContext,
+  ): Promise<{
+    task_id: string;
+    summary: string;
+    model_version: string;
+    disclaimer: string;
+  }>;
 }

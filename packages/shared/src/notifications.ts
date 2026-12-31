@@ -7,6 +7,7 @@ export const EMAIL_TEMPLATES = [
   'application_status_changed',
   'evidence_request',
   'account_deletion',
+  'admin_job_closed',
 ] as const;
 
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
@@ -209,6 +210,11 @@ export interface AdminJobClosedNotificationInput {
   jobTitle: string;
   reason?: string;
   audience?: 'company' | 'applicant';
+  recipientEmail?: string;
+  recipientName?: string;
+  companyName?: string;
+  dashboardUrl?: string;
+  idempotencyKey?: string;
   requestId?: string;
 }
 

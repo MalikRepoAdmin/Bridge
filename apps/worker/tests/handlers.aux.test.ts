@@ -175,6 +175,36 @@ describe('handler analyze_cv (T-AST-02)', () => {
     });
     expect(repo.cvs.get(cv.id)?.parsedData).toBe(cv.parsedData);
   });
+
+  it('meneruskan score opsional hasil backend-ai bila disertakan', async () => {
+    const repo = new InMemoryWorkerTaskRepository();
+    const cv = makeCv({ id: 'cv-score', parseStatus: 'success' });
+    repo.cvs.set(cv.id, cv);
+    const ai = createMockAiClient(() => ({
+      body: {
+        model_version: 'test:model/cv_analysis@v1',
+        score: 82,
+        analysis: {
+          strengths: ['Struktur jelas'],
+          gaps: ['Metrik belum cukup'],
+          suggestions: ['Tambahkan angka dampak'],
+          score: 80,
+        },
+      },
+    }));
+    const { handlers } = setup({ repo, ai });
+    const context = makeContext('analyze_cv');
+
+    const result = await handlers.analyze_cv!({ cvId: cv.id }, context);
+
+    expect(result).toMatchObject({
+      cv_id: cv.id,
+      model_version: 'test:model/cv_analysis@v1',
+      score: 82,
+      analysis: { score: 80 },
+      disclaimer: 'Jawaban AI dapat keliru dan tidak menjamin hasil seleksi.',
+    });
+  });
 });
 
 describe('handler classify_claims (T-CLM-02)', () => {

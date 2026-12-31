@@ -59,17 +59,19 @@ class InMemoryAnalyticsRepository implements AnalyticsRepository {
   async getRecruitmentAggregates(
     filters: RecruitmentAnalyticsFilters,
   ): Promise<RecruitmentAggregates> {
-    const jobs = this.jobs.filter((job) => {
+    const companyJobs = this.jobs.filter((job) => {
       if (job.companyId !== filters.companyId) return false;
       if (filters.jobId && job.id !== filters.jobId) return false;
+      return true;
+    });
+    const companyJobIds = new Set(companyJobs.map((job) => job.id));
+    const jobs = companyJobs.filter((job) => {
       if (filters.from && job.createdAt.getTime() < filters.from.getTime()) return false;
       if (filters.to && job.createdAt.getTime() > filters.to.getTime()) return false;
       return true;
     });
-    const jobIds = new Set(jobs.map((job) => job.id));
     const apps = this.applications.filter((app) => {
-      if (!jobIds.has(app.jobId)) return false;
-      if (filters.jobId && app.jobId !== filters.jobId) return false;
+      if (!companyJobIds.has(app.jobId)) return false;
       if (filters.from && app.appliedAt.getTime() < filters.from.getTime()) return false;
       if (filters.to && app.appliedAt.getTime() > filters.to.getTime()) return false;
       return true;
@@ -94,12 +96,20 @@ class InMemoryAnalyticsRepository implements AnalyticsRepository {
       countByJob.set(app.jobId, (countByJob.get(app.jobId) ?? 0) + 1);
       if (app.score !== null) scores.push(app.score);
       for (let index = 1; index < app.history.length; index += 1) {
+        const previous = app.history[index - 1]!;
+        const current = app.history[index]!;
+        if (
+          (filters.from && current.changedAt.getTime() < filters.from.getTime()) ||
+          (filters.to && current.changedAt.getTime() > filters.to.getTime())
+        ) {
+          continue;
+        }
         stageTransitions.push({
           applicationId: app.id,
-          fromStatus: app.history[index - 1]!.status,
-          toStatus: app.history[index]!.status,
-          fromChangedAt: app.history[index - 1]!.changedAt,
-          toChangedAt: app.history[index]!.changedAt,
+          fromStatus: previous.status,
+          toStatus: current.status,
+          fromChangedAt: previous.changedAt,
+          toChangedAt: current.changedAt,
         });
       }
     }
@@ -303,6 +313,29 @@ describe('T-ANA-04/05 analitik rekrutmen & pasar skill (TRD-08 §5)', () => {
     ]);
     expect(filtered.body.applications_by_status.rejected).toBe(1);
     expect(filtered.body.average_applicant_score).toBeNull();
+  });
+
+  it('filter from/to membatasi job, lamaran, dan transisi tahap berdasarkan waktu', async () => {
+    const from = encodeURIComponent('2026-12-02T00:00:00.000Z');
+    const to = encodeURIComponent('2026-12-03T00:00:00.000Z');
+    const res = await request(app)
+      .get(`/api/v1/analytics/recruitment?from=${from}&to=${to}`)
+      .set('Cookie', employerAuth.authedCookie);
+    expect(res.status).toBe(200);
+    expect(res.body.jobs_by_status).toEqual({ draft: 1, open: 0, closed: 1 });
+    expect(res.body.applications_by_status).toEqual({
+      submitted: 0,
+      screening: 1,
+      interview: 0,
+      accepted: 0,
+      rejected: 1,
+    });
+    expect(res.body.average_applicant_score).toBe(80);
+    expect(res.body.avg_days_per_stage).toEqual({
+      submitted_to_screening: 1,
+      screening_to_interview: null,
+      interview_to_accepted: null,
+    });
   });
 
   it('validasi query & RBAC analitik rekrutmen', async () => {

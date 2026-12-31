@@ -20,7 +20,8 @@ import {
 import { createApp } from '../src/app.js';
 import { InMemoryAuthRepository, TEST_PASSWORD, seedTestUser } from './helpers/in-memory-auth.js';
 import { InMemoryAuditRepository, loginTestUser } from './helpers/in-memory-profiles.js';
-import { createRecordingNotificationPort } from './helpers/in-memory-notifications.js';
+import { createRecordingNotificationPort, createCapturingNotificationLogger } from './helpers/in-memory-notifications.js';
+import { createTriggeredJobModerationNotifier } from '../src/modules/admin/notification-adapter.js';
 
 const TEST_ENV = loadConfig({
   NODE_ENV: 'test',
@@ -349,6 +350,19 @@ describe('T-ADM-01/02/03 administrasi platform (TRD-09)', () => {
       .set('X-CSRF-Token', targetAuth.csrf);
     expect(forbidden.status).toBe(403);
 
+    await request(app)
+      .post(`/api/v1/admin/users/${target.id}/disable`)
+      .set('Cookie', adminAuth.authedCookie)
+      .set('X-CSRF-Token', adminAuth.csrf)
+      .send({ reason: 'Pertama' })
+      .expect(200);
+    const secondDisable = await request(app)
+      .post(`/api/v1/admin/users/${target.id}/disable`)
+      .set('Cookie', adminAuth.authedCookie)
+      .set('X-CSRF-Token', adminAuth.csrf)
+      .send({ reason: 'Kedua' });
+    expect(secondDisable.status).toBe(409);
+
     const unauth = await request(app).get('/api/v1/admin/jobs/reported');
     expect(unauth.status).toBe(401);
   });
@@ -443,5 +457,40 @@ describe('T-ADM-01/02/03 administrasi platform (TRD-09)', () => {
       .get('/api/v1/admin/jobs/reported')
       .set('Cookie', targetAuth.authedCookie);
     expect(forbidden.status).toBe(403);
+  });
+
+  it('notifier adminJobClosed mengirim email Brevo ke perusahaan, bukan ke pelamar', async () => {
+    const port = createRecordingNotificationPort();
+    const { logger } = createCapturingNotificationLogger();
+    const notifier = createTriggeredJobModerationNotifier(() => port, logger);
+    const jobId = randomUUID();
+
+    await notifier.adminJobClosed({
+      userId: employer.id,
+      jobId,
+      jobTitle: 'Backend Engineer',
+      reason: 'Persyaratan diskriminatif',
+      audience: 'company',
+      recipientEmail: employer.email,
+      recipientName: 'PT Maju',
+    });
+    await notifier.adminJobClosed({
+      userId: target.id,
+      jobId,
+      jobTitle: 'Backend Engineer',
+      reason: 'Persyaratan diskriminatif',
+      audience: 'applicant',
+    });
+
+    expect(port.emails).toHaveLength(1);
+    expect(port.emails[0]).toMatchObject({
+      to: employer.email,
+      template: 'admin_job_closed',
+      params: {
+        jobTitle: 'Backend Engineer',
+        reason: 'Persyaratan diskriminatif',
+      },
+    });
+    expect(port.inApp).toHaveLength(2);
   });
 });

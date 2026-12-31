@@ -379,11 +379,29 @@ export function createNotificationTriggers(
       input: AdminJobClosedTriggerInput,
     ): Promise<NotificationTriggerResult> {
       const type = IN_APP_NOTIFICATION_TYPES.ADMIN_JOB_CLOSED;
+      const email =
+        input.audience !== 'applicant' && input.recipientEmail
+          ? {
+              to: input.recipientEmail,
+              ...(input.recipientName ? { toName: input.recipientName } : {}),
+              template: 'admin_job_closed' as const,
+              params: {
+                jobTitle: input.jobTitle,
+                ...(input.companyName ? { companyName: input.companyName } : {}),
+                ...(input.reason ? { reason: input.reason } : {}),
+                ...(input.dashboardUrl ? { dashboardUrl: input.dashboardUrl } : {}),
+              },
+              entityId: input.jobId,
+              idempotencyKey:
+                input.idempotencyKey ?? `${type}:${input.jobId}:${input.recipientEmail}`,
+            }
+          : undefined;
       return execute({
         trigger: type,
         userId: input.userId,
         requestId: input.requestId,
         buildInApp: () => buildAdminJobClosedInAppNotification(input),
+        email,
       });
     },
   };

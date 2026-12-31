@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   AppError,
   buildAccountDeletionConfirmedInAppNotification,
+  buildAdminJobClosedInAppNotification,
   type FileStorage,
   type NotificationPort,
 } from '@bridge/shared';
@@ -96,6 +97,7 @@ export interface AccountApplicationExport {
   status: string;
   applied_at: string;
   history: AccountApplicationHistoryExport[];
+  applicant_name?: string | null;
 }
 
 export interface AccountJobExport {
@@ -142,6 +144,7 @@ export interface PurgeAccountInput {
 
 export interface PurgeAccountResult {
   cvFileKeys: string[];
+  closedJobNotices?: Array<{ userId: string; jobId: string; jobTitle: string }>;
 }
 
 export interface AccountRepository {
@@ -163,6 +166,8 @@ export interface AccountServiceConfig {
   notifications?: NotificationPort;
   logger?: AccountLogger;
   now?: () => Date;
+  storageDeleteAttempts?: number;
+  storageDeleteRetryDelayMs?: number;
 }
 
 export interface DeleteAccountContext {
@@ -170,7 +175,7 @@ export interface DeleteAccountContext {
 }
 
 export interface DeleteAccountInput {
-  password?: string;
+  password: string;
 }
 
 export interface DeleteAccountResponse {
@@ -180,7 +185,7 @@ export interface DeleteAccountResponse {
 export interface AccountService {
   deleteAccount(
     userId: string,
-    input?: DeleteAccountInput,
+    input: DeleteAccountInput,
     context?: DeleteAccountContext,
   ): Promise<DeleteAccountResponse>;
   exportData(userId: string): Promise<AccountDataExport>;
@@ -236,7 +241,7 @@ export function createAccountService(
   }
 
   return {
-    async deleteAccount(userId, input = {}, context = {}) {
+    async deleteAccount(userId, input, context = {}) {
       const user = await repository.findUserById(userId);
       if (!user || user.deletedAt !== null) {
         throw AppError.unauthorized('Akun tidak ditemukan atau sudah dihapus');
@@ -247,11 +252,18 @@ export function createAccountService(
         });
       }
 
-      if (input.password !== undefined) {
-        const valid = await verifyPassword(user.passwordHash, input.password);
-        if (!valid) {
-          throw AppError.unauthorized('Kata sandi konfirmasi salah');
-        }
+      if (typeof input?.password !== 'string' || input.password.length === 0) {
+        throw AppError.validation('Validasi input gagal', [
+          {
+            field: 'password',
+            code: 'CONFIRMATION_REQUIRED',
+            message: 'Kata sandi konfirmasi wajib diisi',
+          },
+        ]);
+      }
+      const valid = await verifyPassword(user.passwordHash, input.password);
+      if (!valid) {
+        throw AppError.unauthorized('Kata sandi konfirmasi salah');
       }
 
       const profileName = await repository.findProfileNameByUserId(userId);
@@ -264,27 +276,60 @@ export function createAccountService(
       const anonymizedEmail = `deleted-${user.id}@deleted.bridge.local`;
       const anonymizedPasswordHash = `anon:${randomUUID()}`;
 
-      const { cvFileKeys } = await repository.purgeUser({
+      const { cvFileKeys, closedJobNotices = [] } = await repository.purgeUser({
         userId,
         now: currentTime,
         anonymizedEmail,
         anonymizedPasswordHash,
       });
 
+      let cvFilesDeleted = 0;
+      let cvFilesFailed = 0;
       if (config.storage) {
+        const attempts = Math.max(1, config.storageDeleteAttempts ?? 3);
+        const retryDelayMs = Math.max(0, config.storageDeleteRetryDelayMs ?? 100);
         for (const key of cvFileKeys) {
-          try {
-            await config.storage.delete(key);
-          } catch (error) {
-            config.logger?.warn?.(
-              {
-                event: 'account_delete_cv_file_failed',
-                user_id: userId,
-                error_name: error instanceof Error ? error.name : 'UnknownError',
-              },
-              'Gagal menghapus berkas CV saat penghapusan akun',
-            );
+          let deleted = false;
+          for (let attempt = 1; attempt <= attempts; attempt += 1) {
+            try {
+              await config.storage.delete(key);
+              deleted = true;
+              break;
+            } catch (error) {
+              if (attempt === attempts) {
+                cvFilesFailed += 1;
+                config.logger?.warn?.(
+                  {
+                    event: 'account_delete_cv_file_failed',
+                    user_id: userId,
+                    error_name: error instanceof Error ? error.name : 'UnknownError',
+                  },
+                  'Gagal menghapus berkas CV saat penghapusan akun',
+                );
+              } else if (retryDelayMs > 0) {
+                await new Promise((resolve) => setTimeout(resolve, retryDelayMs * attempt));
+              }
+            }
           }
+          if (deleted) cvFilesDeleted += 1;
+        }
+      }
+
+      for (const notice of closedJobNotices) {
+        if (!config.notifications) break;
+        try {
+          await config.notifications.notifyInApp(
+            buildAdminJobClosedInAppNotification({
+              userId: notice.userId,
+              jobId: notice.jobId,
+              jobTitle: notice.jobTitle,
+              reason: 'Perusahaan menutup lowongan karena penghapusan akun.',
+              audience: 'applicant',
+              ...(requestId ? { requestId } : {}),
+            }),
+          );
+        } catch {
+          // Kegagalan notifikasi tidak boleh menggagalkan penghapusan akun.
         }
       }
 
@@ -297,7 +342,8 @@ export function createAccountService(
         entityId: userId,
         metadata: {
           anonymized: true,
-          cv_files_deleted: cvFileKeys.length,
+          cv_files_deleted: cvFilesDeleted,
+          cv_file_delete_failed: cvFilesFailed,
         },
       });
 

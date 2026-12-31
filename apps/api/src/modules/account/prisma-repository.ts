@@ -93,6 +93,18 @@ export function createPrismaAccountRepository(
         }),
       ]);
 
+      const employerApplications = companyRow
+        ? await prisma.application.findMany({
+            where: { job: { companyId: companyRow.id } },
+            include: {
+              job: { select: { title: true } },
+              seeker: { select: { fullName: true } },
+              history: { orderBy: { changedAt: 'asc' } },
+            },
+            orderBy: { appliedAt: 'desc' },
+          })
+        : [];
+
       return {
         exported_at: iso(exportedAt),
         account: {
@@ -195,7 +207,23 @@ export function createPrismaAccountRepository(
                 changed_at: iso(item.changedAt),
               })),
             }))
-          : [],
+          : employerApplications.map((row) => ({
+              id: row.id,
+              job_id: row.jobId,
+              job_title: row.job.title,
+              company_name: companyRow?.name ?? null,
+              cv_id: row.cvId,
+              cover_letter: row.coverLetter,
+              status: row.status,
+              applied_at: iso(row.appliedAt),
+              applicant_name: row.seeker.fullName,
+              history: row.history.map((item) => ({
+                id: item.id,
+                status: item.status,
+                note: item.note,
+                changed_at: iso(item.changedAt),
+              })),
+            })),
         jobs: companyRow
           ? companyRow.jobs.map((job) => ({
               id: job.id,
@@ -262,11 +290,43 @@ export function createPrismaAccountRepository(
           });
         }
 
+        const closedJobNotices: Array<{ userId: string; jobId: string; jobTitle: string }> = [];
         const company = await tx.company.findUnique({
           where: { ownerUserId: input.userId },
           select: { id: true },
         });
         if (company) {
+          const openJobs = await tx.job.findMany({
+            where: { companyId: company.id, status: 'open' },
+            select: { id: true, title: true },
+          });
+          const openJobIds = openJobs.map((job) => job.id);
+          if (openJobIds.length > 0) {
+            const activeApplications = await tx.application.findMany({
+              where: {
+                jobId: { in: openJobIds },
+                status: { in: ['submitted', 'screening', 'interview'] },
+              },
+              select: {
+                jobId: true,
+                seeker: { select: { userId: true } },
+              },
+            });
+            const jobTitleById = new Map(openJobs.map((job) => [job.id, job.title]));
+            const seen = new Set<string>();
+            for (const application of activeApplications) {
+              const key = `${application.jobId}:${application.seeker.userId}`;
+              if (seen.has(key)) continue;
+              seen.add(key);
+              const jobTitle = jobTitleById.get(application.jobId);
+              if (!jobTitle) continue;
+              closedJobNotices.push({
+                userId: application.seeker.userId,
+                jobId: application.jobId,
+                jobTitle,
+              });
+            }
+          }
           await tx.job.updateMany({
             where: { companyId: company.id, status: 'open' },
             data: { status: 'closed', updatedAt: input.now },
@@ -311,7 +371,7 @@ export function createPrismaAccountRepository(
           },
         });
 
-        return { cvFileKeys };
+        return { cvFileKeys, closedJobNotices };
       });
     },
   };

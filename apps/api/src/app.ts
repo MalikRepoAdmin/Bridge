@@ -827,7 +827,12 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     '/api/v1',
     createAgentRouter(agentService, authService, { rateLimiter: agentRunRateLimiter }),
   );
-  app.use('/api/v1', createProfilesRouter(profilesService, authService));
+  app.use(
+    '/api/v1',
+    createProfilesRouter(profilesService, authService, {
+      profileSummary: assistantService,
+    }),
+  );
   app.use(
     '/api/v1',
     createAuditRouter(

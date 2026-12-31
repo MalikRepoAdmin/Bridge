@@ -100,6 +100,9 @@ export function createAdminUserService(
       if (!existing || existing.deletedAt !== null) {
         throw AppError.notFound('Pengguna tidak ditemukan');
       }
+      if (existing.disabledAt !== undefined && existing.disabledAt !== null) {
+        throw AppError.conflict('Akun sudah dinonaktifkan');
+      }
 
       const updated = await repository.disableUser(targetUserId, now());
       if (!updated) {

@@ -498,7 +498,14 @@ describe('T-AST-01..05 / T-ORC-09 asisten karier & kuota AI', () => {
       .post('/api/v1/assistant/chat')
       .set('Cookie', seekerAuth.authedCookie)
       .set('X-CSRF-Token', seekerAuth.csrf)
-      .send({ message: 'Halo, saya perempuan. Bagaimana memulai karier backend?' });
+      .send({
+        message: 'Halo, saya perempuan. Bagaimana memulai karier backend?',
+        context: {
+          target_role: 'Backend Engineer',
+          religion: 'Islam',
+          note: 'Saya adalah muslim.',
+        },
+      });
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
@@ -519,6 +526,59 @@ describe('T-AST-01..05 / T-ORC-09 asisten karier & kuota AI', () => {
     expect(serializedContext).not.toContain('+628123456789');
     expect(serializedContext).not.toContain('seeker@example.com');
     expect(serializedContext).toContain('TypeScript');
+    expect(
+      (body.profile_context as { user_context?: Record<string, unknown> }).user_context,
+    ).toMatchObject({ target_role: 'Backend Engineer' });
+  });
+
+  it('T-PRF-06: POST /me/profile/summary membuat ringkasan kompetensi AI tersanitasi, berlabel & berpenafian', async () => {
+    fakeAi.setHandler(async () =>
+      aiResponse({
+        model_version: 'test:model/profile_summary@v1',
+        answer: 'Backend engineer dengan pengalaman TypeScript.',
+      }),
+    );
+
+    const res = await request(app)
+      .post('/api/v1/me/profile/summary')
+      .set('Cookie', seekerAuth.authedCookie)
+      .set('X-CSRF-Token', seekerAuth.csrf)
+      .send({});
+
+    expect(res.status).toBe(202);
+    expect(res.body).toMatchObject({
+      task_id: expect.any(String),
+      summary: 'Backend engineer dengan pengalaman TypeScript.',
+      model_version: 'test:model/profile_summary@v1',
+      disclaimer: AI_DISCLAIMER,
+    });
+    expect(fakeAi.calls[0]?.path).toBe('/internal/v1/assistant/chat');
+    const body = fakeAi.calls[0]?.body as {
+      message: string;
+      profile_context: Record<string, unknown>;
+    };
+    expect(body.message.toLowerCase()).toContain('ringkasan');
+    expect(JSON.stringify(body.profile_context)).not.toMatch(
+      /muslim|religion|gender|islam|pria/i,
+    );
+    expect(JSON.stringify(body.profile_context)).toContain('TypeScript');
+
+    const employer = await request(app)
+      .post('/api/v1/me/profile/summary')
+      .set('Cookie', employerAuth.authedCookie)
+      .set('X-CSRF-Token', employerAuth.csrf)
+      .send({});
+    expect(employer.status).toBe(403);
+
+    await seedTestUser(authRepo, 'empty-summary@example.com', 'seeker');
+    const emptyAuth = await loginTestUser(app, 'empty-summary@example.com');
+    const noProfile = await request(app)
+      .post('/api/v1/me/profile/summary')
+      .set('Cookie', emptyAuth.authedCookie)
+      .set('X-CSRF-Token', emptyAuth.csrf)
+      .send({});
+    expect(noProfile.status).toBe(422);
+    expect(noProfile.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('T-AST-05: kuota 20/hari → 429 RATE_LIMITED dengan reset_at & Retry-After, reset tengah malam UTC+7', async () => {

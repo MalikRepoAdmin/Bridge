@@ -103,13 +103,23 @@ interface PrismaModerationJobShape {
   publishedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
-  company: { ownerUserId: string; verificationStatus: string };
+  company: {
+    ownerUserId: string;
+    verificationStatus: string;
+    owner?: { email: string } | null;
+  };
   skills: PrismaModerationSkillShape[];
   criteria: PrismaModerationCriterionShape[];
 }
 
 const moderationJobInclude = {
-  company: { select: { ownerUserId: true, verificationStatus: true } },
+  company: {
+    select: {
+      ownerUserId: true,
+      verificationStatus: true,
+      owner: { select: { email: true } },
+    },
+  },
   skills: { include: { skill: { select: { name: true } } } },
   criteria: true,
 } satisfies Prisma.JobInclude;
@@ -119,6 +129,7 @@ function toModerationJobRecord(row: PrismaModerationJobShape): JobModerationJobR
     id: row.id,
     companyId: row.companyId,
     companyOwnerUserId: row.company.ownerUserId,
+    companyOwnerEmail: row.company.owner?.email ?? null,
     companyVerificationStatus:
       row.company.verificationStatus as JobModerationJobRecord['companyVerificationStatus'],
     title: row.title,
@@ -199,13 +210,21 @@ export function createPrismaJobModerationRepository(
         SELECT j."id"
         FROM "jobs" j
         JOIN LATERAL (
-          SELECT r."risk_level"
+          SELECT r."id", r."risk_level"
           FROM "job_risk_assessments" r
           WHERE r."job_id" = j."id"
           ORDER BY r."computed_at" DESC, r."id" DESC
           LIMIT 1
         ) latest ON TRUE
-        WHERE j."status" = 'open'::"JobStatus" AND latest."risk_level" = 'high'::"RiskLevel"
+        WHERE j."status" = 'open'::"JobStatus"
+          AND latest."risk_level" = 'high'::"RiskLevel"
+          AND NOT EXISTS (
+            SELECT 1
+            FROM "audit_logs" al
+            WHERE al."action" = 'risk.assessment_reviewed'
+              AND al."entity" = 'job_risk_assessments'
+              AND al."entity_id" = latest."id"
+          )
         ORDER BY j."updated_at" DESC, j."id" DESC
         LIMIT ${query.limit} OFFSET ${offset}
       `);
@@ -213,13 +232,21 @@ export function createPrismaJobModerationRepository(
         SELECT COUNT(*)::int AS count
         FROM "jobs" j
         JOIN LATERAL (
-          SELECT r."risk_level"
+          SELECT r."id", r."risk_level"
           FROM "job_risk_assessments" r
           WHERE r."job_id" = j."id"
           ORDER BY r."computed_at" DESC, r."id" DESC
           LIMIT 1
         ) latest ON TRUE
-        WHERE j."status" = 'open'::"JobStatus" AND latest."risk_level" = 'high'::"RiskLevel"
+        WHERE j."status" = 'open'::"JobStatus"
+          AND latest."risk_level" = 'high'::"RiskLevel"
+          AND NOT EXISTS (
+            SELECT 1
+            FROM "audit_logs" al
+            WHERE al."action" = 'risk.assessment_reviewed'
+              AND al."entity" = 'job_risk_assessments'
+              AND al."entity_id" = latest."id"
+          )
       `);
       const total = Number(countRows[0]?.count ?? 0);
       const jobIds = ids.map((row) => row.id);

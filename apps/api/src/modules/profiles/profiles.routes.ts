@@ -64,9 +64,24 @@ function requireUserId(req: Request): string {
   return req.user.id;
 }
 
+export interface ProfilesRouterOptions {
+  profileSummary?: {
+    summarizeProfile(
+      userId: string,
+      context?: { requestId?: string; role?: string },
+    ): Promise<{
+      task_id: string;
+      summary: string;
+      model_version: string;
+      disclaimer: string;
+    }>;
+  };
+}
+
 export function createProfilesRouter(
   profilesService: ProfilesService,
   authService: AuthService,
+  options: ProfilesRouterOptions = {},
 ): Router {
   const router = Router();
   const authenticate = createAuthenticate(authService);
@@ -105,6 +120,22 @@ export function createProfilesRouter(
     try {
       const result = await profilesService.getProfileCompleteness(requireUserId(req));
       res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // T-PRF-06 / FR-PRF-07: ringkasan kompetensi profil (AI, opsional fase 5).
+  router.post('/me/profile/summary', authenticate, seeker, async (req, res, next) => {
+    try {
+      if (!options.profileSummary) {
+        throw AppError.internal('Layanan ringkasan profil tidak tersedia');
+      }
+      const result = await options.profileSummary.summarizeProfile(requireUserId(req), {
+        ...(req.requestId ? { requestId: req.requestId } : {}),
+        role: 'seeker',
+      });
+      res.status(202).json(result);
     } catch (err) {
       next(err);
     }

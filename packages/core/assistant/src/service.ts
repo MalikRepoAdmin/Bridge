@@ -106,7 +106,7 @@ export function createAssistantService(config: AssistantServiceConfig): Assistan
   }
 
   async function callAi<T>(input: {
-    taskName: 'interview_questions' | 'interview_feedback' | 'career_chat';
+    taskName: 'interview_questions' | 'interview_feedback' | 'career_chat' | 'profile_summary';
     path: string;
     body: unknown;
     userId: string;
@@ -114,6 +114,8 @@ export function createAssistantService(config: AssistantServiceConfig): Assistan
     signal?: AbortSignal;
   }): Promise<T> {
     const requestId = input.requestId?.trim() || `assistant-${input.taskName}-${randomUUID()}`;
+    const aiTask: 'interview_questions' | 'interview_feedback' | 'career_chat' =
+      input.taskName === 'profile_summary' ? 'career_chat' : input.taskName;
 
     const emit = (
       success: boolean,
@@ -137,7 +139,7 @@ export function createAssistantService(config: AssistantServiceConfig): Assistan
 
     try {
       const response = await config.aiClient.post<unknown>(input.path, input.body, {
-        task: input.taskName,
+        task: aiTask,
         requestId,
         ...(input.signal ? { signal: input.signal } : {}),
       });
@@ -323,6 +325,7 @@ export function createAssistantService(config: AssistantServiceConfig): Assistan
         ...(latestCv?.parsedData !== null && latestCv?.parsedData !== undefined
           ? { cv_summary: latestCv.parsedData }
           : {}),
+        ...(input.context ? { user_context: input.context } : {}),
       };
       const profile_context = sanitizeCandidateForAi(rawContext) as Record<string, unknown>;
       const sanitizedMessage = sanitizeCandidateForAi({ message: input.message.trim() });
@@ -347,6 +350,94 @@ export function createAssistantService(config: AssistantServiceConfig): Assistan
           remaining: decision.remaining,
           reset_at: decision.resetAt.toISOString(),
         },
+      };
+    },
+
+    async summarizeProfile(userId, context = {}) {
+      const profile = await repository.findSeekerProfileByUserId(userId);
+      if (!profile) {
+        throw AppError.validation('Profil pencari kerja belum tersedia', [
+          {
+            field: 'profile',
+            code: 'PROFILE_INCOMPLETE',
+            message: 'Lengkapi profil terlebih dahulu sebelum meminta ringkasan',
+          },
+        ]);
+      }
+
+      const [skills, educations, experiences, certifications, latestCv] =
+        await Promise.all([
+          repository.listSeekerSkills(profile.id),
+          repository.listEducations
+            ? repository.listEducations(profile.id)
+            : Promise.resolve([]),
+          repository.listExperiences
+            ? repository.listExperiences(profile.id)
+            : Promise.resolve([]),
+          repository.listCertifications
+            ? repository.listCertifications(profile.id)
+            : Promise.resolve([]),
+          repository.findLatestParsedCv(profile.id),
+        ]);
+
+      const hasProfileContent =
+        profile.fullName.trim().length > 0 ||
+        skills.length > 0 ||
+        educations.length > 0 ||
+        experiences.length > 0 ||
+        certifications.length > 0 ||
+        latestCv?.parsedData !== null && latestCv?.parsedData !== undefined;
+      if (!hasProfileContent) {
+        throw AppError.validation('Profil belum memiliki data untuk diringkas', [
+          {
+            field: 'profile',
+            code: 'PROFILE_INCOMPLETE',
+            message: 'Lengkapi profil atau CV yang disetujui terlebih dahulu',
+          },
+        ]);
+      }
+
+      const rawContext = {
+        profile: {
+          full_name: profile.fullName,
+          headline: profile.headline,
+          location: profile.location,
+          preferred_job_type: profile.preferredJobType,
+          expected_salary: profile.expectedSalary,
+        },
+        skills: skills.map((skill) => ({
+          name: skill.skillName,
+          level: skill.level,
+          years: skill.years,
+        })),
+        educations,
+        experiences,
+        certifications,
+        ...(latestCv?.parsedData !== null && latestCv?.parsedData !== undefined
+          ? { cv_summary: latestCv.parsedData }
+          : {}),
+      };
+      const profile_context = sanitizeCandidateForAi(rawContext) as Record<string, unknown>;
+
+      const data = await callAi<unknown>({
+        taskName: 'profile_summary',
+        path: AI_ENDPOINTS.careerChat,
+        body: {
+          message:
+            'Susun ringkasan profil kompetensi kandidat (kompetensi utama, pengalaman, dan preferensi karier) secara singkat dan profesional berdasarkan data profil berikut.',
+          profile_context,
+        },
+        userId,
+        ...(context.requestId ? { requestId: context.requestId } : {}),
+        ...(context.signal ? { signal: context.signal } : {}),
+      });
+      const parsed = parseAiResponse(CareerChatAiResponseSchema, data, 'profile_summary');
+
+      return {
+        task_id: randomUUID(),
+        summary: parsed.answer,
+        model_version: parsed.model_version,
+        disclaimer,
       };
     },
   };

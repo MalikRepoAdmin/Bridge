@@ -40,6 +40,7 @@ export const InterviewFeedbackRequestSchema = z
 export const ChatRequestSchema = z
   .object({
     message: z.string().trim().min(1).max(4000),
+    context: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 

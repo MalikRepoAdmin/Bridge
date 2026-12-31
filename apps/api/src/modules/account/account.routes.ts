@@ -7,11 +7,9 @@ import { createAuthenticate } from '../../http/middleware/authenticate.js';
 
 const DeleteAccountRequestSchema = z
   .object({
-    password: z.string().max(255).optional(),
+    password: z.string().min(1).max(255),
   })
-  .strict()
-  .optional()
-  .transform((value) => value ?? {});
+  .strict();
 
 type BodyValidated<T> = { validated?: { body?: T } };
 
@@ -34,7 +32,16 @@ export function createAccountRouter(
     validate({ body: DeleteAccountRequestSchema }),
     async (req, res, next) => {
       try {
-        const body = (req as Request & BodyValidated<{ password?: string }>).validated?.body ?? {};
+        const body = (req as Request & BodyValidated<{ password: string }>).validated?.body;
+        if (!body) {
+          throw AppError.validation('Validasi input gagal', [
+            {
+              field: 'password',
+              code: 'CONFIRMATION_REQUIRED',
+              message: 'Kata sandi konfirmasi wajib diisi',
+            },
+          ]);
+        }
         const result = await accountService.deleteAccount(requireUserId(req), body, {
           ...(req.requestId ? { requestId: req.requestId } : {}),
         });

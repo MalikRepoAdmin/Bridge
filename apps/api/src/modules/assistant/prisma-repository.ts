@@ -1,12 +1,19 @@
 import type { DatabaseClient } from '@bridge/database';
 import type { SkillResourceSuggestion } from '@bridge/core/agent';
 import type {
+  AssistantCertificationRecord,
   AssistantCvRecord,
+  AssistantEducationRecord,
+  AssistantExperienceRecord,
   AssistantJobRecord,
   AssistantProfileRecord,
   AssistantRepository,
   AssistantSeekerSkill,
 } from '@bridge/core/assistant';
+
+function dateOnly(value: Date | null): string | null {
+  return value ? value.toISOString().slice(0, 10) : null;
+}
 
 function toSkillResources(value: unknown): SkillResourceSuggestion[] | null {
   if (!Array.isArray(value)) return null;
@@ -140,6 +147,47 @@ export function createPrismaAssistantRepository(
         },
       });
       return row ? toCvRecord(row) : null;
+    },
+
+    async listEducations(seekerId): Promise<AssistantEducationRecord[]> {
+      const rows = await getPrisma().education.findMany({
+        where: { seekerId },
+        orderBy: [{ startDate: 'desc' }],
+      });
+      return rows.map((row) => ({
+        institution: row.institution,
+        degree: row.degree,
+        major: row.major,
+        startDate: dateOnly(row.startDate),
+        endDate: dateOnly(row.endDate),
+      }));
+    },
+
+    async listExperiences(seekerId): Promise<AssistantExperienceRecord[]> {
+      const rows = await getPrisma().experience.findMany({
+        where: { seekerId },
+        orderBy: [{ startDate: 'desc' }],
+      });
+      return rows.map((row) => ({
+        companyName: row.companyName,
+        position: row.position,
+        description: row.description,
+        startDate: dateOnly(row.startDate) ?? '',
+        endDate: dateOnly(row.endDate),
+      }));
+    },
+
+    async listCertifications(seekerId): Promise<AssistantCertificationRecord[]> {
+      const rows = await getPrisma().certification.findMany({
+        where: { seekerId },
+        orderBy: [{ issuedDate: 'desc' }],
+      });
+      return rows.map((row) => ({
+        name: row.name,
+        issuer: row.issuer,
+        issuedDate: dateOnly(row.issuedDate),
+        expiryDate: dateOnly(row.expiryDate),
+      }));
     },
   };
 }

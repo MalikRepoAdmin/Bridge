@@ -98,6 +98,12 @@ export function createPrismaAnalyticsRepository(
         for (let index = 1; index < app.history.length; index += 1) {
           const previous = app.history[index - 1]!;
           const current = app.history[index]!;
+          if (
+            (filters.from && current.changedAt.getTime() < filters.from.getTime()) ||
+            (filters.to && current.changedAt.getTime() > filters.to.getTime())
+          ) {
+            continue;
+          }
           stageTransitions.push({
             applicationId: app.id,
             fromStatus: previous.status,

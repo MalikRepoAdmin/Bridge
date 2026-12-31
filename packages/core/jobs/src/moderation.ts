@@ -9,7 +9,9 @@ import type {
   JobSkillResponse,
 } from './types.js';
 
-export interface JobModerationJobRecord extends JobRecord {}
+export interface JobModerationJobRecord extends JobRecord {
+  companyOwnerEmail?: string | null;
+}
 
 export interface ReportedJobsQuery {
   page: number;
@@ -38,6 +40,10 @@ export interface JobModerationNotifier {
     jobTitle: string;
     reason: string;
     audience: 'company' | 'applicant';
+    recipientEmail?: string;
+    recipientName?: string;
+    companyName?: string;
+    dashboardUrl?: string;
     requestId?: string;
   }): Promise<void>;
 }
@@ -171,6 +177,9 @@ export function createJobModerationService(
             jobTitle: updated.title,
             reason,
             audience: 'company',
+            ...(updated.companyOwnerEmail
+              ? { recipientEmail: updated.companyOwnerEmail }
+              : {}),
             ...(requestId ? { requestId } : {}),
           });
         } catch {

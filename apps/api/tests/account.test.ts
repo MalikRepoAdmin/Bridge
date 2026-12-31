@@ -51,6 +51,7 @@ class InMemoryAccountRepository implements AccountRepository {
     companyName: string;
     status: string;
   }> = [];
+  closedJobNotices: Array<{ userId: string; jobId: string; jobTitle: string }> = [];
 
   constructor(
     private readonly authRepo: InMemoryAuthRepository,
@@ -188,7 +189,7 @@ class InMemoryAccountRepository implements AccountRepository {
     user.deletedAt = input.now;
     user.email = input.anonymizedEmail;
     user.passwordHash = input.anonymizedPasswordHash;
-    return { cvFileKeys };
+    return { cvFileKeys, closedJobNotices: this.closedJobNotices };
   }
 }
 
@@ -224,6 +225,7 @@ describe('T-AUT-08 hapus akun & ekspor data (AC-17, NFR-PRV-02/04)', () => {
       storage,
       notifications,
       now: () => clock,
+      storageDeleteRetryDelayMs: 1,
     });
 
     app = createApp(TEST_ENV, { authService, accountService, auditService });
@@ -344,14 +346,48 @@ describe('T-AUT-08 hapus akun & ekspor data (AC-17, NFR-PRV-02/04)', () => {
     expect(loginAgain.status).toBe(401);
   });
 
-  it('DELETE /me tanpa body tetap memproses penghapusan akun', async () => {
+  it('DELETE /me tanpa kata sandi konfirmasi → 422 dan tidak menghapus akun', async () => {
     const auth = await loginTestUser(app, 'hapus@example.com');
     const res = await request(app)
       .delete('/api/v1/me')
       .set('Cookie', auth.authedCookie)
       .set('X-CSRF-Token', auth.csrf);
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(authRepo.users.find((item) => item.id === userId)?.deletedAt).toBeNull();
+
+    const emptyPassword = await request(app)
+      .delete('/api/v1/me')
+      .set('Cookie', auth.authedCookie)
+      .set('X-CSRF-Token', auth.csrf)
+      .send({ password: '' });
+    expect(emptyPassword.status).toBe(422);
+  });
+
+  it('DELETE /me mencoba ulang hapus file CV yang gagal sementara dan memberi tahu pelamar lowongan yang ditutup', async () => {
+    storage.failDeleteTimes = 1;
+    const applicantId = randomUUID();
+    const jobId = randomUUID();
+    accountRepo.closedJobNotices.push({
+      userId: applicantId,
+      jobId,
+      jobTitle: 'Backend Engineer',
+    });
+
+    const auth = await loginTestUser(app, 'hapus@example.com');
+    const res = await request(app)
+      .delete('/api/v1/me')
+      .set('Cookie', auth.authedCookie)
+      .set('X-CSRF-Token', auth.csrf)
+      .send({ password: TEST_PASSWORD });
+
     expect(res.status).toBe(202);
-    expect(authRepo.users.find((item) => item.id === userId)?.deletedAt).toBeInstanceOf(Date);
+    expect(storage.deleted).toEqual(['cloudinary/cvs/budi.pdf']);
+    expect(notifications.inApp).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ userId: applicantId, type: 'admin.job_closed' }),
+      ]),
+    );
   });
 
   it('GET /me/data-export mengembalikan salinan JSON tanpa hash/token dan mencatat audit', async () => {
