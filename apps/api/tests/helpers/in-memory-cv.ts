@@ -172,6 +172,7 @@ export class InMemoryCvStorage implements FileStorage {
   failUpload = false;
   failSign = false;
   failDelete = false;
+  failDeleteTimes = 0;
   private sequence = 0;
 
   async uploadPrivate(
@@ -216,6 +217,10 @@ export class InMemoryCvStorage implements FileStorage {
   async delete(key: string): Promise<void> {
     if (this.failDelete) {
       throw new Error('storage delete down');
+    }
+    if (this.failDeleteTimes > 0) {
+      this.failDeleteTimes -= 1;
+      throw new Error('storage delete transient');
     }
     this.deleted.push(key);
     this.files.delete(key);

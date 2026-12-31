@@ -209,6 +209,7 @@ export function createAgentService(config: AgentServiceConfig): AgentService {
       });
 
       let aiResult;
+      const aiStartedAt = Date.now();
       try {
         aiResult = await config.ai.propose(
           {
@@ -222,7 +223,23 @@ export function createAgentService(config: AgentServiceConfig): AgentService {
             ...(context.signal ? { signal: context.signal } : {}),
           },
         );
+        config.onAiUsage?.({
+          taskName: 'agent_propose',
+          userId,
+          requestId,
+          success: true,
+          durationMs: Math.max(0, Date.now() - aiStartedAt),
+          ...(aiResult.usage ?? {}),
+        });
       } catch (error) {
+        config.onAiUsage?.({
+          taskName: 'agent_propose',
+          userId,
+          requestId,
+          success: false,
+          durationMs: Math.max(0, Date.now() - aiStartedAt),
+          errorCode: errorCodeOf(error, 'AI_UNAVAILABLE'),
+        });
         await repository
           .updateRun(run.id, {
             status: 'FAILED',

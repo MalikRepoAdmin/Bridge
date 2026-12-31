@@ -79,6 +79,23 @@ function toPublicUser(user: UserRecord): PublicUser {
   return { id: user.id, email: user.email, role: user.role };
 }
 
+function isDisabled(user: UserRecord): boolean {
+  return user.disabledAt !== undefined && user.disabledAt !== null;
+}
+
+function accountDisabledError(): AppError {
+  return new AppError('ACCOUNT_DISABLED', 'Akun Anda telah dinonaktifkan', {
+    status: 403,
+    details: [
+      {
+        field: 'account',
+        code: 'ACCOUNT_DISABLED',
+        message: 'Akun telah dinonaktifkan oleh administrator',
+      },
+    ],
+  });
+}
+
 function invalidResetTokenError(): AppError {
   return AppError.validation('Token atur ulang kata sandi tidak valid atau sudah kedaluwarsa', [
     {
@@ -238,7 +255,7 @@ export function createAuthService(repository: AuthRepository, config: AuthServic
       const email = validateForgotEmail(input?.email);
       const user = await repository.findUserByEmail(email);
 
-      if (user && user.deletedAt === null) {
+      if (user && user.deletedAt === null && !isDisabled(user)) {
         const ttlSeconds =
           config.passwordResetTokenTtlSeconds ?? DEFAULT_PASSWORD_RESET_TOKEN_TTL_SECONDS;
         const issuedAt = now();
@@ -290,7 +307,7 @@ export function createAuthService(repository: AuthRepository, config: AuthServic
       }
 
       const user = await repository.findActiveUserById(stored.userId);
-      if (!user) {
+      if (!user || isDisabled(user)) {
         throw invalidResetTokenError();
       }
 
@@ -344,6 +361,10 @@ export function createAuthService(repository: AuthRepository, config: AuthServic
         return failLogin(rateLimitKey);
       }
 
+      if (isDisabled(user)) {
+        throw accountDisabledError();
+      }
+
       if (config.rateLimiter && rateLimitKey) {
         await config.rateLimiter.resetFailures(rateLimitKey);
       }
@@ -390,6 +411,10 @@ export function createAuthService(repository: AuthRepository, config: AuthServic
       if (!user) {
         await repository.revokeRefreshTokenFamily(stored.familyId, currentTime);
         throw AppError.unauthorized('Akun tidak lagi aktif');
+      }
+      if (isDisabled(user)) {
+        await repository.revokeRefreshTokenFamily(stored.familyId, currentTime);
+        throw accountDisabledError();
       }
 
       const nextRefreshToken = generateOpaqueToken();
@@ -443,6 +468,9 @@ export function createAuthService(repository: AuthRepository, config: AuthServic
 
       if (!user) {
         throw AppError.unauthorized('Akun tidak ditemukan atau sudah dinonaktifkan');
+      }
+      if (isDisabled(user)) {
+        throw accountDisabledError();
       }
 
       return toPublicUser(user);

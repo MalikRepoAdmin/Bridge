@@ -256,6 +256,11 @@ export interface VisibilityResponse {
   is_searchable: boolean;
 }
 
+export interface ProfileCompletenessResponse {
+  percentage: number;
+  missing_sections: string[];
+}
+
 export interface ProfileInitializationUser {
   id: string;
   email: string;

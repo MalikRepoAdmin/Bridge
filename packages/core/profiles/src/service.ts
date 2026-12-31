@@ -37,6 +37,7 @@ import type {
   ProfilesRepository,
   SeekerProfileRecord,
   SeekerProfileResponse,
+  ProfileCompletenessResponse,
   SeekerSkillListResponse,
   SeekerSkillRecord,
   SeekerSkillResponse,
@@ -115,6 +116,9 @@ export interface ProfilesService {
     userId: string,
     input: VisibilityUpdate,
   ): Promise<VisibilityResponse>;
+
+  /** FR-PRF-06: persentase dan bagian profil yang belum lengkap (tanpa memblokir). */
+  getProfileCompleteness(userId: string): Promise<ProfileCompletenessResponse>;
 
   getMyCompany(userId: string): Promise<CompanyResponse>;
   updateMyCompany(userId: string, input: CompanyInput): Promise<CompanyResponse>;
@@ -719,6 +723,31 @@ export function createProfilesService(
         },
       });
       return { is_searchable: updated.isSearchable };
+    },
+
+    async getProfileCompleteness(userId): Promise<ProfileCompletenessResponse> {
+      const profile = await repository.findSeekerProfileByUserId(userId);
+      const [educations, experiences, skills] = await Promise.all([
+        profile ? repository.listEducations(profile.id) : Promise.resolve([]),
+        profile ? repository.listExperiences(profile.id) : Promise.resolve([]),
+        profile ? repository.listSeekerSkills(profile.id) : Promise.resolve([]),
+      ]);
+
+      const sections: Array<{ key: string; filled: boolean }> = [
+        {
+          key: 'personal_data',
+          filled: Boolean(profile && profile.fullName.trim().length > 0),
+        },
+        { key: 'education', filled: educations.length > 0 },
+        { key: 'experience', filled: experiences.length > 0 },
+        { key: 'skills', filled: skills.length > 0 },
+      ];
+      const missing = sections.filter((section) => !section.filled).map((section) => section.key);
+      const filled = sections.length - missing.length;
+      return {
+        percentage: Math.round((filled / sections.length) * 100),
+        missing_sections: missing,
+      };
     },
 
     async getMyCompany(userId): Promise<CompanyResponse> {

@@ -74,6 +74,12 @@ const SAMPLE_PARAMS: Record<EmailTemplate, Record<string, unknown>> = {
   account_deletion: {
     name: 'Budi',
   },
+  admin_job_closed: {
+    jobTitle: 'Backend Engineer',
+    companyName: 'PT Maju Jaya',
+    reason: 'Persyaratan diskriminatif',
+    dashboardUrl: 'https://app.bridge.id/employer/jobs',
+  },
 };
 
 function makeFetchResponse(status: number, body: unknown): {
@@ -460,7 +466,7 @@ describe('T-NOT-02 konfigurasi env notifikasi & adapter Brevo', () => {
 });
 
 describe('T-NOT-02 template email inti (registrasi, reset sandi, verifikasi, lamaran, status)', () => {
-  it('merender 8 template inti dalam Bahasa Indonesia dengan HTML + teks + ringkasan aman', () => {
+  it('merender 9 template inti dalam Bahasa Indonesia dengan HTML + teks + ringkasan aman', () => {
     expect(EMAIL_TEMPLATE_NAMES).toEqual([...EMAIL_TEMPLATES]);
     expect(EMAIL_TEMPLATES).toEqual([
       'registration_confirmation',
@@ -471,6 +477,7 @@ describe('T-NOT-02 template email inti (registrasi, reset sandi, verifikasi, lam
       'application_status_changed',
       'evidence_request',
       'account_deletion',
+      'admin_job_closed',
     ]);
 
     for (const template of EMAIL_TEMPLATES) {
@@ -526,6 +533,12 @@ describe('T-NOT-02 template email inti (registrasi, reset sandi, verifikasi, lam
     const deletion = renderEmailTemplate('account_deletion', SAMPLE_PARAMS.account_deletion);
     expect(deletion.subject).toContain('Dihapus');
     expect(deletion.text).toContain('Budi');
+
+    const adminClosed = renderEmailTemplate('admin_job_closed', SAMPLE_PARAMS.admin_job_closed);
+    expect(adminClosed.subject).toContain('Ditutup');
+    expect(adminClosed.text).toContain('Backend Engineer');
+    expect(adminClosed.text).toContain('Persyaratan diskriminatif');
+    expect(adminClosed.html).toContain('https://app.bridge.id/employer/jobs');
   });
 
   it('meng-escape HTML parameter dinamis, membersihkan CR/LF subjek, dan memvalidasi URL/parameter wajib', () => {
@@ -653,8 +666,8 @@ describe('T-NOT-02 NotificationService.sendEmail (persistensi status & kegagalan
       expect(result.error).toBeNull();
     }
 
-    expect(fixture.providerCalls).toHaveLength(8);
-    expect(fixture.repository.records).toHaveLength(8);
+    expect(fixture.providerCalls).toHaveLength(9);
+    expect(fixture.repository.records).toHaveLength(9);
 
     for (const [index, template] of EMAIL_TEMPLATES.entries()) {
       const record = fixture.repository.records[index];

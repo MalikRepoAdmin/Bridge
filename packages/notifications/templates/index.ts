@@ -3,6 +3,7 @@ import { NotificationValidationError } from '../src/errors.js';
 import { renderApplicationStatusChanged } from './application-status-changed.js';
 import { renderApplicationSubmitted } from './application-submitted.js';
 import { renderAccountDeletion } from './account-deletion.js';
+import { renderAdminJobClosed } from './admin-job-closed.js';
 import { renderCompanyVerification } from './company-verification.js';
 import { renderEvidenceRequest } from './evidence-request.js';
 import { renderPasswordReset } from './password-reset.js';
@@ -50,5 +51,7 @@ export function renderEmailTemplate(
       return renderEvidenceRequest(params);
     case 'account_deletion':
       return renderAccountDeletion(params);
+    case 'admin_job_closed':
+      return renderAdminJobClosed(params);
   }
 }

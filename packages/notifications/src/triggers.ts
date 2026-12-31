@@ -1,12 +1,16 @@
 import {
   IN_APP_NOTIFICATION_TYPES,
   buildAccountDeletionConfirmedInAppNotification,
+  buildAdminJobClosedInAppNotification,
+  buildAdminUserDisabledInAppNotification,
   buildAgentActionPendingApprovalInAppNotification,
   buildApplicationStatusChangedInAppNotification,
   buildApplicationSubmittedInAppNotification,
   buildClaimEvidenceRequestedInAppNotification,
   buildCompanyVerificationDecidedInAppNotification,
   type AccountDeletionConfirmedNotificationInput,
+  type AdminJobClosedNotificationInput,
+  type AdminUserDisabledNotificationInput,
   type AgentActionPendingApprovalNotificationInput,
   type ApplicationStatusChangedNotificationInput,
   type ApplicationSubmittedNotificationInput,
@@ -55,6 +59,10 @@ export interface AccountDeletionConfirmedTriggerInput
 export interface AgentActionPendingApprovalTriggerInput
   extends AgentActionPendingApprovalNotificationInput {}
 
+export interface AdminUserDisabledTriggerInput extends AdminUserDisabledNotificationInput {}
+
+export interface AdminJobClosedTriggerInput extends AdminJobClosedNotificationInput {}
+
 
 export interface NotificationTriggerResult {
   inApp: NotifyInAppResult | null;
@@ -84,6 +92,14 @@ export interface NotificationTriggers {
   /** FR-AGT-04: aksi agen sensitive menunggu persetujuan pemilik tindakan (in-app). */
   agentActionPendingApproval(
     input: AgentActionPendingApprovalTriggerInput,
+  ): Promise<NotificationTriggerResult>;
+  /** FR-ADM-01: akun dinonaktifkan oleh admin (in-app). */
+  adminUserDisabled(
+    input: AdminUserDisabledTriggerInput,
+  ): Promise<NotificationTriggerResult>;
+  /** FR-ADM-02: lowongan ditutup oleh admin untuk perusahaan/pelamar (in-app). */
+  adminJobClosed(
+    input: AdminJobClosedTriggerInput,
   ): Promise<NotificationTriggerResult>;
 }
 
@@ -344,6 +360,48 @@ export function createNotificationTriggers(
         userId: input.userId,
         requestId: input.requestId,
         buildInApp: () => buildAgentActionPendingApprovalInAppNotification(input),
+      });
+    },
+
+    async adminUserDisabled(
+      input: AdminUserDisabledTriggerInput,
+    ): Promise<NotificationTriggerResult> {
+      const type = IN_APP_NOTIFICATION_TYPES.ADMIN_USER_DISABLED;
+      return execute({
+        trigger: type,
+        userId: input.userId,
+        requestId: input.requestId,
+        buildInApp: () => buildAdminUserDisabledInAppNotification(input),
+      });
+    },
+
+    async adminJobClosed(
+      input: AdminJobClosedTriggerInput,
+    ): Promise<NotificationTriggerResult> {
+      const type = IN_APP_NOTIFICATION_TYPES.ADMIN_JOB_CLOSED;
+      const email =
+        input.audience !== 'applicant' && input.recipientEmail
+          ? {
+              to: input.recipientEmail,
+              ...(input.recipientName ? { toName: input.recipientName } : {}),
+              template: 'admin_job_closed' as const,
+              params: {
+                jobTitle: input.jobTitle,
+                ...(input.companyName ? { companyName: input.companyName } : {}),
+                ...(input.reason ? { reason: input.reason } : {}),
+                ...(input.dashboardUrl ? { dashboardUrl: input.dashboardUrl } : {}),
+              },
+              entityId: input.jobId,
+              idempotencyKey:
+                input.idempotencyKey ?? `${type}:${input.jobId}:${input.recipientEmail}`,
+            }
+          : undefined;
+      return execute({
+        trigger: type,
+        userId: input.userId,
+        requestId: input.requestId,
+        buildInApp: () => buildAdminJobClosedInAppNotification(input),
+        email,
       });
     },
   };

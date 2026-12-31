@@ -22,6 +22,10 @@ import {
 } from '@bridge/shared';
 import {
   createAuthService,
+  createAccountService,
+  createAdminUserService,
+  type AccountService,
+  type AdminUserService,
   type AuthRateLimiter,
   type AuthService,
   type LoginRateLimiter,
@@ -44,12 +48,25 @@ import {
   type AgentService,
 } from '@bridge/core/agent';
 import {
+  createAssistantService,
+  type AiQuotaService,
+  type AssistantService,
+} from '@bridge/core/assistant';
+import {
+  createAnalyticsService,
+  type AnalyticsService,
+} from '@bridge/core/analytics';
+import {
   createClaimsService,
   type ClaimsService,
   type EvidenceRateLimiter,
 } from '@bridge/core/claims';
 import { createCvService, type CvService, type CvUploadRateLimiter } from '@bridge/core/cv';
 import { createJobsService, type JobAnalyzeRateLimiter, type JobsService, type PublicJobsRateLimiter } from '@bridge/core/jobs';
+import {
+  createJobModerationService,
+  type JobModerationService,
+} from '@bridge/core/jobs';
 import {
   createMatchingRankingService,
   type MatchingRankingService,
@@ -127,6 +144,24 @@ import { createTriggeredAgentNotifier } from './modules/agent/notification-adapt
 import { createInMemoryAgentRunRateLimiter } from './modules/agent/in-memory-agent-run-rate-limiter.js';
 import { createRedisAgentRunRateLimiter } from './modules/agent/redis-agent-run-rate-limiter.js';
 import { createApiAlertManager } from './observability/alerts.js';
+import { createPrismaAccountRepository } from './modules/account/prisma-repository.js';
+import { createAccountRouter } from './modules/account/account.routes.js';
+import {
+  createPrismaAdminUserRepository,
+  createPrismaJobModerationRepository,
+} from './modules/admin/prisma-repository.js';
+import { createAdminRouter } from './modules/admin/admin.routes.js';
+import {
+  createTriggeredAdminUserNotifier,
+  createTriggeredJobModerationNotifier,
+} from './modules/admin/notification-adapter.js';
+import { createPrismaAssistantRepository } from './modules/assistant/prisma-repository.js';
+import { createAssistantRouter } from './modules/assistant/assistant.routes.js';
+import { createInMemoryAiQuota } from './modules/assistant/in-memory-ai-quota.js';
+import { createRedisAiQuota } from './modules/assistant/redis-ai-quota.js';
+import { createApiAiUsageRecorder } from './modules/assistant/usage-recorder.js';
+import { createPrismaAnalyticsRepository } from './modules/analytics/prisma-repository.js';
+import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js';
 
 export function createLogger(env: AppEnv, destination?: DestinationStream): Logger {
   const options: LoggerOptions = {
@@ -190,6 +225,12 @@ export interface CreateAppDependencies {
   claimsService?: ClaimsService;
   riskModerationService?: RiskModerationService;
   agentService?: AgentService;
+  accountService?: AccountService;
+  adminUserService?: AdminUserService;
+  jobModerationService?: JobModerationService;
+  assistantService?: AssistantService;
+  analyticsService?: AnalyticsService;
+  aiQuotaService?: AiQuotaService;
   aiClient?: AiClient;
   cvService?: CvService;
   cvStorage?: FileStorage;
@@ -658,6 +699,12 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
             );
           },
         }));
+  const recordApiAiUsage = createApiAiUsageRecorder({
+    logger,
+    alertManager,
+    metricsRegistry,
+    serviceName: env.APP_NAME,
+  });
   const agentService: AgentService =
     deps.agentService ??
     createAgentService({
@@ -680,7 +727,76 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
         createNotificationLogger(logger),
       ),
       logger: createNotificationLogger(logger),
+      onAiUsage: recordApiAiUsage,
     });
+  const lazyNotifications: NotificationPort = {
+    notifyInApp: (input) => getNotificationService().notifyInApp(input),
+    sendEmail: (input) => getNotificationService().sendEmail(input),
+  };
+  const accountService: AccountService =
+    deps.accountService ??
+    createAccountService(createPrismaAccountRepository(getPrisma), {
+      audit: {
+        record: (input) => getAuditService().record(input),
+      },
+      storage: lazyCvStorage,
+      notifications: lazyNotifications,
+      logger: createNotificationLogger(logger),
+    });
+  const adminUserService: AdminUserService =
+    deps.adminUserService ??
+    createAdminUserService(createPrismaAdminUserRepository(getPrisma), {
+      audit: {
+        record: (input) => getAuditService().record(input),
+      },
+      notifier: createTriggeredAdminUserNotifier(
+        getNotificationService,
+        createNotificationLogger(logger),
+      ),
+    });
+  const jobModerationService: JobModerationService =
+    deps.jobModerationService ??
+    createJobModerationService(createPrismaJobModerationRepository(getPrisma), {
+      audit: {
+        record: (input) => getAuditService().record(input),
+      },
+      notifier: createTriggeredJobModerationNotifier(
+        getNotificationService,
+        createNotificationLogger(logger),
+      ),
+    });
+  const aiQuotaService: AiQuotaService =
+    deps.aiQuotaService ??
+    (env.NODE_ENV === 'test'
+      ? createInMemoryAiQuota()
+      : createRedisAiQuota({
+          redisUrl: env.REDIS_URL,
+          onError: (error) => {
+            logger.warn(
+              {
+                event: 'ai_quota_redis_error',
+                error_name: error instanceof Error ? error.name : 'UnknownError',
+                error_message: error instanceof Error ? error.message : String(error),
+              },
+              'ai_quota_redis_error',
+            );
+          },
+        }));
+  const assistantService: AssistantService =
+    deps.assistantService ??
+    createAssistantService({
+      repository: createPrismaAssistantRepository(getPrisma),
+      aiClient: {
+        post: (path, body, options) => getAiClient().post(path, body, options),
+      },
+      quota: aiQuotaService,
+      taskQueue,
+      onAiUsage: recordApiAiUsage,
+      logger: createNotificationLogger(logger),
+    });
+  const analyticsService: AnalyticsService =
+    deps.analyticsService ??
+    createAnalyticsService(createPrismaAnalyticsRepository(getPrisma));
   app.use('/api/v1/tasks', createTasksRouter(taskQueue, authService));
   app.use(
     '/api/v1',
@@ -711,7 +827,12 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     '/api/v1',
     createAgentRouter(agentService, authService, { rateLimiter: agentRunRateLimiter }),
   );
-  app.use('/api/v1', createProfilesRouter(profilesService, authService));
+  app.use(
+    '/api/v1',
+    createProfilesRouter(profilesService, authService, {
+      profileSummary: assistantService,
+    }),
+  );
   app.use(
     '/api/v1',
     createAuditRouter(
@@ -723,6 +844,13 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     '/api/v1',
     createCvRouter(cvService, authService, { cvUploadRateLimiter }),
   );
+  app.use('/api/v1', createAccountRouter(accountService, authService));
+  app.use(
+    '/api/v1',
+    createAdminRouter({ adminUserService, jobModerationService, authService }),
+  );
+  app.use('/api/v1', createAssistantRouter(assistantService, authService));
+  app.use('/api/v1', createAnalyticsRouter(analyticsService, authService));
   // Modul berikutnya dipasang di sini: /claims, /analytics, dst.
 
   // 8. 404 dan error handler harus didaftarkan paling akhir.

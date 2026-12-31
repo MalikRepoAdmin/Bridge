@@ -18,6 +18,7 @@ interface PrismaUserShape {
   passwordHash: string;
   role: string;
   deletedAt: Date | null;
+  disabledAt: Date | null;
 }
 
 interface PrismaRefreshTokenShape {
@@ -46,6 +47,7 @@ function toUserRecord(user: PrismaUserShape): UserRecord {
     passwordHash: user.passwordHash,
     role: user.role as UserRole,
     deletedAt: user.deletedAt ?? null,
+    disabledAt: user.disabledAt ?? null,
   };
 }
 

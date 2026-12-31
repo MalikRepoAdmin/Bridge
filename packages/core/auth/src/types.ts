@@ -25,6 +25,8 @@ export interface UserRecord {
   passwordHash: string;
   role: UserRole;
   deletedAt: Date | null;
+  /** Diisi admin saat akun dinonaktifkan (TRD-09, T-ADM-01). */
+  disabledAt?: Date | null;
 }
 
 export interface RefreshTokenRecord {
