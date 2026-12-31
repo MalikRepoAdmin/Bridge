@@ -27,5 +27,28 @@ Prisma, BullMQ/ioredis, atau adapter layanan luar.
   `createMatchingService().computeAndPersist()` untuk upsert
   `match_results` + `match_criterion_scores` + hapus `match_failures`.
 
-Pra-seleksi pgvector (5.1.4), penilaian LLM (5.2), dan API ranking 5.4
-diimplementasikan pada tiket lanjutan T-MAT-03/04/07/08.
+- **T-MAT-03** — pra-seleksi vektor 5.1.4 (FR-MAT-05):
+  - `preselectCandidates()` di port `MatchingRepository` membatasi N kandidat
+    terdekat per lowongan berdasarkan cosine similarity embedding CV–lowongan
+    (`PRESELECT_N` default 50, `SIMILARITY_THRESHOLD` default 0.35), mengambil CV
+    sukses terbaru per seeker, dan **selalu mempertahankan pelamar** walau tanpa
+    embedding/di bawah ambang. Adapter Prisma memakai pgvector `ORDER BY
+    embedding <=> job_embedding LIMIT N` agar `idx_cvs_embedding` (HNSW) dapat
+    dipakai.
+  - `selectPairs()` menunda scope lowongan dengan `skipped_reason =
+    'job_embedding_not_ready'` bila `jobs.embedding` belum tersedia.
+- **T-MAT-07** — orkestrasi batch di worker `match`: pra-seleksi → payload AI
+  tanpa bobot/atribut dilindungi → `evaluate-indicators` per pasangan → skor
+  deterministik & persistensi; kegagalan per pasangan dicatat di
+  `match_failures`, galat transient dilempar agar antrean retry/backoff/DLQ,
+  konkurensi dibatasi `MATCH_WORKER_CONCURRENCY`, dan token/biaya dicatat per
+  tugas.
+- **T-MAT-08** — `createMatchingRankingService()` (5.4): rekomendasi lowongan
+  seeker (`total_score DESC` lalu preferensi lokasi/jenis pekerjaan, penanda
+  AI), peringkat kandidat HR dengan pasangan gagal "belum dinilai" di bawah,
+  detail skor/alasan/bukti/missing info, perbandingan 2–4 kandidat, serta
+  refresh/rematch lewat `enqueueMatchTrigger`; adapter HTTP berada di
+  `apps/api/src/modules/matching/matching.routes.ts`.
+
+Penilaian LLM per indikator (5.2) tersedia di `backend-ai`
+(`POST /internal/v1/match/evaluate-indicators`, T-MAT-04/T-AI-05).

@@ -121,15 +121,28 @@ Modul bisnis `@bridge/core/jobs` (`packages/core/jobs`) menangani draf lowongan,
 
 Skema database `jobs` dilengkapi pada migrasi `20261229183000_jobs_search_and_columns`: kolom `embedding_model_version`, `updated_at`, generated column `search_vector` (`tsvector`) + index GIN `idx_jobs_search_vector`, index katalog `jobs_status_created_at_idx`, verifikasi `is_remote`, index HNSW `idx_jobs_embedding`, serta CHECK gaji/level/bobot.
 
-## Matching & ranking (T-MAT-01, T-MAT-02, T-MAT-05, T-MAT-06, TRD-05)
+## Matching & ranking (T-MAT-01..03, T-MAT-05/06/08, T-ORC-05/06/08, TRD-05)
 
 Skema database matching dilengkapi pada migrasi `20261229210000_matching_schema`: tabel `match_failures` (unik per `job_id`+`seeker_id`, CHECK `attempts >= 1`), verifikasi index ranking `match_results_seeker_id_total_score_idx` dan `match_results_job_id_total_score_idx`, serta index kegagalan matching. Kolom `match_results.coverage` dan `mandatory_status` serta tabel `match_criterion_scores` sudah tersedia.
 
 Modul domain `@bridge/core/matching` (`packages/core/matching`) bebas adapter; adapter Prisma berada di `apps/api/src/modules/matching/prisma-repository.ts`.
 
 - **Seleksi scope 5.1 (T-MAT-02)**: `resolveMatchScope()` memetakan kelima trigger: `cv_ready`/`seeker_request` → kandidat × semua lowongan `open`; `job_published`/`hr_request` → satu lowongan × semua kandidat eligible; `application_created` → pasangan pelamar–lowongan tunggal. Kandidat eligible adalah pelamar lowongan tersebut atau (`is_searchable = true` dan memiliki CV `parse_status='success'` dengan `deleted_at IS NULL`) (FR-MAT-03, FR-MAT-04).
+- **Pra-seleksi vektor 5.1.4 (T-MAT-03, FR-MAT-05, NFR-SKL-03)**: `preselectCandidates()` memakai pgvector cosine distance langsung pada `cvs.embedding` dengan `ORDER BY ... <=> job_embedding LIMIT PRESELECT_N` (default 50) agar planner dapat memakai index HNSW `idx_cvs_embedding`, membuang non-pelamar dengan similarity di bawah `SIMILARITY_THRESHOLD` (default 0.35), mengambil CV sukses terbaru per seeker, dan **selalu mempertahankan pelamar** walau tanpa embedding/di bawah ambang. Bila `jobs.embedding` belum siap, scope lowongan/pasangan mengembalikan `skipped_reason=job_embedding_not_ready` (dipicu ulang oleh `embed_job`).
 - **Sanitasi atribut dilindungi (T-MAT-05, FR-MAT-17, AC-16)**: `packages/shared/src/protected-attributes.ts` menghapus kategori dilindungi (`gender`, `religion`, `ethnicity`, `birthDate`, `age`, `maritalStatus`, `photo`, `disability`) dari payload kandidat sebelum dikirim ke AI dan memotong teks CV (`DEFAULT_CV_TEXT_MAX_CHARS`). `PUT /jobs/{id}/criteria` menolak deskripsi indikator yang memuat atribut dilindungi (`422 VALIDATION_ERROR`, `code=protected_attribute_not_allowed`).
-- **Skor berbobot (T-MAT-06, FR-MAT-09..12, AC-10/AC-12)**: `computeWeightedScore()` menghitung `total_score` 0–100 dua desimal dari indikator terisi (`score = 0` dihitung, hanya `null` yang dikecualikan), `coverage` (% bobot terisi), `mandatory_status` (`all_met`/`not_met`/`unknown` dengan ambang default 50), dan ringkasan deterministik backend. Persistensi melakukan upsert transaksional `match_results` per `(job_id, seeker_id)`, upsert `match_criterion_scores`, menghapus skor indikator yang sudah tidak ada, dan menghapus baris `match_failures` setelah penilaian ulang berhasil.
+- **Skor berbobot (T-MAT-06, FR-MAT-09..12, AC-10/AC-12)**: `computeWeightedScore()` menghitung `total_score` 0–100 dua desimal dari indikator terisi (`score = 0` dihitung, hanya `null` yang dikecualikan), `coverage` (% bobot terisi), `mandatory_status` (`all_met`/`not_met`/`unknown` dengan ambang `MANDATORY_SCORE_THRESHOLD`, default 50), dan ringkasan deterministik backend. Persistensi melakukan upsert transaksional `match_results` per `(job_id, seeker_id)`, upsert `match_criterion_scores`, menghapus skor indikator yang sudah tidak ada, dan menghapus baris `match_failures` setelah penilaian ulang berhasil.
+- **API ranking & rekomendasi 5.4 (T-MAT-08, FR-MAT-13..16/19)**: semua respons penilaian menyertakan `ai_disclaimer` dan tidak pernah mengembalikan `embedding`.
+
+| Metode & Path | Akses | Keterangan |
+|---|---|---|
+| `GET /api/v1/me/recommendations?page=&limit=` | seeker | Rekomendasi lowongan `open` milik kandidat, urut `total_score DESC` lalu preferensi lokasi/jenis pekerjaan, dengan `summary`, `coverage`, `mandatory_status`, `computed_at`, `ai_disclaimer` |
+| `POST /api/v1/me/recommendations/refresh` | seeker (CSRF) | Enqueue `match` (`trigger: seeker_request`) → `202 { task_id }` |
+| `GET /api/v1/jobs/{id}/candidates?mandatory_status=&page=&limit=` | employer pemilik | Peringkat kandidat (`total_score`, `coverage`, `mandatory_status`, `summary`, `computed_at`); pasangan gagal ditampilkan `scored=false` + `failure_reason` ("belum dinilai") di bawah kandidat terurut, tanpa duplikasi pasangan yang sudah punya hasil; filter status wajib |
+| `GET /api/v1/jobs/{id}/candidates/{seekerId}` | employer pemilik | Detail skor/alasan/bukti per indikator, `seeker_profile`, `missing_info`, `coverage`, `mandatory_status`, `model_version`, `ai_disclaimer`; `404` bila belum dinilai |
+| `GET /api/v1/jobs/{id}/compare?seekers=a,b` | employer pemilik | Perbandingan 2–4 kandidat unik (ID UUID); `422` untuk jumlah/duplikat/format tidak valid, `404` bila hasil kandidat tidak ditemukan |
+| `POST /api/v1/jobs/{id}/rematch` | employer pemilik (CSRF) | Enqueue `match` (`trigger: hr_request`, `jobId`) → `202 { task_id }` |
+
+Otorisasi objek: HR hanya dapat mengakses lowongan milik perusahaannya (`403` untuk non-pemilik, `404` bila lowongan tidak ada); seeker hanya rekomendasi miliknya (`403` untuk peran lain). Worker `match` (`T-MAT-07`, `T-ORC-05/06/08`) melakukan pra-seleksi vektor → `evaluate-indicators` → skor deterministik → persistensi, dengan kegagalan per pasangan dicatat ke `match_failures`, error transient dilempar untuk retry/backoff/DLQ, konkurensi dibatasi `MATCH_WORKER_CONCURRENCY`, serta re-embed menimpa vektor + `embedding_model_version` lalu memicu match ulang.
 
 ## Unggah CV & berkas privat (T-CV-01, T-CV-02, TRD-03)
 
@@ -185,7 +198,10 @@ Skema `cvs` dilengkapi pada migrasi `20261229200000_cv_schema`: kolom `embedding
 | `EMAIL_OUTBOX_RETRY_BACKOFF_MS` | `500` | Jeda awal backoff eksponensial job email (ms) |
 | `REDIS_URL` | `redis://localhost:6379` | Koneksi Redis/BullMQ |
 | `WORKER_CONCURRENCY` | `5` | Konkurensi worker umum |
-| `MATCH_WORKER_CONCURRENCY` | `2` | Konkurensi pool `match` |
+| `MATCH_WORKER_CONCURRENCY` | `2` | Konkurensi pool `match` (semaphore handler worker) |
+| `PRESELECT_N` | `50` | Jumlah kandidat non-pelamar terdekat pra-seleksi pgvector (FR-MAT-05) |
+| `SIMILARITY_THRESHOLD` | `0.35` | Ambang minimum cosine similarity pra-seleksi CV–lowongan (0..1) |
+| `MANDATORY_SCORE_THRESHOLD` | `50` | Ambang skor indikator wajib untuk status wajib (FR-MAT-11) |
 | `CLOUDINARY_*` | (opsional) | Konfigurasi Cloudinary (`packages/storage`) |
 | `SIGNED_URL_TTL_SECONDS` | `300` | TTL signed URL (maks 3600) |
 | `ORCHESTRATOR_URL` | `http://localhost:8000` | Base URL internal `backend-ai` untuk `AiClient` (`/internal/v1/*`) |

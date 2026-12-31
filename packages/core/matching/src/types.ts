@@ -1,3 +1,8 @@
+import type {
+  MatchPreselectionInput,
+  MatchPreselectionResult,
+} from './preselection.js';
+
 export const MATCH_TRIGGERS = [
   'cv_ready',
   'job_published',
@@ -65,6 +70,7 @@ export interface MatchPair {
 export type MatchSkippedReason =
   | 'job_not_found'
   | 'job_not_open'
+  | 'job_embedding_not_ready'
   | 'candidate_not_found';
 
 export interface ResolveMatchPairsResult {
@@ -160,5 +166,10 @@ export interface MatchingRepository {
   listOpenJobs(): Promise<MatchJobSummary[]>;
   findCandidateEligibility(seekerId: string): Promise<MatchCandidateEligibilityRecord | null>;
   listEligibleCandidates(jobId: string): Promise<EligibleCandidateRecord[]>;
+  /**
+   * Pra-seleksi 5.1.4 (FR-MAT-05): N kandidat terdekat berdasarkan cosine
+   * similarity embedding CV–lowongan; pelamar selalu dipertahankan.
+   */
+  preselectCandidates(input: MatchPreselectionInput): Promise<MatchPreselectionResult>;
   upsertMatchResult(input: MatchResultWriteData): Promise<PersistedMatchResult>;
 }

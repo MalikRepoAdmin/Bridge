@@ -334,6 +334,12 @@ export interface WorkerHandlerDependencies {
   prisma?: import('@bridge/database').DatabaseClient;
   /** Override ambang wajib matching (default 50). */
   thresholdMandatory?: number;
+  /** Override jumlah kandidat pra-seleksi matching (default 50). */
+  preselectN?: number;
+  /** Override ambang kemiripan cosine pra-seleksi (default 0.35). */
+  similarityThreshold?: number;
+  /** Override konkurensi pool tugas `match` (default env MATCH_WORKER_CONCURRENCY/2). */
+  matchConcurrency?: number;
 }
 
 export type { MandatoryStatus, PersistedMatchResult, MatchResultWriteData };

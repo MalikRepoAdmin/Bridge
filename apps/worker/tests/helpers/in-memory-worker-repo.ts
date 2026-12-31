@@ -2,6 +2,8 @@ import type {
   EligibleCandidateRecord,
   MatchCandidateEligibilityRecord,
   MatchJobSummary,
+  MatchPreselectionInput,
+  MatchPreselectionResult,
   MatchResultWriteData,
   PersistedMatchResult,
 } from '@bridge/core/matching';
@@ -25,6 +27,22 @@ import type {
 
 interface StoredMatchResult extends PersistedMatchResult {
   items: MatchResultWriteData;
+}
+
+function cosineSimilarity(a: number[], b: number[]): number {
+  const length = Math.min(a.length, b.length);
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < length; i += 1) {
+    const av = a[i] ?? 0;
+    const bv = b[i] ?? 0;
+    dot += av * bv;
+    normA += av * av;
+    normB += bv * bv;
+  }
+  if (normA === 0 || normB === 0) return 0;
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
 export class InMemoryWorkerTaskRepository implements WorkerTaskRepository {
@@ -190,6 +208,54 @@ export class InMemoryWorkerTaskRepository implements WorkerTaskRepository {
       }
     }
     return result.sort((a, b) => a.seekerId.localeCompare(b.seekerId));
+  }
+
+  async preselectCandidates(input: MatchPreselectionInput): Promise<MatchPreselectionResult> {
+    const jobEmbedding = this.jobsEmbeddings.get(input.jobId);
+    if (!jobEmbedding) {
+      return { embeddingReady: false, seekerIds: [], similarities: {} };
+    }
+    const eligible = new Set(input.eligibleSeekerIds);
+    const applicants = new Set(input.applicantSeekerIds);
+    const similarities: Record<string, number> = {};
+    const nonApplicants: Array<{ seekerId: string; similarity: number }> = [];
+    for (const seekerId of eligible) {
+      const profile = this.profiles.get(seekerId);
+      const cv = profile?.cvs
+        .filter((item) => item.parseStatus === 'success' && item.deletedAt === null)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+      const cvEmbedding = cv ? this.cvsEmbeddings.get(cv.id) : undefined;
+      if (applicants.has(seekerId)) {
+        if (cvEmbedding) {
+          similarities[seekerId] = cosineSimilarity(jobEmbedding.embedding, cvEmbedding.embedding);
+        }
+        continue;
+      }
+      if (!cvEmbedding) continue;
+      const similarity = cosineSimilarity(jobEmbedding.embedding, cvEmbedding.embedding);
+      similarities[seekerId] = similarity;
+      if (similarity >= input.similarityThreshold) {
+        nonApplicants.push({ seekerId, similarity });
+      }
+    }
+    nonApplicants.sort(
+      (a, b) => b.similarity - a.similarity || a.seekerId.localeCompare(b.seekerId),
+    );
+    const selected = [
+      ...new Set([
+        ...applicants,
+        ...nonApplicants.slice(0, input.limit).map((item) => item.seekerId),
+      ]),
+    ].filter((seekerId) => eligible.has(seekerId));
+    selected.sort((a, b) => {
+      const applicantDiff = Number(applicants.has(b)) - Number(applicants.has(a));
+      if (applicantDiff !== 0) return applicantDiff;
+      return (
+        (similarities[b] ?? -Infinity) - (similarities[a] ?? -Infinity) ||
+        a.localeCompare(b)
+      );
+    });
+    return { embeddingReady: true, seekerIds: selected, similarities };
   }
 
   async upsertMatchResult(input: MatchResultWriteData): Promise<PersistedMatchResult> {

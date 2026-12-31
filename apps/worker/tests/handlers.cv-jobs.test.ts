@@ -330,6 +330,59 @@ describe('handler embed_cv & embed_job (T-LOW-04, T-CV-05)', () => {
     expect(repo.jobsEmbeddings.has(job.id)).toBe(false);
     expect(queue.enqueued).toHaveLength(0);
   });
+
+  it('re-embed saat model_version berubah menimpa vektor lama dan memicu match ulang (T-ORC-06)', async () => {
+    const repo = new InMemoryWorkerTaskRepository();
+    const cv = makeCv({ id: 'cv-reembed', parseStatus: 'success' });
+    repo.cvs.set(cv.id, cv);
+    repo.cvsEmbeddings.set(cv.id, { embedding: [9, 9], modelVersion: 'embed-v1' });
+    const job = makeJob({ id: 'job-reembed', status: 'open' });
+    repo.jobs.set(job.id, job);
+    repo.jobsEmbeddings.set(job.id, { embedding: [9, 9], modelVersion: 'embed-v1' });
+
+    const ai = createMockAiClient((_url, body) => ({
+      body: {
+        model_version: 'embed-v2',
+        dimension: 2,
+        embedding: (body as { purpose: string }).purpose === 'cv' ? [0.1, 0.2] : [0.3, 0.4],
+      },
+    }));
+    const queue = new FakeTaskQueue();
+    const { handlers } = setupHandlers({ repo, ai, queue });
+
+    const cvResult = await handlers.embed_cv!(
+      { cvId: cv.id },
+      makeContext('embed_cv'),
+    );
+    const jobResult = await handlers.embed_job!(
+      { jobId: job.id },
+      makeContext('embed_job'),
+    );
+
+    expect(repo.cvsEmbeddings.get(cv.id)).toEqual({
+      embedding: [0.1, 0.2],
+      modelVersion: 'embed-v2',
+    });
+    expect(repo.jobsEmbeddings.get(job.id)).toEqual({
+      embedding: [0.3, 0.4],
+      modelVersion: 'embed-v2',
+    });
+    expect(cvResult).toMatchObject({ embedding_model_version: 'embed-v2' });
+    expect(jobResult).toMatchObject({ embedding_model_version: 'embed-v2' });
+    expect(queue.enqueued.map((task) => task.name)).toEqual([
+      'match',
+      'match',
+      'assess_job_risk',
+    ]);
+    expect(queue.enqueued[0]?.payload).toMatchObject({
+      trigger: 'cv_ready',
+      triggerHash: 'embed-v2',
+    });
+    expect(queue.enqueued[1]?.payload).toMatchObject({
+      trigger: 'job_published',
+      triggerHash: 'embed-v2',
+    });
+  });
 });
 
 describe('handler analyze_job (T-LOW-05)', () => {

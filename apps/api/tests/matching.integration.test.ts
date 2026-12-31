@@ -15,6 +15,12 @@ function sortPairs(pairs: readonly MatchPair[]): MatchPair[] {
   );
 }
 
+function embeddingLiteral(primaryIndex = 0): string {
+  const values = new Array<number>(1536).fill(0);
+  values[primaryIndex] = 1;
+  return `[${values.join(',')}]`;
+}
+
 describe.skipIf(!databaseUrl)('T-MAT-02 & T-MAT-06 integrasi PostgreSQL matching', () => {
   it('seleksi 5.1 (open + kandidat berhak) dan upsert skor 5.3 + rincian berjalan di PostgreSQL', async () => {
     if (!databaseUrl) return;
@@ -25,6 +31,7 @@ describe.skipIf(!databaseUrl)('T-MAT-02 & T-MAT-06 integrasi PostgreSQL matching
     const seekerEmails = {
       applicantOnly: `matching.int.applicant.${suffix}@example.com`,
       searchableSuccess: `matching.int.searchable.${suffix}@example.com`,
+      searchableLow: `matching.int.low.${suffix}@example.com`,
       searchablePending: `matching.int.pending.${suffix}@example.com`,
       privateSuccess: `matching.int.private.${suffix}@example.com`,
       applicantSearchable: `matching.int.both.${suffix}@example.com`,
@@ -75,6 +82,14 @@ describe.skipIf(!databaseUrl)('T-MAT-02 & T-MAT-06 integrasi PostgreSQL matching
           status: 'closed',
         },
       });
+      const jobNoEmbedding = await prisma.job.create({
+        data: {
+          companyId: company.id,
+          title: `Pending Embedding ${suffix}`,
+          jobType: 'full_time',
+          status: 'open',
+        },
+      });
 
       async function createSeeker(email: string, isSearchable: boolean) {
         const user = await prisma.user.create({
@@ -98,6 +113,7 @@ describe.skipIf(!databaseUrl)('T-MAT-02 & T-MAT-06 integrasi PostgreSQL matching
 
       const applicantOnly = await createSeeker(seekerEmails.applicantOnly, false);
       const searchableSuccess = await createSeeker(seekerEmails.searchableSuccess, true);
+      const searchableLow = await createSeeker(seekerEmails.searchableLow, true);
       const searchablePending = await createSeeker(seekerEmails.searchablePending, true);
       const privateSuccess = await createSeeker(seekerEmails.privateSuccess, false);
       const applicantSearchable = await createSeeker(seekerEmails.applicantSearchable, true);
@@ -112,6 +128,13 @@ describe.skipIf(!databaseUrl)('T-MAT-02 & T-MAT-06 integrasi PostgreSQL matching
       const cvSearchableSuccess = await prisma.cv.create({
         data: {
           seekerId: searchableSuccess.profile.id,
+          source: 'upload',
+          parseStatus: 'success',
+        },
+      });
+      const cvSearchableLow = await prisma.cv.create({
+        data: {
+          seekerId: searchableLow.profile.id,
           source: 'upload',
           parseStatus: 'success',
         },
@@ -153,6 +176,36 @@ describe.skipIf(!databaseUrl)('T-MAT-02 & T-MAT-06 integrasi PostgreSQL matching
         },
       });
 
+      // Seed embedding job & CV: job [1,0,...], searchableSuccess sama arah,
+      // searchableLow ortogonal (di bawah ambang), applicantSearchable di bawah
+      // ambang tetapi tetap dipertahankan sebagai pelamar.
+      const jobVector = embeddingLiteral(0);
+      const orthogonalVector = embeddingLiteral(1);
+      await prisma.$executeRaw`
+        UPDATE "jobs"
+        SET "embedding" = CAST(${jobVector} AS vector),
+            "embedding_model_version" = 'test-embed-v1'
+        WHERE "id" = CAST(${jobOpen.id} AS uuid)
+      `;
+      await prisma.$executeRaw`
+        UPDATE "cvs"
+        SET "embedding" = CAST(${jobVector} AS vector),
+            "embedding_model_version" = 'test-embed-v1'
+        WHERE "id" = CAST(${cvSearchableSuccess.id} AS uuid)
+      `;
+      await prisma.$executeRaw`
+        UPDATE "cvs"
+        SET "embedding" = CAST(${orthogonalVector} AS vector),
+            "embedding_model_version" = 'test-embed-v1'
+        WHERE "id" = CAST(${cvSearchableLow.id} AS uuid)
+      `;
+      await prisma.$executeRaw`
+        UPDATE "cvs"
+        SET "embedding" = CAST(${orthogonalVector} AS vector),
+            "embedding_model_version" = 'test-embed-v1'
+        WHERE "id" = CAST(${cvApplicantSearchable.id} AS uuid)
+      `;
+
       const repository = createPrismaMatchingRepository(() => prisma);
       let clock = new Date('2026-12-29T12:00:00.000Z');
       const service = createMatchingService(repository, { now: () => clock });
@@ -169,8 +222,17 @@ describe.skipIf(!databaseUrl)('T-MAT-02 & T-MAT-06 integrasi PostgreSQL matching
       ]);
       expect(published.pairs).toEqual(expectedPublished);
       const publishedSeekerIds = published.pairs.map((pair) => pair.seekerId);
+      expect(publishedSeekerIds).not.toContain(searchableLow.profile.id);
       expect(publishedSeekerIds).not.toContain(searchablePending.profile.id);
       expect(publishedSeekerIds).not.toContain(privateSuccess.profile.id);
+
+      // Bila embedding lowongan belum siap, scope job menunda (FR-MAT-05).
+      const notReady = await service.selectPairs({
+        trigger: 'job_published',
+        jobId: jobNoEmbedding.id,
+      });
+      expect(notReady.pairs).toEqual([]);
+      expect(notReady.skippedReason).toBe('job_embedding_not_ready');
 
       // Lowongan draf/closed tidak dinilai (FR-MAT-03).
       expect(
