@@ -299,6 +299,18 @@ export interface AgentServiceConfig {
   logger?: AgentLogger;
   stepLimit?: number;
   approvalTtlMs?: number;
+  onAiUsage?: (event: {
+    taskName: 'agent_propose';
+    userId: string;
+    requestId: string;
+    success: boolean;
+    modelVersion?: string;
+    inputTokens?: number;
+    outputTokens?: number;
+    costUsd?: number;
+    durationMs?: number;
+    errorCode?: string;
+  }) => void;
 }
 
 export interface AgentRunContext {

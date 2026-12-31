@@ -197,6 +197,21 @@ export interface AgentActionPendingApprovalNotificationInput {
   requestId?: string;
 }
 
+export interface AdminUserDisabledNotificationInput {
+  userId: string;
+  reason?: string;
+  requestId?: string;
+}
+
+export interface AdminJobClosedNotificationInput {
+  userId: string;
+  jobId: string;
+  jobTitle: string;
+  reason?: string;
+  audience?: 'company' | 'applicant';
+  requestId?: string;
+}
+
 const APPLICATION_STATUS_LABELS: Record<string, string> = {
   submitted: 'Terkirim',
   screening: 'Seleksi Berkas',
@@ -406,6 +421,59 @@ export function buildAgentActionPendingApprovalInAppNotification(
       ...(input.riskClass ? { risk_class: input.riskClass } : {}),
       status: 'PENDING_APPROVAL',
       ...(input.expiresAt ? { expires_at: input.expiresAt } : {}),
+    },
+    ...(input.requestId ? { requestId: input.requestId } : {}),
+  };
+}
+
+/**
+ * Menyusun notifikasi in-app penonaktifan akun oleh admin (T-ADM-02, TRD-09 §3.1).
+ */
+export function buildAdminUserDisabledInAppNotification(
+  input: AdminUserDisabledNotificationInput,
+): NotifyInAppInput {
+  const reason = input.reason?.trim();
+  const title = sanitizeNotificationTitle('Akun Anda Dinonaktifkan');
+  const body = `Halo, akun Bridge Anda telah dinonaktifkan oleh administrator.${reason ? ` Alasan: ${reason}` : ''} Hubungi dukungan Bridge bila Anda memerlukan bantuan.`;
+
+  return {
+    userId: input.userId,
+    type: IN_APP_NOTIFICATION_TYPES.ADMIN_USER_DISABLED,
+    title,
+    body,
+    data: {
+      entity_id: input.userId,
+      status: 'disabled',
+    },
+    ...(input.requestId ? { requestId: input.requestId } : {}),
+  };
+}
+
+/**
+ * Menyusun notifikasi in-app penutupan lowongan oleh admin (T-ADM-03, TRD-09 §3.2).
+ */
+export function buildAdminJobClosedInAppNotification(
+  input: AdminJobClosedNotificationInput,
+): NotifyInAppInput {
+  const jobTitle = input.jobTitle.trim() || 'Lowongan';
+  const reason = input.reason?.trim();
+  const isApplicant = input.audience === 'applicant';
+  const title = sanitizeNotificationTitle(
+    isApplicant ? `Lowongan Dilamar Ditutup — ${jobTitle}` : `Lowongan Ditutup — ${jobTitle}`,
+  );
+  const body = isApplicant
+    ? `Lowongan ${jobTitle} yang Anda lamar telah ditutup oleh administrator.${reason ? ` Alasan: ${reason}` : ''} Status lamaran Anda tidak diubah otomatis; pantau akun Bridge Anda untuk informasi lanjutan.`
+    : `Lowongan ${jobTitle} telah ditutup oleh administrator.${reason ? ` Alasan: ${reason}` : ''} Lowongan tidak lagi menerima lamaran baru.`;
+
+  return {
+    userId: input.userId,
+    type: IN_APP_NOTIFICATION_TYPES.ADMIN_JOB_CLOSED,
+    title,
+    body,
+    data: {
+      entity_id: input.jobId,
+      job_id: input.jobId,
+      status: 'closed',
     },
     ...(input.requestId ? { requestId: input.requestId } : {}),
   };

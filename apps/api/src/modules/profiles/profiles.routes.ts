@@ -101,6 +101,15 @@ export function createProfilesRouter(
     },
   );
 
+  router.get('/me/profile/completeness', authenticate, seeker, async (req, res, next) => {
+    try {
+      const result = await profilesService.getProfileCompleteness(requireUserId(req));
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get('/me/educations', authenticate, seeker, async (req, res, next) => {
     try {
       const result = await profilesService.listEducations(requireUserId(req));

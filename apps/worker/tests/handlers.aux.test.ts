@@ -171,6 +171,7 @@ describe('handler analyze_cv (T-AST-02)', () => {
       cv_id: cv.id,
       model_version: 'test:model/cv_analysis@v1',
       analysis,
+      disclaimer: 'Jawaban AI dapat keliru dan tidak menjamin hasil seleksi.',
     });
     expect(repo.cvs.get(cv.id)?.parsedData).toBe(cv.parsedData);
   });

@@ -115,5 +115,6 @@ export async function runAnalyzeCv(
     cv_id: cv.id,
     model_version: parsed.model_version,
     analysis: parsed.analysis,
+    disclaimer: 'Jawaban AI dapat keliru dan tidak menjamin hasil seleksi.',
   };
 }

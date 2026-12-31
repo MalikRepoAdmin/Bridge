@@ -23,9 +23,15 @@ importers:
       '@bridge/core/agent':
         specifier: workspace:*
         version: link:../../packages/core/agent
+      '@bridge/core/analytics':
+        specifier: workspace:*
+        version: link:../../packages/core/analytics
       '@bridge/core/applications':
         specifier: workspace:*
         version: link:../../packages/core/applications
+      '@bridge/core/assistant':
+        specifier: workspace:*
+        version: link:../../packages/core/assistant
       '@bridge/core/audit':
         specifier: workspace:*
         version: link:../../packages/core/audit
@@ -297,7 +303,14 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
-  packages/core/analytics: {}
+  packages/core/analytics:
+    dependencies:
+      '@bridge/shared':
+        specifier: workspace:*
+        version: link:../../shared
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/core/applications:
     dependencies:
@@ -314,7 +327,20 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
-  packages/core/assistant: {}
+  packages/core/assistant:
+    dependencies:
+      '@bridge/core/agent':
+        specifier: workspace:*
+        version: link:../agent
+      '@bridge/core/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@bridge/shared':
+        specifier: workspace:*
+        version: link:../../shared
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/core/audit:
     dependencies:
