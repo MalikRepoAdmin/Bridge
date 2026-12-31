@@ -304,6 +304,7 @@ export class InMemoryWorkerTaskRepository implements WorkerTaskRepository {
       claimType: input.claimType,
       claimText: input.claimText,
       status: input.status,
+      sourceQuote: input.sourceQuote ?? null,
     });
     this.claims.set(input.cvId, list);
     return { id };

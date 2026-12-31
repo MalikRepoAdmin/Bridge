@@ -9,5 +9,10 @@
     "./config/risk-signals": "./config/risk-signals.ts",
     "./config/risk-signals.js": "./config/risk-signals.ts"
   },
+  "dependencies": {
+    "@bridge/core/audit": "workspace:*",
+    "@bridge/shared": "workspace:*",
+    "zod": "4.6.7"
+  },
   "type": "module"
 }

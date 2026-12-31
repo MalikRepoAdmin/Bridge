@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Logger } from 'pino';
 import { AppError } from '@bridge/shared';
 import type { SendEvidenceRequestPayload, TaskContext } from '@bridge/queue';
-import type { EmailProvider } from '@bridge/notifications';
+import { renderEmailTemplate, type EmailProvider } from '@bridge/notifications';
 import { permanentTaskError } from './errors.js';
 import type { WorkerTaskRepository } from './ports.js';
 
@@ -14,15 +14,6 @@ export interface SendEvidenceRequestHandlerDeps {
   frontendUrl?: string;
   logger?: Logger;
   now?: () => Date;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 function hashToken(token: string): string {
@@ -50,7 +41,8 @@ export interface SendEvidenceCoreResult {
  * Inti pengiriman permintaan bukti referensi (FR-CLM-04, TRD-11 §4.3):
  * - idempoten: status responded/declined/expired dilewati;
  * - token acak 32 byte hanya dikirim di email, DB menyimpan hash SHA-256;
- * - email dikirim via `packages/notifications` (Brevo) setelah approval.
+ * - email dirender template `evidence_request` (Bahasa Indonesia, escaping HTML)
+ *   dan dikirim via `packages/notifications` (Brevo) setelah approval.
  */
 export async function executeSendEvidenceRequest(
   input: SendEvidenceCoreInput,
@@ -91,7 +83,8 @@ export async function executeSendEvidenceRequest(
       : null;
   const token = providedToken ?? randomBytes(32).toString('base64url');
   const tokenHash = hashToken(token);
-  const expiresAt = new Date(now.getTime() + EVIDENCE_TOKEN_TTL_MS);
+  const expiresAt = request.expiresAt ?? new Date(now.getTime() + EVIDENCE_TOKEN_TTL_MS);
+  const sentAt = request.sentAt ?? now;
   const link = `${(deps.frontendUrl ?? 'http://localhost:5173').replace(/\/+$/, '')}/evidence/${token}`;
 
   const seekerName = request.claim.cv.seekerName.trim() || 'Kandidat';
@@ -99,45 +92,28 @@ export async function executeSendEvidenceRequest(
   const referenceName = request.referenceName.trim() || 'Bapak/Ibu';
   const note = request.message?.trim();
 
-  const subject = `Permintaan Konfirmasi Referensi untuk ${seekerName}`;
-  const textLines = [
-    `Halo ${referenceName},`,
-    '',
-    `${seekerName} mencantumkan pengalaman/kualifikasi berikut pada CV Bridge:`,
-    `"${claimText}"`,
-    '',
-    ...(note ? [`Pesan dari kandidat: ${note}`, ''] : []),
-    'Mohon berikan konfirmasi melalui tautan sekali pakai berikut:',
-    link,
-    '',
-    `Tautan berlaku sampai ${expiresAt.toISOString()} dan hanya dapat digunakan sekali.`,
-    'Jika Anda tidak mengenali permintaan ini, abaikan email ini.',
-  ];
-  const text = textLines.join('\n');
-  const html = [
-    `<p>Halo ${escapeHtml(referenceName)},</p>`,
-    `<p>${escapeHtml(seekerName)} mencantumkan pengalaman/kualifikasi berikut pada CV Bridge:</p>`,
-    `<blockquote>${escapeHtml(claimText)}</blockquote>`,
-    ...(note ? [`<p>Pesan dari kandidat: ${escapeHtml(note)}</p>`] : []),
-    `<p>Mohon berikan konfirmasi melalui tautan sekali pakai berikut:</p>`,
-    `<p><a href="${escapeHtml(link)}">Konfirmasi Referensi</a></p>`,
-    `<p>Tautan berlaku sampai ${escapeHtml(expiresAt.toISOString())} dan hanya dapat digunakan sekali.</p>`,
-    '<p>Jika Anda tidak mengenali permintaan ini, abaikan email ini.</p>',
-  ].join('');
+  const rendered = renderEmailTemplate('evidence_request', {
+    referenceName,
+    seekerName,
+    claimText,
+    ...(note ? { message: note } : {}),
+    evidenceUrl: link,
+    expiresAt: expiresAt.toISOString(),
+  });
 
   await deps.emailProvider.sendEmail({
     to: request.referenceEmail,
     toName: request.referenceName,
-    subject,
-    html,
-    text,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
     type: 'claim.evidence_requested',
   });
 
   await deps.repo.markEvidenceRequestSent(request.id, {
     tokenHash,
     expiresAt,
-    sentAt: now,
+    sentAt,
   });
 
   deps.logger?.info(
@@ -156,19 +132,20 @@ export async function executeSendEvidenceRequest(
     evidenceRequestId: request.id,
     status: 'sent',
     skipped: false,
-    sentAt: now.toISOString(),
+    sentAt: sentAt.toISOString(),
   };
 }
 
 /**
- * Handler `send_evidence_request` (T-CLM-04, TRD-11 §4.3).
+ * Handler `send_evidence_request` (T-CLM-04, T-NOT-04, TRD-11 §4.3).
  */
 export async function runSendEvidenceRequest(
   payload: SendEvidenceRequestPayload,
   context: TaskContext<'send_evidence_request'>,
   deps: SendEvidenceRequestHandlerDeps,
 ): Promise<Record<string, unknown>> {
-  const rawToken = (payload as unknown as Record<string, unknown>).token;
+  const rawToken =
+    payload.token ?? (payload as unknown as Record<string, unknown>).token;
   const result = await executeSendEvidenceRequest(
     {
       evidenceRequestId:

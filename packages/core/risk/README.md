@@ -63,5 +63,11 @@ Konfigurasi default berada di `packages/core/risk/config/risk-signals.ts`
 
 ## Implementasi lanjutan
 
-Worker `assess_job_risk` (T-GJR-03) dan API publik/antrean admin/klarifikasi
-(T-GJR-04) diimplementasikan pada gelombang berikutnya.
+- **T-GJR-03** — Worker `assess_job_risk` (dipicu saat publish + scheduler harian
+  `apps/worker/src/risk-scheduler.ts` untuk semua lowongan `open`) menyimpan
+  assessment lewat `createRiskAssessment`.
+- **T-GJR-04** — `createRiskModerationService` menyediakan assessment publik
+  (hanya lowongan `open`, selain itu 404), antrean admin (`level`, paginasi),
+  klarifikasi perusahaan pemilik, dan tinjauan admin yang dicatat ke audit
+  (`risk.clarification_added`, `risk.assessment_reviewed`) tanpa menutup
+  lowongan otomatis.

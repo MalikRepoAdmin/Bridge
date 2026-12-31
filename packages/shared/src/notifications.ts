@@ -5,6 +5,8 @@ export const EMAIL_TEMPLATES = [
   'company_verification',
   'application_submitted',
   'application_status_changed',
+  'evidence_request',
+  'account_deletion',
 ] as const;
 
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
@@ -172,6 +174,19 @@ export interface CompanyVerificationNotificationInput {
   requestId?: string;
 }
 
+export interface ClaimEvidenceRequestedNotificationInput {
+  userId: string;
+  evidenceRequestId: string;
+  claimId?: string;
+  requestId?: string;
+}
+
+export interface AccountDeletionConfirmedNotificationInput {
+  userId: string;
+  name?: string;
+  requestId?: string;
+}
+
 const APPLICATION_STATUS_LABELS: Record<string, string> = {
   submitted: 'Terkirim',
   screening: 'Seleksi Berkas',
@@ -302,6 +317,56 @@ export function buildCompanyVerificationDecidedInAppNotification(
     data: {
       entity_id: input.companyId,
       status: input.status,
+    },
+    ...(input.requestId ? { requestId: input.requestId } : {}),
+  };
+}
+
+/**
+ * Menyusun payload notifikasi in-app untuk pencari kerja setelah permintaan
+ * bukti referensi disetujui dan dikirim (FR-CLM-04, TRD-14 §2). Metadata
+ * `data` hanya memuat ID dan status tanpa PII.
+ */
+export function buildClaimEvidenceRequestedInAppNotification(
+  input: ClaimEvidenceRequestedNotificationInput,
+): NotifyInAppInput {
+  const title = sanitizeNotificationTitle('Permintaan Bukti Referensi Dikirim');
+  const body =
+    'Permintaan konfirmasi untuk klaim CV Anda telah disetujui dan sedang dikirim ke referensi. Pantau status klaim pada akun Bridge Anda.';
+
+  return {
+    userId: input.userId,
+    type: IN_APP_NOTIFICATION_TYPES.CLAIM_EVIDENCE_REQUESTED,
+    title,
+    body,
+    data: {
+      entity_id: input.evidenceRequestId,
+      ...(input.claimId ? { claim_id: input.claimId } : {}),
+      status: 'sent',
+    },
+    ...(input.requestId ? { requestId: input.requestId } : {}),
+  };
+}
+
+/**
+ * Menyusun payload notifikasi in-app konfirmasi penghapusan akun
+ * (FR-AUT-15, TRD-14 §2).
+ */
+export function buildAccountDeletionConfirmedInAppNotification(
+  input: AccountDeletionConfirmedNotificationInput,
+): NotifyInAppInput {
+  const name = input.name?.trim() || 'Pengguna';
+  const title = sanitizeNotificationTitle('Akun Bridge Berhasil Dihapus');
+  const body = `Halo ${name}, akun Bridge Anda telah berhasil dihapus. Anda tidak akan menerima notifikasi terkait akun ini lagi.`;
+
+  return {
+    userId: input.userId,
+    type: IN_APP_NOTIFICATION_TYPES.ACCOUNT_DELETION_CONFIRMED,
+    title,
+    body,
+    data: {
+      entity_id: input.userId,
+      status: 'deleted',
     },
     ...(input.requestId ? { requestId: input.requestId } : {}),
   };

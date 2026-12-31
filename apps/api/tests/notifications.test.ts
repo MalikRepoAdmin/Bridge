@@ -63,6 +63,17 @@ const SAMPLE_PARAMS: Record<EmailTemplate, Record<string, unknown>> = {
     note: 'Wawancara Senin pukul 10.00',
     applicationUrl: 'https://app.bridge.id/applications/123',
   },
+  evidence_request: {
+    referenceName: 'Andi Wijaya',
+    seekerName: 'Budi Santoso',
+    claimText: 'Menguasai TypeScript',
+    message: 'Mohon konfirmasi pengalaman kerja',
+    evidenceUrl: 'https://app.bridge.id/evidence/token-contoh-rahasia',
+    expiresAt: '2027-01-06T10:00:00.000Z',
+  },
+  account_deletion: {
+    name: 'Budi',
+  },
 };
 
 function makeFetchResponse(status: number, body: unknown): {
@@ -449,7 +460,7 @@ describe('T-NOT-02 konfigurasi env notifikasi & adapter Brevo', () => {
 });
 
 describe('T-NOT-02 template email inti (registrasi, reset sandi, verifikasi, lamaran, status)', () => {
-  it('merender 5 template inti dalam Bahasa Indonesia dengan HTML + teks + ringkasan aman', () => {
+  it('merender 8 template inti dalam Bahasa Indonesia dengan HTML + teks + ringkasan aman', () => {
     expect(EMAIL_TEMPLATE_NAMES).toEqual([...EMAIL_TEMPLATES]);
     expect(EMAIL_TEMPLATES).toEqual([
       'registration_confirmation',
@@ -458,6 +469,8 @@ describe('T-NOT-02 template email inti (registrasi, reset sandi, verifikasi, lam
       'company_verification',
       'application_submitted',
       'application_status_changed',
+      'evidence_request',
+      'account_deletion',
     ]);
 
     for (const template of EMAIL_TEMPLATES) {
@@ -502,6 +515,17 @@ describe('T-NOT-02 template email inti (registrasi, reset sandi, verifikasi, lam
     expect(statusChanged.text).toContain('Seleksi Berkas');
     expect(statusChanged.text).toContain('Diterima');
     expect(statusChanged.text).toContain('Selamat, lamaran Anda diterima.');
+
+    const evidence = renderEmailTemplate('evidence_request', SAMPLE_PARAMS.evidence_request);
+    expect(evidence.subject).toContain('Permintaan Konfirmasi Referensi');
+    expect(evidence.html).toContain('https://app.bridge.id/evidence/token-contoh-rahasia');
+    expect(evidence.text).toContain('https://app.bridge.id/evidence/token-contoh-rahasia');
+    expect(evidence.text).toContain('Menguasai TypeScript');
+    expect(evidence.summary).not.toContain('token-contoh-rahasia');
+
+    const deletion = renderEmailTemplate('account_deletion', SAMPLE_PARAMS.account_deletion);
+    expect(deletion.subject).toContain('Dihapus');
+    expect(deletion.text).toContain('Budi');
   });
 
   it('meng-escape HTML parameter dinamis, membersihkan CR/LF subjek, dan memvalidasi URL/parameter wajib', () => {
@@ -629,8 +653,8 @@ describe('T-NOT-02 NotificationService.sendEmail (persistensi status & kegagalan
       expect(result.error).toBeNull();
     }
 
-    expect(fixture.providerCalls).toHaveLength(6);
-    expect(fixture.repository.records).toHaveLength(6);
+    expect(fixture.providerCalls).toHaveLength(8);
+    expect(fixture.repository.records).toHaveLength(8);
 
     for (const [index, template] of EMAIL_TEMPLATES.entries()) {
       const record = fixture.repository.records[index];

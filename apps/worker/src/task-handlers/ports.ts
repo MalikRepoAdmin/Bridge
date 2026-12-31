@@ -164,6 +164,7 @@ export interface WorkerCvClaimRecord {
   claimType: string;
   claimText: string;
   status: string;
+  sourceQuote?: string | null;
 }
 
 export interface WorkerCvClaimCreateInput {
@@ -171,6 +172,7 @@ export interface WorkerCvClaimCreateInput {
   claimType: ClaimType;
   claimText: string;
   status: ClaimStatus;
+  sourceQuote?: string | null;
 }
 
 export interface WorkerEvidenceRequestDetail {

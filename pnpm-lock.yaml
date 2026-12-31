@@ -26,6 +26,9 @@ importers:
       '@bridge/core/audit':
         specifier: workspace:*
         version: link:../../packages/core/audit
+      '@bridge/core/claims':
+        specifier: workspace:*
+        version: link:../../packages/core/claims
       '@bridge/core/cv':
         specifier: workspace:*
         version: link:../../packages/core/cv
@@ -327,7 +330,17 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
-  packages/core/claims: {}
+  packages/core/claims:
+    dependencies:
+      '@bridge/core/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@bridge/shared':
+        specifier: workspace:*
+        version: link:../../shared
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/core/cv:
     dependencies:
@@ -368,7 +381,17 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
-  packages/core/risk: {}
+  packages/core/risk:
+    dependencies:
+      '@bridge/core/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@bridge/shared':
+        specifier: workspace:*
+        version: link:../../shared
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/database:
     dependencies:

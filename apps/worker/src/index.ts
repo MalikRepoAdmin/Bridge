@@ -8,6 +8,7 @@ async function main(): Promise<void> {
   const env = loadWorkerConfig();
   const logger = createWorkerLogger(env);
   const handlerRuntime = createWorkerHandlersRuntime({ env, logger });
+  const riskScheduler = handlerRuntime.createRiskScheduler();
   const runtime = createWorkerRuntime({
     env,
     handlers: handlerRuntime.handlers,
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
     }
 
     shutdownRequested = true;
+    riskScheduler?.stop();
 
     void emailRuntime
       .stop(reason)
@@ -95,11 +97,15 @@ async function main(): Promise<void> {
         'Email worker gagal dijalankan; worker utama tetap berjalan',
       );
     }
+    if (riskScheduler && env.NODE_ENV !== 'test') {
+      riskScheduler.start();
+    }
   } catch (err) {
     logger.fatal(
       { event: 'worker_start_failed', ...errorLogFields(err) },
       'Worker gagal dijalankan',
     );
+    riskScheduler?.stop();
     await emailRuntime.stop('startup_failed').catch(() => undefined);
     await runtime.stop('startup_failed').catch(() => undefined);
     await handlerRuntime.close().catch(() => undefined);

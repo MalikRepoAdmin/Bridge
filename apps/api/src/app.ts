@@ -36,6 +36,11 @@ import {
   type ApplicationRateLimiter,
   type ApplicationsService,
 } from '@bridge/core/applications';
+import {
+  createClaimsService,
+  type ClaimsService,
+  type EvidenceRateLimiter,
+} from '@bridge/core/claims';
 import { createCvService, type CvService, type CvUploadRateLimiter } from '@bridge/core/cv';
 import { createJobsService, type JobAnalyzeRateLimiter, type JobsService, type PublicJobsRateLimiter } from '@bridge/core/jobs';
 import {
@@ -43,6 +48,10 @@ import {
   type MatchingRankingService,
 } from '@bridge/core/matching';
 import { createProfilesService, type ProfilesService } from '@bridge/core/profiles';
+import {
+  createRiskModerationService,
+  type RiskModerationService,
+} from '@bridge/core/risk';
 import { createDatabaseClient, type DatabaseClient } from '@bridge/database';
 import {
   createEmailProviderFromEnv,
@@ -96,6 +105,13 @@ import { createCvRouter } from './modules/cv/cv.routes.js';
 import { createPrismaCvRepository } from './modules/cv/prisma-repository.js';
 import { createInMemoryCvUploadRateLimiter } from './modules/cv/in-memory-cv-rate-limiter.js';
 import { createRedisCvUploadRateLimiter } from './modules/cv/redis-cv-rate-limiter.js';
+import { createClaimsRouter } from './modules/claims/claims.routes.js';
+import { createPrismaClaimsRepository } from './modules/claims/prisma-repository.js';
+import { createTriggeredClaimNotifier } from './modules/claims/notification-adapter.js';
+import { createInMemoryEvidenceRateLimiter } from './modules/claims/in-memory-evidence-rate-limiter.js';
+import { createRedisEvidenceRateLimiter } from './modules/claims/redis-evidence-rate-limiter.js';
+import { createRiskRouter } from './modules/risk/risk.routes.js';
+import { createPrismaRiskRepository } from './modules/risk/prisma-repository.js';
 import { createApiAlertManager } from './observability/alerts.js';
 
 export function createLogger(env: AppEnv, destination?: DestinationStream): Logger {
@@ -157,6 +173,8 @@ export interface CreateAppDependencies {
   jobsService?: JobsService;
   matchingRankingService?: MatchingRankingService;
   applicationsService?: ApplicationsService;
+  claimsService?: ClaimsService;
+  riskModerationService?: RiskModerationService;
   cvService?: CvService;
   cvStorage?: FileStorage;
   loginRateLimiter?: LoginRateLimiter;
@@ -165,6 +183,7 @@ export interface CreateAppDependencies {
   jobAnalyzeRateLimiter?: JobAnalyzeRateLimiter;
   cvUploadRateLimiter?: CvUploadRateLimiter;
   applicationRateLimiter?: ApplicationRateLimiter;
+  evidenceRateLimiter?: EvidenceRateLimiter;
   notificationService?: NotificationPort;
   inAppNotificationService?: InAppNotificationService;
   emailOutbox?: EmailDeliveryOutbox;
@@ -208,10 +227,17 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
         };
       },
       serializers: {
-        req: (rawReq: { method?: string; url?: string }) => ({
-          method: rawReq.method,
-          path: (rawReq.url ?? '').split('?')[0],
-        }),
+        req: (rawReq: { method?: string; url?: string }) => {
+          const rawPath = (rawReq.url ?? '').split('?')[0] ?? '';
+          const path = rawPath.replace(
+            /^(\/api\/v1\/evidence\/)[^/]+/,
+            '$1[REDACTED]',
+          );
+          return {
+            method: rawReq.method,
+            path,
+          };
+        },
         res: (rawRes: { statusCode?: number }) => ({
           status_code: rawRes.statusCode,
         }),
@@ -260,7 +286,8 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
   app.use(express.json({ limit: '1mb' }));
 
   // 6. Proteksi CSRF double-submit untuk request yang mengubah state (NFR-SEC-09).
-  app.use(csrfProtection());
+  // Endpoint publik /evidence/{token} tidak memakai cookie sesi (referensi tanpa akun).
+  app.use(csrfProtection({ exemptPathPrefixes: ['/api/v1/evidence/'] }));
 
   // 7. Routes.
   app.use(healthRouter(env.APP_NAME));
@@ -556,7 +583,49 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
       },
       frontendUrl: env.FRONTEND_URL,
     });
+  const evidenceRateLimiter: EvidenceRateLimiter =
+    deps.evidenceRateLimiter ??
+    (env.NODE_ENV === 'test'
+      ? createInMemoryEvidenceRateLimiter()
+      : createRedisEvidenceRateLimiter({
+          redisUrl: env.REDIS_URL,
+          onError: (error) => {
+            logger.warn(
+              {
+                event: 'evidence_rate_limiter_error',
+                error_name: error instanceof Error ? error.name : 'UnknownError',
+                error_message: error instanceof Error ? error.message : String(error),
+              },
+              'evidence_rate_limiter_error',
+            );
+          },
+        }));
+  const claimsService: ClaimsService =
+    deps.claimsService ??
+    createClaimsService({
+      repository: createPrismaClaimsRepository(getPrisma),
+      taskQueue,
+      audit: {
+        record: (input) => getAuditService().record(input),
+      },
+      notifier: createTriggeredClaimNotifier(
+        getNotificationService,
+        createNotificationLogger(logger),
+      ),
+    });
+  const riskModerationService: RiskModerationService =
+    deps.riskModerationService ??
+    createRiskModerationService({
+      repository: createPrismaRiskRepository(getPrisma),
+      audit: {
+        record: (input) => getAuditService().record(input),
+      },
+    });
   app.use('/api/v1/tasks', createTasksRouter(taskQueue, authService));
+  app.use(
+    '/api/v1',
+    createRiskRouter(riskModerationService, authService, { publicJobsRateLimiter }),
+  );
   app.use(
     '/api/v1',
     createJobsRouter(jobsService, authService, {
@@ -573,6 +642,10 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     createApplicationsRouter(applicationsService, authService, {
       rateLimiter: applicationRateLimiter,
     }),
+  );
+  app.use(
+    '/api/v1',
+    createClaimsRouter(claimsService, authService, { rateLimiter: evidenceRateLimiter }),
   );
   app.use('/api/v1', createProfilesRouter(profilesService, authService));
   app.use(

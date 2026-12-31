@@ -14,6 +14,8 @@ export const AUDIT_ACTIONS = {
   CLAIM_PROOF_ADDED: 'claim.proof_added',
   CLAIM_EVIDENCE_REQUESTED: 'claim.evidence_requested',
   CLAIM_STATUS_CHANGED: 'claim.status_changed',
+  RISK_CLARIFICATION_ADDED: 'risk.clarification_added',
+  RISK_ASSESSMENT_REVIEWED: 'risk.assessment_reviewed',
   AGENT_ACTION_APPROVED: 'agent.action_approved',
   AGENT_ACTION_REJECTED: 'agent.action_rejected',
   AGENT_ACTION_EXECUTED: 'agent.action_executed',
@@ -32,6 +34,7 @@ export interface AuditEventDefinition {
     | 'jobs'
     | 'applications'
     | 'claims'
+    | 'risk'
     | 'agent'
     | 'admin';
   entity:
@@ -41,6 +44,8 @@ export interface AuditEventDefinition {
     | 'jobs'
     | 'applications'
     | 'cv_claims'
+    | 'risk_clarifications'
+    | 'job_risk_assessments'
     | 'agent_actions';
 }
 
@@ -64,6 +69,8 @@ export const AUDIT_EVENT_CATALOG: readonly AuditEventDefinition[] = [
   { action: AUDIT_ACTIONS.CLAIM_PROOF_ADDED, module: 'claims', entity: 'cv_claims' },
   { action: AUDIT_ACTIONS.CLAIM_EVIDENCE_REQUESTED, module: 'claims', entity: 'cv_claims' },
   { action: AUDIT_ACTIONS.CLAIM_STATUS_CHANGED, module: 'claims', entity: 'cv_claims' },
+  { action: AUDIT_ACTIONS.RISK_CLARIFICATION_ADDED, module: 'risk', entity: 'risk_clarifications' },
+  { action: AUDIT_ACTIONS.RISK_ASSESSMENT_REVIEWED, module: 'risk', entity: 'job_risk_assessments' },
   { action: AUDIT_ACTIONS.AGENT_ACTION_APPROVED, module: 'agent', entity: 'agent_actions' },
   { action: AUDIT_ACTIONS.AGENT_ACTION_REJECTED, module: 'agent', entity: 'agent_actions' },
   { action: AUDIT_ACTIONS.AGENT_ACTION_EXECUTED, module: 'agent', entity: 'agent_actions' },
