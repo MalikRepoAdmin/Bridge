@@ -199,7 +199,49 @@ export function createHandlerResolver(
   };
 }
 
+function createConcurrencyLimiter(limit: number) {
+  let active = 0;
+  const waiters: Array<() => void> = [];
+
+  async function acquire(): Promise<void> {
+    if (active < limit) {
+      active += 1;
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      waiters.push(resolve);
+    });
+  }
+
+  function release(): void {
+    const next = waiters.shift();
+    if (next) {
+      next();
+      return;
+    }
+    active -= 1;
+  }
+
+  return {
+    async run<T>(task: () => Promise<T>): Promise<T> {
+      await acquire();
+      try {
+        return await task();
+      } finally {
+        release();
+      }
+    },
+  };
+}
+
 function buildHandlers(resolver: HandlerResolver, dependencies: WorkerHandlerDependencies): TaskHandlers {
+  const requestedMatchConcurrency =
+    dependencies.matchConcurrency ?? dependencies.env?.MATCH_WORKER_CONCURRENCY ?? 2;
+  const matchLimiter = createConcurrencyLimiter(
+    Number.isInteger(requestedMatchConcurrency) && requestedMatchConcurrency > 0
+      ? requestedMatchConcurrency
+      : 2,
+  );
   return {
     parse_cv: (payload, context) =>
       runParseCv(payload, context, {
@@ -240,15 +282,29 @@ function buildHandlers(resolver: HandlerResolver, dependencies: WorkerHandlerDep
       }),
 
     match: (payload, context) =>
-      runMatch(payload, context, {
-        repo: resolver.getRepo(),
-        aiClient: resolver.getAiClient(),
-        logger: resolver.getLogger(),
-        now: resolver.getNow(),
-        ...(dependencies.thresholdMandatory !== undefined
-          ? { thresholdMandatory: dependencies.thresholdMandatory }
-          : {}),
-      }),
+      matchLimiter.run(() =>
+        runMatch(payload, context, {
+          repo: resolver.getRepo(),
+          aiClient: resolver.getAiClient(),
+          logger: resolver.getLogger(),
+          now: resolver.getNow(),
+          ...(dependencies.thresholdMandatory !== undefined
+            ? { thresholdMandatory: dependencies.thresholdMandatory }
+            : dependencies.env?.MANDATORY_SCORE_THRESHOLD !== undefined
+              ? { thresholdMandatory: dependencies.env.MANDATORY_SCORE_THRESHOLD }
+              : {}),
+          ...(dependencies.preselectN !== undefined
+            ? { preselectN: dependencies.preselectN }
+            : dependencies.env?.PRESELECT_N !== undefined
+              ? { preselectN: dependencies.env.PRESELECT_N }
+              : {}),
+          ...(dependencies.similarityThreshold !== undefined
+            ? { similarityThreshold: dependencies.similarityThreshold }
+            : dependencies.env?.SIMILARITY_THRESHOLD !== undefined
+              ? { similarityThreshold: dependencies.env.SIMILARITY_THRESHOLD }
+              : {}),
+        }),
+      ),
 
     draft_cover_letter: (payload, context) =>
       runDraftCoverLetter(payload, context, {

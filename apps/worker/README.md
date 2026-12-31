@@ -35,7 +35,10 @@ pnpm --filter @bridge/worker test
 | `EMAIL_OUTBOX_RETRY_ATTEMPTS` | `4` | Total percobaan job email `bridge-email` (1 awal + 3 ulang) |
 | `EMAIL_OUTBOX_RETRY_BACKOFF_MS` | `500` | Jeda awal backoff eksponensial job email (ms) |
 | `WORKER_CONCURRENCY` | `5` | Konkurensi worker |
-| `MATCH_WORKER_CONCURRENCY` | `2` | Konkurensi pool `match` (dipakai saat modul matching tersedia) |
+| `MATCH_WORKER_CONCURRENCY` | `2` | Konkurensi pool handler `match` (semaphore per proses; NFR-SKL-02) |
+| `PRESELECT_N` | `50` | Jumlah maksimum kandidat non-pelamar terdekat hasil pra-seleksi pgvector (FR-MAT-05) |
+| `SIMILARITY_THRESHOLD` | `0.35` | Ambang minimum cosine similarity CV–lowongan (0..1) pada pra-seleksi; pelamar selalu dipertahankan |
+| `MANDATORY_SCORE_THRESHOLD` | `50` | Ambang skor indikator wajib untuk `mandatory_status` (FR-MAT-11) |
 | `CLOUDINARY_CLOUD_NAME` | (opsional) | Cloud name Cloudinary untuk unduhan berkas CV di worker |
 | `CLOUDINARY_API_KEY` | (opsional) | API key Cloudinary |
 | `CLOUDINARY_API_SECRET` | (opsional) | API secret Cloudinary (jangan di-commit) |
@@ -143,7 +146,7 @@ mendaftarkan seluruh 12 jenis tugas (implementasi di `src/task-handlers/`):
 | `embed_cv` | `runEmbedCv` | sanitasi teks CV → `POST /internal/v1/embeddings` (`cv`) → simpan `cvs.embedding` + `embedding_model_version` → enqueue `match` (`cv_ready`) |
 | `analyze_job` | `runAnalyzeJob` | `POST /internal/v1/jobs/analyze` → usulan deskripsi/indikator pada task (tidak menimpa lowongan) |
 | `embed_job` | `runEmbedJob` | `POST /internal/v1/embeddings` (`job`) → simpan `jobs.embedding` → enqueue `match` (`job_published`) & `assess_job_risk` (`publish`); lowongan `closed` dilewati |
-| `match` | `runMatch` | seleksi pasangan (5.1) → payload tanpa bobot & atribut dilindungi → `evaluate-indicators` per pasangan → `computeAndPersist` (5.3); kegagalan per pasangan ke `match_failures`, galat transient dilempar untuk retry |
+| `match` | `runMatch` | pra-seleksi pgvector (top N + ambang, pelamar selalu dipertahankan) → payload tanpa bobot & atribut dilindungi → `evaluate-indicators` per pasangan → `computeAndPersist` (5.3); kegagalan per pasangan ke `match_failures`, galat transient dilempar untuk retry/DLQ; konkurensi dibatasi `MATCH_WORKER_CONCURRENCY` |
 | `draft_cover_letter` | `runDraftCoverLetter` | `POST /internal/v1/applications/cover-letter` → teks usulan (tidak mengirim lamaran); perbarui draf bila `draftId` ada |
 | `analyze_cv` | `runAnalyzeCv` | `POST /internal/v1/assistant/cv-analysis` → hasil sementara pada task (tidak disimpan permanen) |
 | `assess_job_risk` | `runAssessJobRisk` | hitung Risk Score deterministik (`@bridge/core/risk`) → simpan `job_risk_assessments`; tanpa AI dan tidak menyentuh `match_results` |

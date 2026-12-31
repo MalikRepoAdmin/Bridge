@@ -33,6 +33,10 @@ import {
 } from '@bridge/core/audit';
 import { createCvService, type CvService, type CvUploadRateLimiter } from '@bridge/core/cv';
 import { createJobsService, type JobAnalyzeRateLimiter, type JobsService, type PublicJobsRateLimiter } from '@bridge/core/jobs';
+import {
+  createMatchingRankingService,
+  type MatchingRankingService,
+} from '@bridge/core/matching';
 import { createProfilesService, type ProfilesService } from '@bridge/core/profiles';
 import { createDatabaseClient, type DatabaseClient } from '@bridge/database';
 import {
@@ -72,6 +76,8 @@ import { createPrismaProfilesRepository } from './modules/profiles/prisma-reposi
 import { createTriggeredCompanyVerificationNotifier } from './modules/profiles/notification-adapter.js';
 import { createJobsRouter } from './modules/jobs/jobs.routes.js';
 import { createPrismaJobsRepository } from './modules/jobs/prisma-repository.js';
+import { createMatchingRouter } from './modules/matching/matching.routes.js';
+import { createPrismaMatchingRepository } from './modules/matching/prisma-repository.js';
 import { createInMemoryPublicJobsRateLimiter } from './modules/jobs/in-memory-public-jobs-rate-limiter.js';
 import { createRedisPublicJobsRateLimiter } from './modules/jobs/redis-public-jobs-rate-limiter.js';
 import { createInMemoryJobAnalyzeRateLimiter } from './modules/jobs/in-memory-job-analyze-rate-limiter.js';
@@ -139,6 +145,7 @@ export interface CreateAppDependencies {
   auditLogQueryService?: AuditLogQueryService;
   profilesService?: ProfilesService;
   jobsService?: JobsService;
+  matchingRankingService?: MatchingRankingService;
   cvService?: CvService;
   cvStorage?: FileStorage;
   loginRateLimiter?: LoginRateLimiter;
@@ -494,6 +501,11 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
       },
       taskQueue,
     });
+  const matchingRankingService: MatchingRankingService =
+    deps.matchingRankingService ??
+    createMatchingRankingService(createPrismaMatchingRepository(getPrisma), {
+      taskQueue,
+    });
   app.use('/api/v1/tasks', createTasksRouter(taskQueue, authService));
   app.use(
     '/api/v1',
@@ -501,6 +513,10 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
       publicJobsRateLimiter,
       jobAnalyzeRateLimiter,
     }),
+  );
+  app.use(
+    '/api/v1',
+    createMatchingRouter(matchingRankingService, authService),
   );
   app.use('/api/v1', createProfilesRouter(profilesService, authService));
   app.use(

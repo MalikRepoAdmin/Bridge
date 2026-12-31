@@ -33,6 +33,8 @@ export interface MatchHandlerDeps {
   logger?: Logger;
   now?: () => Date;
   thresholdMandatory?: number;
+  preselectN?: number;
+  similarityThreshold?: number;
 }
 
 interface IndicatorResult {
@@ -104,6 +106,10 @@ export async function runMatch(
       ...(deps.now ? { now: deps.now } : {}),
       ...(deps.thresholdMandatory !== undefined
         ? { thresholdMandatory: deps.thresholdMandatory }
+        : {}),
+      ...(deps.preselectN !== undefined ? { preselectN: deps.preselectN } : {}),
+      ...(deps.similarityThreshold !== undefined
+        ? { similarityThreshold: deps.similarityThreshold }
         : {}),
     });
 

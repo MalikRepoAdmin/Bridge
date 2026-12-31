@@ -3,6 +3,8 @@ import type {
   MandatoryStatus,
   MatchCandidateEligibilityRecord,
   MatchJobSummary,
+  MatchPreselectionInput,
+  MatchPreselectionResult,
   MatchResultWriteData,
   MissingInfoItem,
   PersistedMatchResult,
@@ -585,6 +587,113 @@ export function createPrismaWorkerTaskRepository(
         isSearchable: profile.isSearchable,
         hasSuccessfulCv: profile.cvs.length > 0,
       }));
+    },
+
+    async preselectCandidates(
+      input: MatchPreselectionInput,
+    ): Promise<MatchPreselectionResult> {
+      const prisma = getPrisma();
+      const jobRows = await prisma.$queryRaw<Array<{ embedding: string | null }>>(
+        Prisma.sql`
+          SELECT "embedding"::text AS embedding
+          FROM "jobs"
+          WHERE "id" = CAST(${input.jobId} AS uuid)
+            AND "status" = 'open'::"JobStatus"
+        `,
+      );
+      const jobEmbedding = jobRows[0]?.embedding ?? null;
+      if (!jobEmbedding) {
+        return { embeddingReady: false, seekerIds: [], similarities: {} };
+      }
+
+      const eligibleIds = [...new Set(input.eligibleSeekerIds)];
+      if (eligibleIds.length === 0) {
+        return { embeddingReady: true, seekerIds: [], similarities: {} };
+      }
+      const eligibleIn = Prisma.join(
+        eligibleIds.map((id) => Prisma.sql`CAST(${id} AS uuid)`),
+      );
+      const similarities: Record<string, number> = {};
+      const selected: string[] = [];
+
+      const applicantIds = [...new Set(input.applicantSeekerIds)];
+      if (applicantIds.length > 0) {
+        const applicantIn = Prisma.join(
+          applicantIds.map((id) => Prisma.sql`CAST(${id} AS uuid)`),
+        );
+        const applicantRows = await prisma.$queryRaw<
+          Array<{ seeker_id: string; similarity: number | string | null }>
+        >(Prisma.sql`
+          SELECT sp."id" AS seeker_id,
+                 CASE WHEN cv."embedding" IS NULL THEN NULL
+                      ELSE 1 - (cv."embedding" <=> j."embedding") END AS similarity
+          FROM "jobs" j
+          JOIN "seeker_profiles" sp
+            ON sp."id" IN (${applicantIn})
+          LEFT JOIN LATERAL (
+            SELECT c."embedding"
+            FROM "cvs" c
+            WHERE c."seeker_id" = sp."id"
+              AND c."parse_status" = 'success'::"ParseStatus"
+              AND c."deleted_at" IS NULL
+              AND c."embedding" IS NOT NULL
+            ORDER BY c."created_at" DESC, c."id" DESC
+            LIMIT 1
+          ) cv ON true
+          WHERE j."id" = CAST(${input.jobId} AS uuid)
+            AND j."status" = 'open'::"JobStatus"
+            AND j."embedding" IS NOT NULL
+          ORDER BY sp."id" ASC
+        `);
+        for (const row of applicantRows) {
+          selected.push(row.seeker_id);
+          if (row.similarity !== null && row.similarity !== undefined) {
+            similarities[row.seeker_id] = Number(row.similarity);
+          }
+        }
+      }
+
+      const nonApplicantRows = await prisma.$queryRaw<
+        Array<{ seeker_id: string; similarity: number | string }>
+      >(Prisma.sql`
+        SELECT nearest."seeker_id", nearest."similarity"
+        FROM (
+          SELECT cv."seeker_id",
+                 1 - (cv."embedding" <=> CAST(${jobEmbedding} AS vector)) AS similarity
+          FROM "cvs" cv
+          JOIN "seeker_profiles" sp ON sp."id" = cv."seeker_id"
+          WHERE cv."parse_status" = 'success'::"ParseStatus"
+            AND cv."deleted_at" IS NULL
+            AND cv."embedding" IS NOT NULL
+            AND sp."is_searchable" = true
+            AND sp."id" IN (${eligibleIn})
+            AND NOT EXISTS (
+              SELECT 1 FROM "applications" a
+              WHERE a."job_id" = CAST(${input.jobId} AS uuid)
+                AND a."seeker_id" = cv."seeker_id"
+            )
+            AND cv."id" = (
+              SELECT latest."id"
+              FROM "cvs" latest
+              WHERE latest."seeker_id" = cv."seeker_id"
+                AND latest."parse_status" = 'success'::"ParseStatus"
+                AND latest."deleted_at" IS NULL
+                AND latest."embedding" IS NOT NULL
+              ORDER BY latest."created_at" DESC, latest."id" DESC
+              LIMIT 1
+            )
+          ORDER BY cv."embedding" <=> CAST(${jobEmbedding} AS vector) ASC
+          LIMIT ${input.limit}
+        ) nearest
+        WHERE nearest."similarity" >= ${input.similarityThreshold}
+        ORDER BY nearest."similarity" DESC, nearest."seeker_id" ASC
+      `);
+      for (const row of nonApplicantRows) {
+        selected.push(row.seeker_id);
+        similarities[row.seeker_id] = Number(row.similarity);
+      }
+
+      return { embeddingReady: true, seekerIds: selected, similarities };
     },
 
     async upsertMatchResult(input: MatchResultWriteData): Promise<PersistedMatchResult> {

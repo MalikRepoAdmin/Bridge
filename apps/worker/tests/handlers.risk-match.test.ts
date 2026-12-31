@@ -11,6 +11,7 @@ import {
   makeProfile,
   silentLogger,
 } from './helpers/worker-handler-fixtures.js';
+import { makeWorkerEnv } from './helpers/worker-env.js';
 
 const NOW = new Date('2026-12-30T02:00:00.000Z');
 const DAY_MS = 86_400_000;
@@ -18,6 +19,10 @@ const DAY_MS = 86_400_000;
 function buildHandlers(
   repo: InMemoryWorkerTaskRepository,
   ai = createMockAiClient([]),
+  overrides: Omit<
+    Parameters<typeof createWorkerHandlers>[0],
+    'repository' | 'aiClient' | 'taskQueue' | 'storage' | 'logger' | 'now'
+  > = {},
 ) {
   return {
     handlers: createWorkerHandlers({
@@ -27,6 +32,7 @@ function buildHandlers(
       storage: createFakeStorage(new Map()),
       logger: silentLogger,
       now: () => NOW,
+      ...overrides,
     }),
     ai,
   };
@@ -130,6 +136,7 @@ describe('handler match (T-MAT-07, T-ORC-05)', () => {
     });
     repo.profiles.set(profile.id, profile);
     repo.cvs.set('cv-1', makeCv({ id: 'cv-1', seekerId: profile.id }));
+    repo.cvsEmbeddings.set('cv-1', { embedding: [0.1, 0.2], modelVersion: 'embed-cv-v1' });
     return { job, profile };
   }
 
@@ -235,6 +242,7 @@ describe('handler match (T-MAT-07, T-ORC-05)', () => {
     });
     repo.profiles.set(second.id, second);
     repo.cvs.set('cv-2', makeCv({ id: 'cv-2', seekerId: 'seeker-2' }));
+    repo.cvsEmbeddings.set('cv-2', { embedding: [0.1, 0.2], modelVersion: 'embed-cv-v1' });
 
     const validResponse = {
       model_version: 'test:model/indicator_scoring@v1',
@@ -300,5 +308,162 @@ describe('handler match (T-MAT-07, T-ORC-05)', () => {
 
     expect(result).toMatchObject({ skipped_reason: 'job_embedding_not_ready', pairs: 0 });
     expect(ai.calls).toHaveLength(0);
+  });
+
+  it('pra-seleksi worker: kandidat similarity rendah dilewati, pelamar tanpa embedding tetap dinilai', async () => {
+    const repo = new InMemoryWorkerTaskRepository();
+    const { job, profile: high } = seedScorableJob(repo);
+    repo.jobsEmbeddings.set(job.id, { embedding: [1, 0], modelVersion: 'embed-job-v1' });
+    repo.cvsEmbeddings.set('cv-1', { embedding: [1, 0], modelVersion: 'embed-cv-v1' });
+
+    const low = makeProfile({
+      id: 'seeker-low',
+      userId: 'user-low',
+      fullName: 'Siti Rendah',
+      isSearchable: true,
+      cvs: [
+        {
+          id: 'cv-low',
+          parsedData: makeCv().parsedData,
+          parseStatus: 'success',
+          embeddingModelVersion: 'embed-cv-v1',
+          deletedAt: null,
+          createdAt: makeCv().createdAt,
+        },
+      ],
+    });
+    repo.profiles.set(low.id, low);
+    repo.cvs.set('cv-low', makeCv({ id: 'cv-low', seekerId: low.id }));
+    repo.cvsEmbeddings.set('cv-low', { embedding: [0, 1], modelVersion: 'embed-cv-v1' });
+
+    const applicant = makeProfile({
+      id: 'seeker-applicant',
+      userId: 'user-applicant',
+      fullName: 'Andi Pelamar',
+      isSearchable: false,
+      cvs: [],
+    });
+    repo.profiles.set(applicant.id, applicant);
+    repo.applications.set('app-1', {
+      id: 'app-1',
+      jobId: job.id,
+      seekerId: applicant.id,
+      cvId: 'cv-applicant',
+      coverLetter: null,
+      status: 'submitted',
+      appliedAt: NOW,
+    });
+
+    const validResponse = {
+      model_version: 'test:model/indicator_scoring@v1',
+      indicators: [
+        { criterion_id: 'crit-1', score: 50, reason: 'Cukup', evidence: null },
+        { criterion_id: 'crit-2', score: 50, reason: 'Cukup', evidence: null },
+        { criterion_id: 'crit-3', score: 50, reason: 'Cukup', evidence: null },
+      ],
+    };
+    const ai = createMockAiClient(() => ({ body: validResponse }));
+    const { handlers } = buildHandlers(repo, ai);
+
+    const result = await handlers.match!(
+      { jobId: job.id, trigger: 'job_published' },
+      makeContext('match'),
+    );
+
+    expect(result).toMatchObject({ pairs: 2, scored: 2, failed: 0 });
+    expect(ai.calls).toHaveLength(2);
+    expect(repo.matchResults.has(`${job.id}:${high.id}`)).toBe(true);
+    expect(repo.matchResults.has(`${job.id}:${applicant.id}`)).toBe(true);
+    expect(repo.matchResults.has(`${job.id}:${low.id}`)).toBe(false);
+  });
+
+  it('meneruskan env PRESELECT_N, SIMILARITY_THRESHOLD, MANDATORY_SCORE_THRESHOLD dan MATCH_WORKER_CONCURRENCY', async () => {
+    const repo = new InMemoryWorkerTaskRepository();
+    const { job } = seedScorableJob(repo);
+    repo.jobsEmbeddings.set(job.id, { embedding: [1, 0], modelVersion: 'embed-job-v1' });
+    repo.cvsEmbeddings.set('cv-1', { embedding: [1, 0], modelVersion: 'embed-cv-v1' });
+
+    for (const [index, vector] of [
+      [1, 0],
+      [0.9, 0.1],
+      [0.8, 0.2],
+    ].entries()) {
+      const id = `seeker-env-${index}`;
+      const profile = makeProfile({
+        id,
+        userId: `user-env-${index}`,
+        fullName: `Kandidat ${index}`,
+        isSearchable: true,
+        cvs: [
+          {
+            id: `cv-env-${index}`,
+            parsedData: makeCv().parsedData,
+            parseStatus: 'success',
+            embeddingModelVersion: 'embed-cv-v1',
+            deletedAt: null,
+            createdAt: makeCv().createdAt,
+          },
+        ],
+      });
+      repo.profiles.set(id, profile);
+      repo.cvs.set(`cv-env-${index}`, makeCv({ id: `cv-env-${index}`, seekerId: id }));
+      repo.cvsEmbeddings.set(`cv-env-${index}`, {
+        embedding: vector,
+        modelVersion: 'embed-cv-v1',
+      });
+    }
+
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let callCount = 0;
+    const validResponse = {
+      model_version: 'test:model/indicator_scoring@v1',
+      indicators: [
+        { criterion_id: 'crit-1', score: 50, reason: 'Cukup', evidence: null },
+        { criterion_id: 'crit-2', score: 50, reason: 'Cukup', evidence: null },
+        { criterion_id: 'crit-3', score: 50, reason: 'Cukup', evidence: null },
+      ],
+    };
+    const ai = createMockAiClient(async () => {
+      callCount += 1;
+      if (callCount === 1) await firstGate;
+      return { body: validResponse };
+    });
+    const env = makeWorkerEnv({
+      PRESELECT_N: '2',
+      SIMILARITY_THRESHOLD: '0.5',
+      MANDATORY_SCORE_THRESHOLD: '60',
+      MATCH_WORKER_CONCURRENCY: '1',
+    });
+    const { handlers } = buildHandlers(repo, ai, { env });
+
+    const first = handlers.match!(
+      { jobId: job.id, trigger: 'job_published' },
+      makeContext('match', { taskId: 'task-match-1' }),
+    );
+    const second = handlers.match!(
+      { jobId: job.id, trigger: 'job_published' },
+      makeContext('match', { taskId: 'task-match-2', requestId: 'req-match-2' }),
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Concurrency pool match = 1: panggilan kedua menunggu panggilan pertama.
+    expect(ai.calls).toHaveLength(1);
+
+    releaseFirst();
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+    // Dua run × dua pasangan terpilih (PRESELECT_N=2) = 4 panggilan AI.
+    expect(ai.calls).toHaveLength(4);
+    expect(firstResult).toMatchObject({ pairs: 2, scored: 2, failed: 0 });
+    expect(secondResult).toMatchObject({ pairs: 2, scored: 2, failed: 0 });
+
+    const results = [...repo.matchResults.values()];
+    expect(results).toHaveLength(2);
+    for (const result of results) {
+      expect(result.totalScore).toBe(50);
+      expect(result.mandatoryStatus).toBe('not_met');
+    }
   });
 });
