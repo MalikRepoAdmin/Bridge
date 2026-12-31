@@ -209,6 +209,10 @@ export interface ClaimsService {
     claimId: string,
     input: EvidenceRequestCreateInput,
   ): Promise<EvidenceRequestResponse>;
+  getEvidenceRequestForOwner(
+    userId: string,
+    evidenceRequestId: string,
+  ): Promise<EvidenceRequestResponse>;
   approveEvidenceRequest(
     userId: string,
     evidenceRequestId: string,

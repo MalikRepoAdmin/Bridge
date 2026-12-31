@@ -20,6 +20,9 @@ importers:
       '@bridge/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@bridge/core/agent':
+        specifier: workspace:*
+        version: link:../../packages/core/agent
       '@bridge/core/applications':
         specifier: workspace:*
         version: link:../../packages/core/applications
@@ -282,7 +285,17 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
-  packages/core/agent: {}
+  packages/core/agent:
+    dependencies:
+      '@bridge/core/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@bridge/shared':
+        specifier: workspace:*
+        version: link:../../shared
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/core/analytics: {}
 

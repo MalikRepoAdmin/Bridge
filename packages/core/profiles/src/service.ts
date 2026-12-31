@@ -105,6 +105,7 @@ export interface ProfilesService {
     userId: string,
     input: SeekerSkillsUpdate,
   ): Promise<SeekerSkillListResponse>;
+  listMySkills(userId: string): Promise<SeekerSkillListResponse>;
   searchSkills(query: SearchSkillsQuery): Promise<SkillListResponse>;
   adminCreateSkill(input: SkillInput): Promise<SkillResponse>;
   adminUpdateSkill(id: string, input: SkillInput): Promise<SkillResponse>;
@@ -620,6 +621,17 @@ export function createProfilesService(
       }));
       const saved = await repository.replaceSeekerSkills(profile.id, items);
       const sorted = [...saved].sort((a, b) => {
+        const byName = a.skillName.localeCompare(b.skillName, 'id');
+        if (byName !== 0) return byName;
+        return a.skillId.localeCompare(b.skillId);
+      });
+      return { data: sorted.map(toSeekerSkillResponse) };
+    },
+
+    async listMySkills(userId): Promise<SeekerSkillListResponse> {
+      const profile = await getProfileOrThrow(userId);
+      const rows = await repository.listSeekerSkills(profile.id);
+      const sorted = [...rows].sort((a, b) => {
         const byName = a.skillName.localeCompare(b.skillName, 'id');
         if (byName !== 0) return byName;
         return a.skillId.localeCompare(b.skillId);

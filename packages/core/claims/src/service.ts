@@ -183,6 +183,11 @@ export function createClaimsService(config: ClaimsServiceConfig): ClaimsService 
       return toEvidenceRequestResponse(created);
     },
 
+    async getEvidenceRequestForOwner(userId, evidenceRequestId) {
+      const request = await requireOwnedEvidenceRequest(userId, evidenceRequestId);
+      return toEvidenceRequestResponse(request);
+    },
+
     async approveEvidenceRequest(userId, evidenceRequestId, context = {}) {
       const request = await requireOwnedEvidenceRequest(userId, evidenceRequestId);
       if (request.status !== 'draft') {

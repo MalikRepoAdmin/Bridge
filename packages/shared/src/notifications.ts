@@ -187,6 +187,16 @@ export interface AccountDeletionConfirmedNotificationInput {
   requestId?: string;
 }
 
+export interface AgentActionPendingApprovalNotificationInput {
+  userId: string;
+  actionId: string;
+  runId?: string;
+  toolName: string;
+  riskClass?: string;
+  expiresAt?: string;
+  requestId?: string;
+}
+
 const APPLICATION_STATUS_LABELS: Record<string, string> = {
   submitted: 'Terkirim',
   screening: 'Seleksi Berkas',
@@ -367,6 +377,35 @@ export function buildAccountDeletionConfirmedInAppNotification(
     data: {
       entity_id: input.userId,
       status: 'deleted',
+    },
+    ...(input.requestId ? { requestId: input.requestId } : {}),
+  };
+}
+
+/**
+ * Menyusun payload notifikasi in-app aksi agen sensitive yang menunggu
+ * persetujuan pemilik tindakan (FR-AGT-04, TRD-12 §5.1, TRD-14 §2).
+ * Metadata `data` hanya memuat ID/status tanpa PII.
+ */
+export function buildAgentActionPendingApprovalInAppNotification(
+  input: AgentActionPendingApprovalNotificationInput,
+): NotifyInAppInput {
+  const toolName = input.toolName.trim() || 'aksi agen';
+  const title = sanitizeNotificationTitle('Aksi Agen Menunggu Persetujuan');
+  const body = `Agen mengusulkan aksi "${toolName}" yang memerlukan persetujuan Anda sebelum dijalankan. Buka Bridge untuk meninjau detail dan menyetujui atau menolak aksi ini.`;
+
+  return {
+    userId: input.userId,
+    type: IN_APP_NOTIFICATION_TYPES.AGENT_ACTION_PENDING_APPROVAL,
+    title,
+    body,
+    data: {
+      entity_id: input.actionId,
+      ...(input.runId ? { run_id: input.runId } : {}),
+      tool_name: toolName,
+      ...(input.riskClass ? { risk_class: input.riskClass } : {}),
+      status: 'PENDING_APPROVAL',
+      ...(input.expiresAt ? { expires_at: input.expiresAt } : {}),
     },
     ...(input.requestId ? { requestId: input.requestId } : {}),
   };
