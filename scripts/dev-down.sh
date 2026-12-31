@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/compose-common.sh"
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT_DIR"
-
-docker compose -f infra/compose/dev.yml down "$@"
+require_docker_daemon
+if has_volume_flag "$@"; then
+  confirm_volume_deletion 'development lokal (PostgreSQL dan Redis)'
+fi
+dev_compose down "$@"

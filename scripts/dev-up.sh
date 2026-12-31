@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/compose-common.sh"
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT_DIR"
-
-docker compose -f infra/compose/dev.yml up --build --watch "$@"
+require_docker_daemon
+dev_compose up --build --detach --wait --wait-timeout 120 "$@"
+printf 'Development stack aktif. Jalankan `pnpm dev:status` untuk melihat layanan.\n'

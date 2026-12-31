@@ -1,24 +1,6 @@
-name: bridge-prod-apps
+name: bridge-prod-api
 
 services:
-  web:
-    build:
-      context: ../..
-      dockerfile: infra/docker/web.Dockerfile
-      args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:?Set VITE_API_BASE_URL in .env.production}
-        VITE_USE_MOCK: "false"
-    image: bridge-web:local
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${WEB_HOST_PORT:-8080}:8080"
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-    networks: [bridge-prod]
-
   api:
     build:
       context: ../..
@@ -60,9 +42,6 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     ports:
       - "127.0.0.1:${API_HOST_PORT:-3000}:3000"
-    depends_on:
-      ai-nginx:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
@@ -107,39 +86,6 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-    networks: [bridge-prod]
-
-  ai-php:
-    build:
-      context: ../..
-      dockerfile: infra/docker/ai-php.Dockerfile
-    image: bridge-ai-php:local
-    restart: unless-stopped
-    environment:
-      APP_ENV: production
-      APP_DEBUG: "false"
-      APP_KEY: ${AI_APP_KEY:?Set AI_APP_KEY in .env.production}
-      APP_URL: ${APP_URL:-http://ai-nginx:8080}
-      LOG_CHANNEL: stderr
-      SERVICE_TOKEN: ${SERVICE_TOKEN:?Set SERVICE_TOKEN in .env.production}
-      LLM_CHAIN: ${LLM_CHAIN:-gemini:gemini-4-hydrogen}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-    networks: [bridge-prod]
-
-  ai-nginx:
-    build:
-      context: ../..
-      dockerfile: infra/docker/ai-nginx.Dockerfile
-    image: bridge-ai-nginx:local
-    restart: unless-stopped
-    depends_on:
-      - ai-php
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1"]
       interval: 30s
       timeout: 3s
       retries: 3
