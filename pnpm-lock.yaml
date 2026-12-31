@@ -20,6 +20,9 @@ importers:
       '@bridge/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@bridge/core/applications':
+        specifier: workspace:*
+        version: link:../../packages/core/applications
       '@bridge/core/audit':
         specifier: workspace:*
         version: link:../../packages/core/audit
@@ -280,7 +283,20 @@ importers:
 
   packages/core/analytics: {}
 
-  packages/core/applications: {}
+  packages/core/applications:
+    dependencies:
+      '@bridge/core/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@bridge/core/matching':
+        specifier: workspace:*
+        version: link:../matching
+      '@bridge/shared':
+        specifier: workspace:*
+        version: link:../../shared
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/core/assistant: {}
 

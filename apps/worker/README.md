@@ -147,7 +147,7 @@ mendaftarkan seluruh 12 jenis tugas (implementasi di `src/task-handlers/`):
 | `analyze_job` | `runAnalyzeJob` | `POST /internal/v1/jobs/analyze` → usulan deskripsi/indikator pada task (tidak menimpa lowongan) |
 | `embed_job` | `runEmbedJob` | `POST /internal/v1/embeddings` (`job`) → simpan `jobs.embedding` → enqueue `match` (`job_published`) & `assess_job_risk` (`publish`); lowongan `closed` dilewati |
 | `match` | `runMatch` | pra-seleksi pgvector (top N + ambang, pelamar selalu dipertahankan) → payload tanpa bobot & atribut dilindungi → `evaluate-indicators` per pasangan → `computeAndPersist` (5.3); kegagalan per pasangan ke `match_failures`, galat transient dilempar untuk retry/DLQ; konkurensi dibatasi `MATCH_WORKER_CONCURRENCY` |
-| `draft_cover_letter` | `runDraftCoverLetter` | `POST /internal/v1/applications/cover-letter` → teks usulan (tidak mengirim lamaran); perbarui draf bila `draftId` ada |
+| `draft_cover_letter` | `runDraftCoverLetter` | `POST /internal/v1/applications/cover-letter` dengan ringkasan CV tersanitasi + detail lowongan → usulan teks pada task (tidak pernah mengirim lamaran otomatis); bila `draftId` ada, simpan `cover_letter` ke draf dan reset status ke `pending_review` |
 | `analyze_cv` | `runAnalyzeCv` | `POST /internal/v1/assistant/cv-analysis` → hasil sementara pada task (tidak disimpan permanen) |
 | `assess_job_risk` | `runAssessJobRisk` | hitung Risk Score deterministik (`@bridge/core/risk`) → simpan `job_risk_assessments`; tanpa AI dan tidak menyentuh `match_results` |
 | `classify_claims` | `runClassifyClaims` | `POST /internal/v1/claims/split` → status LLM diabaikan, klaim baru dipaksa `UNVERIFIED_CLAIM` dan dideduplikasi |
