@@ -17,7 +17,9 @@ final class IndicatorScoringService
     {
         // Bobot tidak boleh sampai ke LLM.
         $criteria = array_map(fn (array $c): array => array_diff_key($c, ['weight' => true]), $criteria);
-        $text = $this->flatten(SanitizeInput::filterArray($candidate));
+        $text = SanitizeInput::stripPromptInjection(
+            $this->flatten(SanitizeInput::filterArray($candidate)),
+        );
 
         $result = $this->llm->run(
             'indicator_scoring',

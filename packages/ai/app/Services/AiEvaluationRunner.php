@@ -101,7 +101,8 @@ final class AiEvaluationRunner
         if (array_key_exists('c3_score', $expect)) {
             $checks[] = [
                 'name' => 'c3_score_matches_label',
-                'passed' => ($scoreMap['c3'] ?? '__missing__') === $expect['c3_score'],
+                'passed' => array_key_exists('c3', $scoreMap)
+                    && $scoreMap['c3'] === $expect['c3_score'],
             ];
         }
 

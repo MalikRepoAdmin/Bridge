@@ -7,6 +7,7 @@ namespace Tests\Unit;
 use App\Ai\Prompts\PromptLoader;
 use App\Ai\Providers\LaravelAiLlmProvider;
 use App\Ai\Providers\LlmAgent;
+use App\Ai\Providers\LlmAgentWithGenerationControls;
 use App\Ai\Providers\LlmProviderInterface;
 use App\Ai\Support\LlmProviderRetryMiddleware;
 use App\Ai\Support\TaskTimeouts;
@@ -19,9 +20,11 @@ use Illuminate\Http\Client\RequestException as HttpRequestException;
 use Illuminate\Http\Client\Response as HttpResponse;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Exceptions\InsufficientCreditsException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
+use Laravel\Ai\Gateway\TextGenerationOptions;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -141,6 +144,49 @@ final class LaravelAiLlmProviderTest extends TestCase
         $this->assertSame('gemini:gemini-4-hydrogen', $provider->id());
     }
 
+    public function test_provider_timeout_ratios_allocate_the_task_budget(): void
+    {
+        $provider = new LaravelAiLlmProvider(
+            'groq:model-a,openrouter:model-b,gemini:model-c',
+            'standard',
+            null,
+            null,
+            0,
+            ['groq' => 0.4, 'openrouter' => 0.3, 'gemini' => 0.3],
+        );
+        $method = new \ReflectionMethod($provider, 'providerTimeoutSeconds');
+        $method->setAccessible(true);
+
+        $this->assertSame(8, $method->invoke($provider, 'groq', 20, 20, 3));
+        $this->assertSame(6, $method->invoke($provider, 'openrouter', 20, 12, 3));
+        $this->assertSame(6, $method->invoke($provider, 'gemini', 20, 6, 3));
+    }
+
+    public function test_generation_control_agent_exposes_output_limit_and_gemini_thinking_level(): void
+    {
+        $agent = new LlmAgentWithGenerationControls('instructions', 0.2, 4096, 'low');
+        $options = TextGenerationOptions::forAgent($agent);
+
+        $this->assertSame(4096, $options->maxTokens);
+        $this->assertSame(0.2, $options->temperature);
+        $this->assertSame(
+            ['generation_config' => ['thinking_level' => 'low']],
+            $options->providerOptions(Lab::Gemini),
+        );
+        $this->assertSame([], $options->providerOptions(Lab::DeepSeek));
+    }
+
+    public function test_provider_can_temporarily_select_the_generation_control_agent(): void
+    {
+        LlmAgentWithGenerationControls::fake(['controlled response']);
+        $provider = new LaravelAiLlmProvider('gemini:test-model', 'generation_controls', 4096, 'low');
+
+        $response = $provider->complete('system', 'user', [], ['temperature' => 0.2, 'timeout' => 10]);
+
+        $this->assertSame('controlled response', $response);
+        $this->assertSame('gemini:test-model', $provider->id());
+    }
+
     public function test_it_fails_over_on_a_transient_error_and_reports_the_responder(): void
     {
         $attemptedProviders = [];
@@ -153,7 +199,7 @@ final class LaravelAiLlmProviderTest extends TestCase
 
             return 'recovered';
         });
-        $provider = new LaravelAiLlmProvider('gemini:model-a,deepseek:model-b');
+        $provider = new LaravelAiLlmProvider('gemini:model-a,deepseek:model-b', 'standard', null, null, 0);
 
         $response = $provider->complete('system', 'user', [], ['timeout' => 10]);
 
@@ -179,7 +225,7 @@ final class LaravelAiLlmProviderTest extends TestCase
 
             return 'recovered';
         });
-        $provider = new LaravelAiLlmProvider('gemini:model-a,deepseek:model-b');
+        $provider = new LaravelAiLlmProvider('gemini:model-a,deepseek:model-b', 'standard', null, null, 0);
 
         $response = $provider->complete('system', 'user', [], ['timeout' => 10]);
 

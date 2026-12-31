@@ -13,7 +13,7 @@ final class TaskTimeouts
     /** @var array<string, int> */
     public const SECONDS_BY_TASK = [
         'cv_parse' => 45,
-        'cv_build' => 119,
+        'cv_build' => 59,
         'embeddings' => 10,
         'job_analysis' => 59,
         'indicator_scoring' => 25,

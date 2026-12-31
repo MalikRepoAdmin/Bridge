@@ -27,6 +27,15 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->bind(LlmProviderInterface::class, fn (): LaravelAiLlmProvider => new LaravelAiLlmProvider(
             (string) config('bridge_ai.llm_chain'),
+            (string) config('bridge_ai.llm_agent_variant', 'standard'),
+            config('bridge_ai.llm_max_output_tokens') !== null
+                ? (int) config('bridge_ai.llm_max_output_tokens')
+                : null,
+            config('bridge_ai.gemini_thinking_level') !== null
+                ? (string) config('bridge_ai.gemini_thinking_level')
+                : null,
+            (int) config('bridge_ai.llm_transient_backoff_ms', 1000),
+            (array) config('bridge_ai.llm_provider_timeout_ratios', []),
         ));
 
         $this->app->bind(EmbeddingProviderInterface::class, fn ($app): LaravelAiEmbeddingProvider => new LaravelAiEmbeddingProvider(
