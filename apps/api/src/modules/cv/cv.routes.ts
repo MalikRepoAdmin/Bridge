@@ -2,7 +2,17 @@ import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import type { AuthService } from '@bridge/auth';
 import { AppError } from '@bridge/shared';
-import type { CvService, CvUploadContext, CvUploadRateLimiter } from '@bridge/core/cv';
+import {
+  CvBuilderRequestSchema,
+  CvReviewUpdateSchema,
+  ListMyCvsQuerySchema,
+  type CvBuilderRequest,
+  type CvReviewUpdate,
+  type CvService,
+  type CvUploadContext,
+  type CvUploadRateLimiter,
+  type ListMyCvsQuery,
+} from '@bridge/core/cv';
 import { createAuthenticate } from '../../http/middleware/authenticate.js';
 import { requireRole } from '../../http/middleware/require-role.js';
 import { validate } from '../../http/middleware/validate.js';
@@ -18,6 +28,8 @@ const CvIdParamsSchema = z.object({
 
 type CvIdParams = z.infer<typeof CvIdParamsSchema>;
 
+type BodyValidated<T> = { validated?: { body?: T } };
+type QueryValidated<T> = { validated?: { query?: T } };
 type ParamsValidated = { validated?: { params?: CvIdParams } };
 
 interface MulterRequestFile {
@@ -31,6 +43,24 @@ function requireUser(req: Request): { id: string; role: string } {
     throw AppError.unauthorized('Autentikasi diperlukan');
   }
   return { id: req.user.id, role: req.user.role };
+}
+
+function getBody<T>(req: Request): T {
+  const body = (req as Request & BodyValidated<T>).validated?.body;
+  if (body === undefined) throw AppError.validation('Validasi input gagal');
+  return body;
+}
+
+function getQuery<T>(req: Request): T {
+  const query = (req as Request & QueryValidated<T>).validated?.query;
+  if (!query) throw AppError.validation('Validasi input gagal');
+  return query;
+}
+
+function getParams(req: Request): CvIdParams {
+  const params = (req as Request & ParamsValidated).validated?.params;
+  if (!params) throw AppError.validation('Validasi input gagal');
+  return params;
 }
 
 export interface CvRouterOptions {
@@ -104,6 +134,197 @@ export function createCvRouter(
     },
   );
 
+  // T-CV-07: daftar CV milik pencari kerja (exclude soft-deleted).
+  router.get(
+    '/cvs',
+    authenticate,
+    seeker,
+    validate({ query: ListMyCvsQuerySchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const query = getQuery<ListMyCvsQuery>(req);
+        const result = await cvService.listMyCvs(user.id, query);
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // T-CV-06: minta CV builder AI — proses async build_cv.
+  router.post(
+    '/cvs/builder',
+    authenticate,
+    seeker,
+    uploadRateLimit,
+    validate({ body: CvBuilderRequestSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const body = getBody<CvBuilderRequest>(req);
+        const result = await cvService.requestCvBuilder(user.id, body, {
+          requestId: req.requestId,
+          role: user.role,
+        });
+        req.log?.info(
+          {
+            event: 'cv_builder_requested',
+            cv_id: result.cv_id,
+            task_id: result.task_id,
+            request_id: req.requestId ?? 'unknown',
+            user_id: user.id,
+          },
+          'cv_builder_requested',
+        );
+        res.status(202).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // T-CV-07: metadata & status parsing CV milik sendiri.
+  router.get(
+    '/cvs/:id',
+    authenticate,
+    seeker,
+    validate({ params: CvIdParamsSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams(req);
+        const result = await cvService.getMyCv(user.id, params.id);
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // T-CV-07: hapus CV (soft delete bila dipakai lamaran; hard delete + berkas bila tidak).
+  router.delete(
+    '/cvs/:id',
+    authenticate,
+    seeker,
+    validate({ params: CvIdParamsSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams(req);
+        const result = await cvService.deleteCv(user.id, params.id);
+        req.log?.info(
+          {
+            event: 'cv_deleted',
+            cv_id: params.id,
+            mode: result.mode,
+            request_id: req.requestId ?? 'unknown',
+            user_id: user.id,
+          },
+          'cv_deleted',
+        );
+        res.status(204).send();
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // T-CV-04: lihat hasil ekstraksi CV untuk ditinjau.
+  router.get(
+    '/cvs/:id/review',
+    authenticate,
+    seeker,
+    validate({ params: CvIdParamsSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams(req);
+        const result = await cvService.getCvReview(user.id, params.id);
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // T-CV-04: simpan koreksi hasil ekstraksi sebelum approve (belum ke profil).
+  router.put(
+    '/cvs/:id/review',
+    authenticate,
+    seeker,
+    validate({ params: CvIdParamsSchema, body: CvReviewUpdateSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams(req);
+        const body = getBody<CvReviewUpdate>(req);
+        const result = await cvService.updateCvReview(user.id, params.id, body);
+        req.log?.info(
+          {
+            event: 'cv_review_updated',
+            cv_id: params.id,
+            request_id: req.requestId ?? 'unknown',
+            user_id: user.id,
+          },
+          'cv_review_updated',
+        );
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // T-CV-04: setujui CV, simpan ke profil, picu embedding & klasifikasi klaim.
+  router.post(
+    '/cvs/:id/approve',
+    authenticate,
+    seeker,
+    validate({ params: CvIdParamsSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams(req);
+        const result = await cvService.approveCv(user.id, params.id, {
+          requestId: req.requestId,
+          role: user.role,
+        });
+        req.log?.info(
+          {
+            event: 'cv_approved',
+            cv_id: params.id,
+            task_id: result.task_id,
+            request_id: req.requestId ?? 'unknown',
+            user_id: user.id,
+          },
+          'cv_approved',
+        );
+        res.status(202).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // T-CV-06: ekspor CV builder ke PDF.
+  router.post(
+    '/cvs/:id/export-pdf',
+    authenticate,
+    seeker,
+    validate({ params: CvIdParamsSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams(req);
+        const result = await cvService.exportCvPdf(user.id, params.id);
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
   // T-CV-02: signed URL berumur pendek untuk berkas privat (pemilik / HR pelamar).
   router.get(
     '/cvs/:id/file',
@@ -112,10 +333,7 @@ export function createCvRouter(
     async (req, res, next) => {
       try {
         const user = requireUser(req);
-        const params = (req as Request & ParamsValidated).validated?.params;
-        if (!params) {
-          throw AppError.validation('Validasi input gagal');
-        }
+        const params = getParams(req);
         const result = await cvService.getCvFileUrl(user.id, user.role, params.id);
         res.status(200).json(result);
       } catch (err) {

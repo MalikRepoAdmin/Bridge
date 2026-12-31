@@ -110,6 +110,40 @@ export class InMemoryCvRepository implements CvRepository {
     if (row) row.parseStatus = parseStatus;
   }
 
+  async saveParsedData(id: string, parsedData: unknown): Promise<CvRecord> {
+    const row = this.cvs.find((item) => item.id === id);
+    if (!row || row.deletedAt) throw AppError.notFound('CV tidak ditemukan');
+    row.parsedData = parsedData;
+    return { ...row };
+  }
+
+  async softDeleteCv(id: string, deletedAt: Date): Promise<void> {
+    const row = this.cvs.find((item) => item.id === id);
+    if (row) row.deletedAt = deletedAt;
+  }
+
+  async hasApplications(cvId: string): Promise<boolean> {
+    return this.applications.some((item) => item.cvId === cvId);
+  }
+
+  async listCvsBySeekerId(
+    seekerId: string,
+    query: { page: number; limit: number },
+  ): Promise<{ data: CvRecord[]; total: number }> {
+    const filtered = this.cvs
+      .filter((item) => item.seekerId === seekerId && item.deletedAt === null)
+      .sort((a, b) => {
+        const diff = b.createdAt.getTime() - a.createdAt.getTime();
+        if (diff !== 0) return diff;
+        return b.id.localeCompare(a.id);
+      });
+    const start = (query.page - 1) * query.limit;
+    return {
+      data: filtered.slice(start, start + query.limit).map((row) => ({ ...row })),
+      total: filtered.length,
+    };
+  }
+
   async deleteCv(id: string): Promise<void> {
     this.cvs = this.cvs.filter((item) => item.id !== id);
   }
@@ -132,10 +166,12 @@ export class InMemoryCvStorage implements FileStorage {
     meta: UploadPrivateMeta;
     file: UploadedPrivateFile;
   }> = [];
+  files = new Map<string, Buffer>();
   deleted: string[] = [];
   signedRequests: Array<{ key: string; ttlSec?: number }> = [];
   failUpload = false;
   failSign = false;
+  failDelete = false;
   private sequence = 0;
 
   async uploadPrivate(
@@ -159,7 +195,14 @@ export class InMemoryCvStorage implements FileStorage {
       bytes: buffer.length,
     };
     this.uploads.push({ buffer, meta, file });
+    this.files.set(key, Buffer.from(buffer));
     return { ...file };
+  }
+
+  async downloadPrivate(key: string): Promise<Buffer> {
+    const buffer = this.files.get(key);
+    if (!buffer) throw new Error(`file tidak ditemukan: ${key}`);
+    return Buffer.from(buffer);
   }
 
   async getSignedUrl(key: string, ttlSec = 300): Promise<string> {
@@ -171,7 +214,11 @@ export class InMemoryCvStorage implements FileStorage {
   }
 
   async delete(key: string): Promise<void> {
+    if (this.failDelete) {
+      throw new Error('storage delete down');
+    }
     this.deleted.push(key);
+    this.files.delete(key);
   }
 }
 
@@ -263,6 +310,10 @@ export function createCvTestContext(options: {
     taskQueue,
     signedUrlTtlSeconds: 300,
     now: () => clock,
+    profileMerger: {
+      mergeFromCv: (userId, parsedData) =>
+        profilesService.mergeFromCv(userId, parsedData),
+    },
   });
   const cvUploadRateLimiter =
     options.uploadRateLimiter ??

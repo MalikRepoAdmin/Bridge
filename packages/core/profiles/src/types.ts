@@ -262,6 +262,55 @@ export interface ProfileInitializationUser {
   role: ProfileUserRole;
 }
 
+/** Data hasil ekstraksi CV yang disetujui untuk disinkronkan ke profil (FR-CV-10). */
+export interface CvProfileSyncEducation {
+  institution: string;
+  degree: DegreeLevel | null;
+  major: string | null;
+  start_date: string | null;
+  end_date: string | null;
+}
+
+export interface CvProfileSyncExperience {
+  company_name: string;
+  position: string;
+  description: string | null;
+  start_date: string | null;
+  end_date: string | null;
+}
+
+export interface CvProfileSyncSkill {
+  name: string;
+  level: number | null;
+  years: number | null;
+}
+
+export interface CvProfileSyncCertification {
+  name: string;
+  issuer: string | null;
+  issued_date: string | null;
+  expiry_date: string | null;
+}
+
+export interface CvProfileSyncData {
+  education: CvProfileSyncEducation[];
+  experience: CvProfileSyncExperience[];
+  skills: CvProfileSyncSkill[];
+  certifications: CvProfileSyncCertification[];
+}
+
+export interface CvProfileSyncResult {
+  educations_created: number;
+  educations_updated: number;
+  experiences_created: number;
+  experiences_updated: number;
+  certifications_created: number;
+  certifications_updated: number;
+  skills_added: number;
+  skills_updated: number;
+  catalog_skills_created: number;
+}
+
 export interface CompanyVerificationNotification {
   userId: string;
   companyId: string;

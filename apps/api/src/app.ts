@@ -456,6 +456,10 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
       storage: lazyCvStorage,
       taskQueue,
       signedUrlTtlSeconds: env.SIGNED_URL_TTL_SECONDS,
+      profileMerger: {
+        mergeFromCv: (userId, parsedData) =>
+          profilesService.mergeFromCv(userId, parsedData),
+      },
     });
   const jobsService: JobsService =
     deps.jobsService ??

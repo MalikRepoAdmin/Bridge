@@ -23,6 +23,8 @@ import type {
   CompanyResponse,
   CompanyVerificationNotifier,
   CompanyWriteData,
+  CvProfileSyncData,
+  CvProfileSyncResult,
   EducationListResponse,
   EducationRecord,
   EducationResponse,
@@ -125,6 +127,9 @@ export interface ProfilesService {
   ): Promise<CompanyResponse>;
 
   getSeekerForHr(hrUserId: string, seekerProfileId: string): Promise<SeekerProfileResponse>;
+
+  /** Sinkronkan data CV yang disetujui ke profil (hanya field terisi, tidak menghapus data lama). */
+  mergeFromCv(userId: string, data: CvProfileSyncData): Promise<CvProfileSyncResult>;
 }
 
 function toSeekerProfileResponse(record: SeekerProfileRecord): SeekerProfileResponse {
@@ -177,6 +182,31 @@ function ensureDateRange(
       { field, code: 'invalid_date_range', message },
     ]);
   }
+}
+
+function mergeNormalizeText(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function normalizeCvDateForMerge(
+  value: string | null | undefined,
+  field: string,
+): Date | null {
+  if (value === null || value === undefined) return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  let normalized = trimmed;
+  if (/^\d{4}$/.test(trimmed)) {
+    normalized = `${trimmed}-01-01`;
+  } else if (/^\d{4}-\d{2}$/.test(trimmed)) {
+    normalized = `${trimmed}-01`;
+  }
+  return parseDateOnly(normalized, field);
+}
+
+function sameDate(a: Date | null, b: Date | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.getTime() === b.getTime();
 }
 
 function toEducationResponse(record: EducationRecord): EducationResponse {
@@ -812,6 +842,305 @@ export function createProfilesService(
       }
 
       return toCompanyResponse(updated);
+    },
+
+    async mergeFromCv(userId, data): Promise<CvProfileSyncResult> {
+      const profile = await ensureSeekerProfile(userId);
+      const result: CvProfileSyncResult = {
+        educations_created: 0,
+        educations_updated: 0,
+        experiences_created: 0,
+        experiences_updated: 0,
+        certifications_created: 0,
+        certifications_updated: 0,
+        skills_added: 0,
+        skills_updated: 0,
+        catalog_skills_created: 0,
+      };
+
+      // ---------- Pendidikan ----------
+      const existingEducations = await repository.listEducations(profile.id);
+      const eduByExactKey = new Map(
+        existingEducations.map((item) => [
+          `${mergeNormalizeText(item.institution)}|${item.degree}`,
+          item,
+        ]),
+      );
+      const eduByInstitution = new Map<string, EducationRecord[]>();
+      for (const item of existingEducations) {
+        const key = mergeNormalizeText(item.institution);
+        const list = eduByInstitution.get(key) ?? [];
+        list.push(item);
+        eduByInstitution.set(key, list);
+      }
+
+      for (const item of data.education) {
+        const institution = item.institution.trim();
+        if (institution.length === 0) continue;
+        if (!item.degree) {
+          throw AppError.validation('Jenjang pendidikan wajib diisi', [
+            {
+              field: 'degree',
+              code: 'invalid_degree',
+              message: 'Jenjang pendidikan wajib diisi',
+            },
+          ]);
+        }
+        const degree = item.degree;
+        const startDate = normalizeCvDateForMerge(item.start_date, 'start_date');
+        const endDate = normalizeCvDateForMerge(item.end_date, 'end_date');
+        ensureDateRange(
+          startDate,
+          endDate,
+          'end_date',
+          'Tanggal selesai pendidikan harus sama dengan atau setelah tanggal mulai',
+        );
+        const major = item.major?.trim() || null;
+        const exactKey = `${mergeNormalizeText(institution)}|${degree}`;
+        let existing = eduByExactKey.get(exactKey);
+        if (!existing) {
+          const candidates = eduByInstitution.get(mergeNormalizeText(institution)) ?? [];
+          if (candidates.length === 1) existing = candidates[0];
+        }
+
+        if (existing) {
+          const nextMajor = major ?? existing.major;
+          const nextStart = startDate ?? existing.startDate;
+          const nextEnd = endDate ?? existing.endDate;
+          const changed =
+            existing.institution !== institution ||
+            existing.degree !== degree ||
+            existing.major !== nextMajor ||
+            !sameDate(existing.startDate, nextStart) ||
+            !sameDate(existing.endDate, nextEnd);
+          if (changed) {
+            await repository.updateEducation(existing.id, {
+              institution,
+              degree,
+              major: nextMajor,
+              startDate: nextStart,
+              endDate: nextEnd,
+            });
+            result.educations_updated += 1;
+          }
+        } else {
+          const created = await repository.createEducation(profile.id, {
+            institution,
+            degree,
+            major,
+            startDate,
+            endDate,
+          });
+          eduByExactKey.set(exactKey, created);
+          result.educations_created += 1;
+        }
+      }
+
+      // ---------- Pengalaman kerja ----------
+      const existingExperiences = await repository.listExperiences(profile.id);
+      const expByExactKey = new Map(
+        existingExperiences.map((item) => [
+          `${mergeNormalizeText(item.companyName)}|${mergeNormalizeText(item.position)}|${formatDateOnly(item.startDate) ?? ''}`,
+          item,
+        ]),
+      );
+      const expByCompanyPosition = new Map<string, ExperienceRecord[]>();
+      for (const item of existingExperiences) {
+        const key = `${mergeNormalizeText(item.companyName)}|${mergeNormalizeText(item.position)}`;
+        const list = expByCompanyPosition.get(key) ?? [];
+        list.push(item);
+        expByCompanyPosition.set(key, list);
+      }
+
+      for (const item of data.experience) {
+        const companyName = item.company_name.trim();
+        const position = item.position.trim();
+        if (companyName.length === 0 || position.length === 0) continue;
+        const startDate = normalizeCvDateForMerge(item.start_date, 'start_date');
+        if (!startDate) {
+          throw AppError.validation('Validasi input gagal', [
+            {
+              field: 'start_date',
+              code: 'invalid_date',
+              message: 'Tanggal mulai pengalaman kerja wajib diisi',
+            },
+          ]);
+        }
+        const endDate = normalizeCvDateForMerge(item.end_date, 'end_date');
+        ensureDateRange(
+          startDate,
+          endDate,
+          'end_date',
+          'Tanggal selesai pengalaman harus sama dengan atau setelah tanggal mulai',
+        );
+        const description = item.description?.trim() || null;
+        const exactKey = `${mergeNormalizeText(companyName)}|${mergeNormalizeText(position)}|${formatDateOnly(startDate) ?? ''}`;
+        let existing = expByExactKey.get(exactKey);
+        if (!existing) {
+          const candidates = expByCompanyPosition.get(
+            `${mergeNormalizeText(companyName)}|${mergeNormalizeText(position)}`,
+          );
+          if (candidates?.length === 1) existing = candidates[0];
+        }
+
+        if (existing) {
+          const nextDescription = description ?? existing.description;
+          const nextEnd = endDate ?? existing.endDate;
+          const changed =
+            existing.companyName !== companyName ||
+            existing.position !== position ||
+            existing.description !== nextDescription ||
+            !sameDate(existing.startDate, startDate) ||
+            !sameDate(existing.endDate, nextEnd);
+          if (changed) {
+            await repository.updateExperience(existing.id, {
+              companyName,
+              position,
+              description: nextDescription,
+              startDate,
+              endDate: nextEnd,
+            });
+            result.experiences_updated += 1;
+          }
+        } else {
+          const created = await repository.createExperience(profile.id, {
+            companyName,
+            position,
+            description,
+            startDate,
+            endDate,
+          });
+          expByExactKey.set(exactKey, created);
+          result.experiences_created += 1;
+        }
+      }
+
+      // ---------- Sertifikasi ----------
+      const existingCertifications = await repository.listCertifications(profile.id);
+      const certByName = new Map(
+        existingCertifications.map((item) => [mergeNormalizeText(item.name), item]),
+      );
+
+      for (const item of data.certifications) {
+        const name = item.name.trim();
+        if (name.length === 0) continue;
+        const issuedDate = normalizeCvDateForMerge(item.issued_date, 'issued_date');
+        const expiryDate = normalizeCvDateForMerge(item.expiry_date, 'expiry_date');
+        ensureDateRange(
+          issuedDate,
+          expiryDate,
+          'expiry_date',
+          'Tanggal kedaluwarsa sertifikasi harus sama dengan atau setelah tanggal terbit',
+        );
+        const issuer = item.issuer?.trim() || null;
+        const key = mergeNormalizeText(name);
+        const existing = certByName.get(key);
+        if (existing) {
+          const nextIssuer = issuer ?? existing.issuer;
+          const nextIssued = issuedDate ?? existing.issuedDate;
+          const nextExpiry = expiryDate ?? existing.expiryDate;
+          const changed =
+            existing.name !== name ||
+            existing.issuer !== nextIssuer ||
+            !sameDate(existing.issuedDate, nextIssued) ||
+            !sameDate(existing.expiryDate, nextExpiry);
+          if (changed) {
+            await repository.updateCertification(existing.id, {
+              name,
+              issuer: nextIssuer,
+              issuedDate: nextIssued,
+              expiryDate: nextExpiry,
+            });
+            result.certifications_updated += 1;
+          }
+        } else {
+          const created = await repository.createCertification(profile.id, {
+            name,
+            issuer,
+            issuedDate,
+            expiryDate,
+          });
+          certByName.set(key, created);
+          result.certifications_created += 1;
+        }
+      }
+
+      // ---------- Keterampilan ----------
+      const existingSeekerSkills = await repository.listSeekerSkills(profile.id);
+      const mergedItems: SeekerSkillWriteData[] = existingSeekerSkills.map((item) => ({
+        skillId: item.skillId,
+        level: item.level,
+        years: item.years,
+      }));
+      const indexBySkillId = new Map(
+        mergedItems.map((item, index) => [item.skillId, index]),
+      );
+      const currentById = new Map(
+        existingSeekerSkills.map((item) => [item.skillId, item]),
+      );
+      const catalogCache = new Map<string, SkillRecord>();
+
+      for (const item of data.skills) {
+        const name = item.name.trim();
+        if (name.length === 0) continue;
+        const key = mergeNormalizeText(name);
+        let skill = catalogCache.get(key);
+        if (!skill) {
+          skill = (await repository.findSkillByNameCaseInsensitive(name)) ?? undefined;
+        }
+        if (!skill) {
+          try {
+            skill = await repository.createSkill({
+              name,
+              category: null,
+              learningResources: null,
+            });
+            result.catalog_skills_created += 1;
+          } catch (error) {
+            const fallback = await repository.findSkillByNameCaseInsensitive(name);
+            if (!fallback) throw error;
+            skill = fallback;
+          }
+        }
+        catalogCache.set(key, skill);
+
+        const existingRow = currentById.get(skill.id);
+        const nextLevel = item.level ?? existingRow?.level ?? null;
+        const nextYears = item.years ?? existingRow?.years ?? null;
+        const existingIndex = indexBySkillId.get(skill.id);
+        if (existingIndex !== undefined) {
+          const currentItem = mergedItems[existingIndex];
+          if (currentItem && (currentItem.level !== nextLevel || currentItem.years !== nextYears)) {
+            mergedItems[existingIndex] = {
+              skillId: skill.id,
+              level: nextLevel,
+              years: nextYears,
+            };
+            result.skills_updated += 1;
+          }
+        } else {
+          mergedItems.push({
+            skillId: skill.id,
+            level: nextLevel,
+            years: nextYears,
+          });
+          indexBySkillId.set(skill.id, mergedItems.length - 1);
+          currentById.set(skill.id, {
+            seekerId: profile.id,
+            skillId: skill.id,
+            skillName: skill.name,
+            level: nextLevel,
+            years: nextYears,
+          });
+          result.skills_added += 1;
+        }
+      }
+
+      if (mergedItems.length > 0 || existingSeekerSkills.length > 0) {
+        await repository.replaceSeekerSkills(profile.id, mergedItems);
+      }
+
+      return result;
     },
 
     async getSeekerForHr(hrUserId, seekerProfileId): Promise<SeekerProfileResponse> {
