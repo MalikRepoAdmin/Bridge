@@ -15,6 +15,8 @@ const DEFAULT_EXEMPT_PATHS = new Set([
 
 export interface CsrfProtectionOptions {
   exemptPaths?: string[];
+  /** Awalan path yang dikecualikan (mis. endpoint publik tanpa cookie). */
+  exemptPathPrefixes?: string[];
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -26,6 +28,7 @@ function safeEqual(a: string, b: string): boolean {
 
 export function csrfProtection(options: CsrfProtectionOptions = {}) {
   const exemptPaths = new Set(options.exemptPaths ?? DEFAULT_EXEMPT_PATHS);
+  const exemptPrefixes = options.exemptPathPrefixes ?? [];
 
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (SAFE_METHODS.has(req.method.toUpperCase())) {
@@ -33,7 +36,10 @@ export function csrfProtection(options: CsrfProtectionOptions = {}) {
       return;
     }
 
-    if (exemptPaths.has(req.path)) {
+    if (
+      exemptPaths.has(req.path) ||
+      exemptPrefixes.some((prefix) => req.path.startsWith(prefix))
+    ) {
       next();
       return;
     }

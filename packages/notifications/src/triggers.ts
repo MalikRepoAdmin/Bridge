@@ -1,10 +1,14 @@
 import {
   IN_APP_NOTIFICATION_TYPES,
+  buildAccountDeletionConfirmedInAppNotification,
   buildApplicationStatusChangedInAppNotification,
   buildApplicationSubmittedInAppNotification,
+  buildClaimEvidenceRequestedInAppNotification,
   buildCompanyVerificationDecidedInAppNotification,
+  type AccountDeletionConfirmedNotificationInput,
   type ApplicationStatusChangedNotificationInput,
   type ApplicationSubmittedNotificationInput,
+  type ClaimEvidenceRequestedNotificationInput,
   type CompanyVerificationNotificationInput,
   type EmailTemplate,
   type NotificationPort,
@@ -39,6 +43,14 @@ export interface CompanyVerificationTriggerInput
   dashboardUrl?: string;
 }
 
+export interface ClaimEvidenceRequestedTriggerInput
+  extends ClaimEvidenceRequestedNotificationInput {}
+
+export interface AccountDeletionConfirmedTriggerInput
+  extends AccountDeletionConfirmedNotificationInput,
+    TriggerEmailOptions {}
+
+
 export interface NotificationTriggerResult {
   inApp: NotifyInAppResult | null;
   email: SendEmailResult | null;
@@ -55,6 +67,14 @@ export interface NotificationTriggers {
   /** FR-PRF-11: keputusan verifikasi perusahaan (in-app + opsional email Brevo). */
   companyVerificationDecided(
     input: CompanyVerificationTriggerInput,
+  ): Promise<NotificationTriggerResult>;
+  /** FR-CLM-04: notifikasi in-app pencari kerja setelah permintaan bukti disetujui. */
+  claimEvidenceRequested(
+    input: ClaimEvidenceRequestedTriggerInput,
+  ): Promise<NotificationTriggerResult>;
+  /** FR-AUT-15: konfirmasi penghapusan akun (in-app + opsional email Brevo). */
+  accountDeletionConfirmed(
+    input: AccountDeletionConfirmedTriggerInput,
   ): Promise<NotificationTriggerResult>;
 }
 
@@ -261,6 +281,47 @@ export function createNotificationTriggers(
         userId: input.userId,
         requestId: input.requestId,
         buildInApp: () => buildCompanyVerificationDecidedInAppNotification(input),
+        email,
+      });
+    },
+
+    async claimEvidenceRequested(
+      input: ClaimEvidenceRequestedTriggerInput,
+    ): Promise<NotificationTriggerResult> {
+      const type = IN_APP_NOTIFICATION_TYPES.CLAIM_EVIDENCE_REQUESTED;
+      return execute({
+        trigger: type,
+        userId: input.userId,
+        requestId: input.requestId,
+        buildInApp: () => buildClaimEvidenceRequestedInAppNotification(input),
+      });
+    },
+
+    async accountDeletionConfirmed(
+      input: AccountDeletionConfirmedTriggerInput,
+    ): Promise<NotificationTriggerResult> {
+      const type = IN_APP_NOTIFICATION_TYPES.ACCOUNT_DELETION_CONFIRMED;
+      const email = input.recipientEmail
+        ? {
+            to: input.recipientEmail,
+            ...(input.recipientName ? { toName: input.recipientName } : {}),
+            template: 'account_deletion' as const,
+            params: {
+              ...(input.name ?? input.recipientName
+                ? { name: input.name ?? input.recipientName }
+                : {}),
+            },
+            entityId: input.userId,
+            idempotencyKey:
+              input.idempotencyKey ?? `${type}:${input.userId}:${input.recipientEmail}`,
+          }
+        : undefined;
+
+      return execute({
+        trigger: type,
+        userId: input.userId,
+        requestId: input.requestId,
+        buildInApp: () => buildAccountDeletionConfirmedInAppNotification(input),
         email,
       });
     },

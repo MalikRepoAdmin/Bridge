@@ -149,9 +149,9 @@ mendaftarkan seluruh 12 jenis tugas (implementasi di `src/task-handlers/`):
 | `match` | `runMatch` | pra-seleksi pgvector (top N + ambang, pelamar selalu dipertahankan) → payload tanpa bobot & atribut dilindungi → `evaluate-indicators` per pasangan → `computeAndPersist` (5.3); kegagalan per pasangan ke `match_failures`, galat transient dilempar untuk retry/DLQ; konkurensi dibatasi `MATCH_WORKER_CONCURRENCY` |
 | `draft_cover_letter` | `runDraftCoverLetter` | `POST /internal/v1/applications/cover-letter` dengan ringkasan CV tersanitasi + detail lowongan → usulan teks pada task (tidak pernah mengirim lamaran otomatis); bila `draftId` ada, simpan `cover_letter` ke draf dan reset status ke `pending_review` |
 | `analyze_cv` | `runAnalyzeCv` | `POST /internal/v1/assistant/cv-analysis` → hasil sementara pada task (tidak disimpan permanen) |
-| `assess_job_risk` | `runAssessJobRisk` | hitung Risk Score deterministik (`@bridge/core/risk`) → simpan `job_risk_assessments`; tanpa AI dan tidak menyentuh `match_results` |
-| `classify_claims` | `runClassifyClaims` | `POST /internal/v1/claims/split` → status LLM diabaikan, klaim baru dipaksa `UNVERIFIED_CLAIM` dan dideduplikasi |
-| `send_evidence_request` | `runSendEvidenceRequest` | kirim email referensi (Brevo) dengan token sekali pakai; DB hanya menyimpan hash token SHA-256 (berlaku 7 hari) |
+| `assess_job_risk` | `runAssessJobRisk` | hitung Risk Score deterministik (`@bridge/core/risk`) → simpan `job_risk_assessments`; tanpa AI dan tidak menyentuh `match_results`; scheduler harian 02:00 (`src/risk-scheduler.ts`) meng-enqueue semua lowongan `open` dengan `trigger: 'scheduled'` |
+| `classify_claims` | `runClassifyClaims` | `POST /internal/v1/claims/split` → status LLM diabaikan, klaim baru dipaksa `UNVERIFIED_CLAIM`, `source_quote` disimpan, dan dideduplikasi |
+| `send_evidence_request` | `runSendEvidenceRequest` | render template `evidence_request` dan kirim email referensi (Brevo) dengan token sekali pakai dari approval API/random 32 byte; DB hanya menyimpan hash token SHA-256 (berlaku 7 hari) |
 | `agent_action` | `runAgentAction` | kunci atomik `APPROVED → EXECUTING`, allowlist `send_application`/`send_evidence_request`, update state `SUCCEEDED`/`FAILED` + audit `agent.action_executed` |
 
 Semua handler memanggil `backend-ai` lewat `AiClient` (`@bridge/shared`) dengan

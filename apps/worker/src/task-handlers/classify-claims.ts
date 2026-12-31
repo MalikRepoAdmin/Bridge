@@ -134,6 +134,7 @@ export async function runClassifyClaims(
       claimType: claim.claim_type,
       claimText,
       status: 'UNVERIFIED_CLAIM',
+      sourceQuote: claim.source_quote.trim(),
     });
     inserted += 1;
   }

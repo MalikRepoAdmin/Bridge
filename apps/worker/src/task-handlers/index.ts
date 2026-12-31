@@ -30,6 +30,10 @@ import { runAssessJobRisk } from './assess-job-risk.js';
 import { runClassifyClaims } from './classify-claims.js';
 import { runSendEvidenceRequest } from './send-evidence-request.js';
 import { runAgentAction } from './agent-action.js';
+import {
+  createDailyRiskScheduler,
+  type DailyRiskScheduler,
+} from '../risk-scheduler.js';
 
 export interface HandlerResolver {
   getRepo(): WorkerTaskRepository;
@@ -376,6 +380,8 @@ export function createWorkerHandlers(
 export interface WorkerHandlersRuntime {
   handlers: TaskHandlers;
   close(): Promise<void>;
+  /** Scheduler harian assess_job_risk (null bila antrean tidak dikonfigurasi). */
+  createRiskScheduler(options?: { scheduleHour?: number }): DailyRiskScheduler | null;
 }
 
 /**
@@ -396,6 +402,19 @@ export function createWorkerHandlersRuntime(options: {
   return {
     handlers: buildHandlers(resolver, dependencies),
     close: () => resolver.close(),
+    createRiskScheduler(options = {}) {
+      const taskQueue = resolver.getTaskQueueOptional();
+      if (!taskQueue) return null;
+      return createDailyRiskScheduler({
+        listOpenJobs: () => resolver.getRepo().listOpenJobs(),
+        taskQueue,
+        now: resolver.getNow(),
+        logger: resolver.getLogger(),
+        ...(options.scheduleHour !== undefined
+          ? { scheduleHour: options.scheduleHour }
+          : {}),
+      });
+    },
   };
 }
 

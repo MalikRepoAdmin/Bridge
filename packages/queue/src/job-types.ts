@@ -173,6 +173,8 @@ export interface SendEvidenceRequestPayload {
   evidenceRequestId: string;
   claimId?: string;
   seekerId?: string;
+  /** Token mentah dari approval API (hanya untuk email; tidak disimpan DB/log). */
+  token?: string;
 }
 
 export interface AgentActionPayload {

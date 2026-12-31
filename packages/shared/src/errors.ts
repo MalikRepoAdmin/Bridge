@@ -14,7 +14,8 @@ export type ErrorCode =
   | 'DRAFT_NOT_APPROVED'
   | 'INVALID_STATUS_TRANSITION'
   | 'APPROVAL_EXPIRED'
-  | 'ACCOUNT_DISABLED';
+  | 'ACCOUNT_DISABLED'
+  | 'GONE';
 
 export interface ErrorDetail {
   field?: string;

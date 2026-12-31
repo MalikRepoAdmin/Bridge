@@ -805,16 +805,35 @@ export function createPrismaWorkerTaskRepository(
     },
 
     async createCvClaim(input: WorkerCvClaimCreateInput): Promise<{ id: string }> {
-      const row = await getPrisma().cvClaim.create({
-        data: {
-          cvId: input.cvId,
-          claimType: input.claimType as ClaimType,
-          claimText: input.claimText,
-          status: input.status as ClaimStatus,
-        },
-        select: { id: true },
-      });
-      return { id: row.id };
+      const prisma = getPrisma();
+      try {
+        const row = await prisma.cvClaim.create({
+          data: {
+            cvId: input.cvId,
+            claimType: input.claimType as ClaimType,
+            claimText: input.claimText,
+            status: input.status as ClaimStatus,
+            sourceQuote: input.sourceQuote ?? null,
+          },
+          select: { id: true },
+        });
+        return { id: row.id };
+      } catch (error) {
+        // Unique index dedup klaim (T-CLM-01): bila balapan insert, kembalikan baris yang ada.
+        if ((error as { code?: string }).code === 'P2002') {
+          const existing = await prisma.cvClaim.findMany({
+            where: { cvId: input.cvId, claimType: input.claimType as ClaimType },
+            select: { id: true, claimText: true },
+            orderBy: { createdAt: 'asc' },
+          });
+          const target = input.claimText.trim().replace(/\s+/g, ' ').toLowerCase();
+          const match = existing.find(
+            (row) => row.claimText.trim().replace(/\s+/g, ' ').toLowerCase() === target,
+          );
+          if (match) return { id: match.id };
+        }
+        throw error;
+      }
     },
 
     // ---------- Evidence request ----------

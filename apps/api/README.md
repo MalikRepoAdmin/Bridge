@@ -182,6 +182,12 @@ Skema `cvs` dilengkapi pada migrasi `20261229200000_cv_schema`: kolom `embedding
   - `401`/`403` (service token ditolak) dan 4xx lain → galat `permanent` (`INTERNAL_ERROR` 500) agar tidak di-retry sebagai gangguan transport.
 - Respons sukses mengembalikan `{ status, data, requestId, responseRequestId, usage, durationMs, headers }`; metadata header `X-AI-*` diurai ke `usage` untuk log/metrik biaya tanpa mencatat isi payload.
 
+## Modul Risk, Claims & Notifikasi Bukti (T-GJR-03/04, T-CLM-01..05, T-NOT-04)
+
+- **Risiko lowongan (TRD-10):** `GET /api/v1/public/jobs/{id}/risk` (hanya lowongan `open`; `draft`/`closed` → 404; `insufficient_data` dengan `risk_score: null`), `GET /api/v1/admin/risk-assessments?level=&page=&limit=` (antrean admin, assessment terbaru per lowongan), `POST /api/v1/jobs/{id}/risk-clarifications` (employer pemilik), dan `POST /api/v1/admin/jobs/{id}/risk-review` (catatan tinjauan admin di `audit_logs`, tanpa menutup lowongan otomatis). Disclaimer selalu menyatakan indikator, bukan tuduhan.
+- **Claim Guard (TRD-11):** `GET /api/v1/cvs/{id}/claims` (pemilik CV atau HR pelamar), `PUT /api/v1/claims/{id}/proof` (URL https tanpa kredensial → `PROOF_LINK`, audit `claim.proof_added`), `POST /api/v1/claims/{id}/evidence-requests` (draft, belum mengirim email), `POST /api/v1/evidence-requests/{id}/approve` (token acak 32 byte, hanya hash SHA-256 disimpan, berlaku 7 hari, status `sent`, enqueue `send_evidence_request`, audit `claim.evidence_requested`, notifikasi in-app), dan `GET/POST /api/v1/evidence/{token}` publik tanpa akun (rate-limited, sekali pakai, 410 `GONE` untuk tautan terpakai/kedaluwarsa; jawaban referensi tidak pernah otomatis menjadi `VERIFIED_CREDENTIAL`).
+- **Email (TRD-14):** template `evidence_request` (tautan `${FRONTEND_URL}/evidence/{token}`) dan `account_deletion`; email referensi hanya dikirim worker setelah approval.
+
 ## Environment
 
 | Variabel | Default | Keterangan |

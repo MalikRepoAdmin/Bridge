@@ -2,7 +2,9 @@ import { EMAIL_TEMPLATES, type EmailTemplate } from '@bridge/shared';
 import { NotificationValidationError } from '../src/errors.js';
 import { renderApplicationStatusChanged } from './application-status-changed.js';
 import { renderApplicationSubmitted } from './application-submitted.js';
+import { renderAccountDeletion } from './account-deletion.js';
 import { renderCompanyVerification } from './company-verification.js';
+import { renderEvidenceRequest } from './evidence-request.js';
 import { renderPasswordReset } from './password-reset.js';
 import { renderPasswordResetConfirmation } from './password-reset-confirmation.js';
 import { renderRegistrationConfirmation } from './registration-confirmation.js';
@@ -44,5 +46,9 @@ export function renderEmailTemplate(
       return renderApplicationSubmitted(params);
     case 'application_status_changed':
       return renderApplicationStatusChanged(params);
+    case 'evidence_request':
+      return renderEvidenceRequest(params);
+    case 'account_deletion':
+      return renderAccountDeletion(params);
   }
 }

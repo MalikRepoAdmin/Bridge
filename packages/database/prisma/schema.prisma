@@ -357,9 +357,10 @@ model CvClaim {
   cvId       String      @map("cv_id") @db.Uuid
   claimType  ClaimType   @map("claim_type")
   claimText  String      @map("claim_text")
-  status     ClaimStatus @default(UNVERIFIED_CLAIM)
-  proofUrl   String?     @map("proof_url")
-  verifiedAt DateTime?   @map("verified_at") @db.Timestamptz(6)
+  status      ClaimStatus @default(UNVERIFIED_CLAIM)
+  proofUrl    String?     @map("proof_url")
+  sourceQuote String?     @map("source_quote")
+  verifiedAt  DateTime?   @map("verified_at") @db.Timestamptz(6)
   createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
   cv               Cv                @relation(fields: [cvId], references: [id], onDelete: Cascade)
@@ -376,7 +377,7 @@ model EvidenceRequest {
   referenceEmail String         @map("reference_email") @db.VarChar(320)
   message        String?
   status         EvidenceStatus @default(draft)
-  tokenHash      String?        @map("token_hash") @db.VarChar(255)
+  tokenHash      String?        @unique @map("token_hash") @db.VarChar(255)
   expiresAt      DateTime?      @map("expires_at") @db.Timestamptz(6)
   sentAt         DateTime?      @map("sent_at") @db.Timestamptz(6)
   respondedAt    DateTime?      @map("responded_at") @db.Timestamptz(6)

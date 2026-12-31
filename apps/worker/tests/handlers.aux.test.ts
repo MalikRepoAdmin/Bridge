@@ -231,6 +231,7 @@ describe('handler classify_claims (T-CLM-02)', () => {
       claimType: 'experience',
       claimText: 'Backend Engineer di PT Teknologi',
       status: 'UNVERIFIED_CLAIM',
+      sourceQuote: 'Backend Engineer di PT Teknologi',
     });
     expect(result).toMatchObject({ total: 3, inserted: 1, skipped: 2 });
   });
@@ -273,6 +274,35 @@ describe('handler send_evidence_request (T-CLM-04)', () => {
     );
     expect(again).toMatchObject({ skipped: true, status: 'responded' });
     expect(email.messages).toHaveLength(1);
+  });
+
+  it('memakai token mentah dari approval API dan mempertahankan expiry yang sudah diset', async () => {
+    const repo = new InMemoryWorkerTaskRepository();
+    const expiresAt = new Date(NOW.getTime() + 7 * 86_400_000);
+    const { createHash } = await import('node:crypto');
+    const token = 'token-mentah-dari-api';
+    seedEvidenceRequest(repo, {
+      status: 'sent',
+      tokenHash: createHash('sha256').update(token, 'utf8').digest('hex'),
+      expiresAt,
+      sentAt: NOW,
+    });
+    const email = new FakeEmailProvider();
+    const { handlers } = setup({ repo, email });
+
+    const result = await handlers.send_evidence_request!(
+      { evidenceRequestId: 'ev-1', token },
+      makeContext('send_evidence_request'),
+    );
+
+    expect(email.messages).toHaveLength(1);
+    expect(email.messages[0]?.text).toContain(`/evidence/${token}`);
+    expect(email.messages[0]?.html).toContain(`/evidence/${token}`);
+    const stored = repo.evidenceRequests.get('ev-1')!;
+    expect(stored.expiresAt).toEqual(expiresAt);
+    expect(stored.sentAt).toEqual(NOW);
+    expect(stored.tokenHash).toBe(createHash('sha256').update(token, 'utf8').digest('hex'));
+    expect(result).toMatchObject({ evidence_request_id: 'ev-1', status: 'sent', skipped: false });
   });
 });
 
