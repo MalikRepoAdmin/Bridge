@@ -105,6 +105,60 @@ export function createPrismaCvRepository(getPrisma: () => DatabaseClient): CvRep
       }
     },
 
+    async saveParsedData(id: string, parsedData: unknown): Promise<CvRecord> {
+      try {
+        const row = await getPrisma().cv.update({
+          where: { id },
+          data: { parsedData: parsedData as Prisma.InputJsonValue },
+          select: cvSelect,
+        });
+        return toCvRecord(row);
+      } catch (error) {
+        if (prismaErrorCode(error) === 'P2025') {
+          throw AppError.notFound('CV tidak ditemukan');
+        }
+        throw error;
+      }
+    },
+
+    async softDeleteCv(id: string, deletedAt: Date): Promise<void> {
+      await getPrisma().cv.updateMany({
+        where: { id, deletedAt: null },
+        data: { deletedAt },
+      });
+    },
+
+    async hasApplications(cvId: string): Promise<boolean> {
+      const application = await getPrisma().application.findFirst({
+        where: { cvId },
+        select: { id: true },
+      });
+      return Boolean(application);
+    },
+
+    async listCvsBySeekerId(
+      seekerId: string,
+      query: { page: number; limit: number },
+    ): Promise<{ data: CvRecord[]; total: number }> {
+      const prisma = getPrisma();
+      const where: Prisma.CvWhereInput = { seekerId, deletedAt: null };
+      const skip = (query.page - 1) * query.limit;
+      const [rows, total] = await Promise.all([
+        prisma.cv.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip,
+          take: query.limit,
+          select: cvSelect,
+        }),
+        prisma.cv.count({ where }),
+      ]);
+      return {
+        data: rows.map(toCvRecord),
+        total,
+      };
+    },
+
     async deleteCv(id: string): Promise<void> {
       try {
         await getPrisma().cv.delete({ where: { id } });

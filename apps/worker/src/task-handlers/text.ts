@@ -140,6 +140,21 @@ export function composeCvTextFromParsedData(parsedData: unknown): string {
   const direct = nonEmptyString(record.cv_text ?? record.source_text ?? record.text);
   if (direct) return direct;
 
+  const builderSummary = nonEmptyString(record.summary);
+  const builderSections = asArray(record.sections)
+    .map((section) => {
+      const row = asRecord(section);
+      if (!row) return null;
+      const heading = nonEmptyString(row.heading);
+      const content = nonEmptyString(row.content);
+      if (!heading || !content) return null;
+      return `${heading}:\n${content}`;
+    })
+    .filter((section): section is string => Boolean(section));
+  if (builderSummary || builderSections.length > 0) {
+    return [builderSummary, ...builderSections].filter(Boolean).join('\n\n');
+  }
+
   const education = asArray(record.education ?? record.educations);
   const experience = asArray(record.experience ?? record.experiences);
   const skills = asArray(record.skills);
