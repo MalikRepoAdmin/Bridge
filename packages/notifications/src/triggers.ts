@@ -1,11 +1,13 @@
 import {
   IN_APP_NOTIFICATION_TYPES,
   buildAccountDeletionConfirmedInAppNotification,
+  buildAgentActionPendingApprovalInAppNotification,
   buildApplicationStatusChangedInAppNotification,
   buildApplicationSubmittedInAppNotification,
   buildClaimEvidenceRequestedInAppNotification,
   buildCompanyVerificationDecidedInAppNotification,
   type AccountDeletionConfirmedNotificationInput,
+  type AgentActionPendingApprovalNotificationInput,
   type ApplicationStatusChangedNotificationInput,
   type ApplicationSubmittedNotificationInput,
   type ClaimEvidenceRequestedNotificationInput,
@@ -50,6 +52,9 @@ export interface AccountDeletionConfirmedTriggerInput
   extends AccountDeletionConfirmedNotificationInput,
     TriggerEmailOptions {}
 
+export interface AgentActionPendingApprovalTriggerInput
+  extends AgentActionPendingApprovalNotificationInput {}
+
 
 export interface NotificationTriggerResult {
   inApp: NotifyInAppResult | null;
@@ -75,6 +80,10 @@ export interface NotificationTriggers {
   /** FR-AUT-15: konfirmasi penghapusan akun (in-app + opsional email Brevo). */
   accountDeletionConfirmed(
     input: AccountDeletionConfirmedTriggerInput,
+  ): Promise<NotificationTriggerResult>;
+  /** FR-AGT-04: aksi agen sensitive menunggu persetujuan pemilik tindakan (in-app). */
+  agentActionPendingApproval(
+    input: AgentActionPendingApprovalTriggerInput,
   ): Promise<NotificationTriggerResult>;
 }
 
@@ -323,6 +332,18 @@ export function createNotificationTriggers(
         requestId: input.requestId,
         buildInApp: () => buildAccountDeletionConfirmedInAppNotification(input),
         email,
+      });
+    },
+
+    async agentActionPendingApproval(
+      input: AgentActionPendingApprovalTriggerInput,
+    ): Promise<NotificationTriggerResult> {
+      const type = IN_APP_NOTIFICATION_TYPES.AGENT_ACTION_PENDING_APPROVAL;
+      return execute({
+        trigger: type,
+        userId: input.userId,
+        requestId: input.requestId,
+        buildInApp: () => buildAgentActionPendingApprovalInAppNotification(input),
       });
     },
   };

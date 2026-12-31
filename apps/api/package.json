@@ -13,6 +13,7 @@
   "dependencies": {
     "@bridge/auth": "workspace:*",
     "@bridge/config": "workspace:*",
+    "@bridge/core/agent": "workspace:*",
     "@bridge/core/applications": "workspace:*",
     "@bridge/core/audit": "workspace:*",
     "@bridge/core/claims": "workspace:*",

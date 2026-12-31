@@ -430,4 +430,25 @@ describe('handler agent_action (T-AGT-06)', () => {
     ).rejects.toThrow(/tidak dapat dieksekusi/i);
     expect(repo.agentActions.get('action-pending')?.state).toBe('PENDING_APPROVAL');
   });
+
+  it('menandai EXPIRED dan menolak 410 bila APPROVED sudah lewat masa berlaku', async () => {
+    const repo = new InMemoryWorkerTaskRepository();
+    repo.agentActions.set('action-expired', {
+      id: 'action-expired',
+      runId: 'run-1',
+      toolName: 'send_application',
+      riskClass: 'sensitive',
+      arguments: { job_id: 'job-1', cv_id: 'cv-1' },
+      state: 'APPROVED',
+      result: null,
+      expiresAt: new Date(NOW.getTime() - 1000),
+      run: { id: 'run-1', userId: 'user-1', purpose: 'apply_flow' },
+    });
+    const { handlers } = setup({ repo });
+
+    await expect(
+      handlers.agent_action!({ actionId: 'action-expired' }, makeContext('agent_action')),
+    ).rejects.toMatchObject({ code: 'APPROVAL_EXPIRED', status: 410 });
+    expect(repo.agentActions.get('action-expired')?.state).toBe('EXPIRED');
+  });
 });

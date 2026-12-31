@@ -188,6 +188,13 @@ Skema `cvs` dilengkapi pada migrasi `20261229200000_cv_schema`: kolom `embedding
 - **Claim Guard (TRD-11):** `GET /api/v1/cvs/{id}/claims` (pemilik CV atau HR pelamar), `PUT /api/v1/claims/{id}/proof` (URL https tanpa kredensial → `PROOF_LINK`, audit `claim.proof_added`), `POST /api/v1/claims/{id}/evidence-requests` (draft, belum mengirim email), `POST /api/v1/evidence-requests/{id}/approve` (token acak 32 byte, hanya hash SHA-256 disimpan, berlaku 7 hari, status `sent`, enqueue `send_evidence_request`, audit `claim.evidence_requested`, notifikasi in-app), dan `GET/POST /api/v1/evidence/{token}` publik tanpa akun (rate-limited, sekali pakai, 410 `GONE` untuk tautan terpakai/kedaluwarsa; jawaban referensi tidak pernah otomatis menjadi `VERIFIED_CREDENTIAL`).
 - **Email (TRD-14):** template `evidence_request` (tautan `${FRONTEND_URL}/evidence/{token}`) dan `account_deletion`; email referensi hanya dikirim worker setelah approval.
 
+## Modul Agent & HITL (T-AGT-01..06, T-ORC-11)
+
+- **Tool calling terkendali (`@bridge/core/agent/tools/registry.ts`):** allowlist tertutup 12 alat (7 `read`, 3 `draft`, 2 `sensitive`) dengan JSON Schema + validasi argumen Zod ketat. Alat `change_application_status`, `decide_application`, `update_match_score` tidak pernah terdaftar (FR-AGT-03, AC-26).
+- **Sesi agen:** `POST /api/v1/agent/runs` (rate-limited, body `{purpose, message}`) memanggil `backend-ai POST /internal/v1/agent/propose` (`step_limit: 8`), memvalidasi usulan, menjalankan alat `read`/`draft` langsung, dan menahan aksi `sensitive` pada `PENDING_APPROVAL` (24 jam) + notifikasi in-app `agent.action_pending_approval`.
+- **HITL:** `GET /api/v1/agent/actions` (pemilik: aksi sendiri; admin: seluruh jejak baca saja; filter `state`, `run_id`, paginasi), `GET /api/v1/agent/actions/{id}`, `POST /api/v1/agent/actions/{id}/approve` dan `/reject` khusus pemilik tindakan (admin ditolak 403). Approval kedaluwarsa → `410 APPROVAL_EXPIRED`, state ditandai `EXPIRED` (pemeriksaan lazy saat baca/approve/reject). Approve melakukan transisi atomik `PENDING_APPROVAL → APPROVED` lalu enqueue `agent_action` dengan `taskId` deterministik `agent_action_{actionId}`; argumen tidak dapat diubah.
+- **Audit & worker:** `agent.action_proposed`, `agent.action_approved`, `agent.action_rejected`, `agent.action_executed`. Worker `agent_action` mengeksekusi `send_application`/`send_evidence_request` secara idempoten dengan kunci atomik `APPROVED → EXECUTING`.
+
 ## Environment
 
 | Variabel | Default | Keterangan |

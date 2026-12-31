@@ -13,6 +13,8 @@ import {
   AlertManager,
   AppError,
   MetricsRegistry,
+  createAiClientFromEnv,
+  type AiClient,
   type EmailDeliveryOutbox,
   type FileStorage,
   type NotificationPort,
@@ -36,6 +38,11 @@ import {
   type ApplicationRateLimiter,
   type ApplicationsService,
 } from '@bridge/core/applications';
+import {
+  createAgentService,
+  type AgentRunRateLimiter,
+  type AgentService,
+} from '@bridge/core/agent';
 import {
   createClaimsService,
   type ClaimsService,
@@ -112,6 +119,13 @@ import { createInMemoryEvidenceRateLimiter } from './modules/claims/in-memory-ev
 import { createRedisEvidenceRateLimiter } from './modules/claims/redis-evidence-rate-limiter.js';
 import { createRiskRouter } from './modules/risk/risk.routes.js';
 import { createPrismaRiskRepository } from './modules/risk/prisma-repository.js';
+import { createAgentRouter } from './modules/agent/agent.routes.js';
+import { createPrismaAgentRepository } from './modules/agent/prisma-repository.js';
+import { createAiAgentProposer } from './modules/agent/ai-proposer.js';
+import { createAgentToolServices } from './modules/agent/tool-services.js';
+import { createTriggeredAgentNotifier } from './modules/agent/notification-adapter.js';
+import { createInMemoryAgentRunRateLimiter } from './modules/agent/in-memory-agent-run-rate-limiter.js';
+import { createRedisAgentRunRateLimiter } from './modules/agent/redis-agent-run-rate-limiter.js';
 import { createApiAlertManager } from './observability/alerts.js';
 
 export function createLogger(env: AppEnv, destination?: DestinationStream): Logger {
@@ -175,6 +189,8 @@ export interface CreateAppDependencies {
   applicationsService?: ApplicationsService;
   claimsService?: ClaimsService;
   riskModerationService?: RiskModerationService;
+  agentService?: AgentService;
+  aiClient?: AiClient;
   cvService?: CvService;
   cvStorage?: FileStorage;
   loginRateLimiter?: LoginRateLimiter;
@@ -184,6 +200,7 @@ export interface CreateAppDependencies {
   cvUploadRateLimiter?: CvUploadRateLimiter;
   applicationRateLimiter?: ApplicationRateLimiter;
   evidenceRateLimiter?: EvidenceRateLimiter;
+  agentRunRateLimiter?: AgentRunRateLimiter;
   notificationService?: NotificationPort;
   inAppNotificationService?: InAppNotificationService;
   emailOutbox?: EmailDeliveryOutbox;
@@ -621,6 +638,49 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
         record: (input) => getAuditService().record(input),
       },
     });
+  let aiClient = deps.aiClient;
+  const getAiClient = (): AiClient =>
+    (aiClient ??= createAiClientFromEnv(env));
+  const agentRunRateLimiter: AgentRunRateLimiter =
+    deps.agentRunRateLimiter ??
+    (env.NODE_ENV === 'test'
+      ? createInMemoryAgentRunRateLimiter()
+      : createRedisAgentRunRateLimiter({
+          redisUrl: env.REDIS_URL,
+          onError: (error) => {
+            logger.warn(
+              {
+                event: 'agent_run_rate_limiter_error',
+                error_name: error instanceof Error ? error.name : 'UnknownError',
+                error_message: error instanceof Error ? error.message : String(error),
+              },
+              'agent_run_rate_limiter_error',
+            );
+          },
+        }));
+  const agentService: AgentService =
+    deps.agentService ??
+    createAgentService({
+      repository: createPrismaAgentRepository(getPrisma),
+      ai: createAiAgentProposer(getAiClient),
+      toolServices: createAgentToolServices({
+        profilesService,
+        cvService,
+        jobsService,
+        applicationsService,
+        claimsService,
+        matchingRankingService,
+      }),
+      audit: {
+        record: (input) => getAuditService().record(input),
+      },
+      taskQueue,
+      notifier: createTriggeredAgentNotifier(
+        getNotificationService,
+        createNotificationLogger(logger),
+      ),
+      logger: createNotificationLogger(logger),
+    });
   app.use('/api/v1/tasks', createTasksRouter(taskQueue, authService));
   app.use(
     '/api/v1',
@@ -646,6 +706,10 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
   app.use(
     '/api/v1',
     createClaimsRouter(claimsService, authService, { rateLimiter: evidenceRateLimiter }),
+  );
+  app.use(
+    '/api/v1',
+    createAgentRouter(agentService, authService, { rateLimiter: agentRunRateLimiter }),
   );
   app.use('/api/v1', createProfilesRouter(profilesService, authService));
   app.use(
