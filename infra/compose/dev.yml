@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: bridge
       POSTGRES_PASSWORD: bridge-dev-only
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - dev-postgres:/var/lib/postgresql/data
     healthcheck:
@@ -166,7 +166,7 @@ services:
       APP_ENV: local
       APP_DEBUG: "true"
       APP_KEY: ${AI_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
-      APP_URL: http://localhost:8000
+      APP_URL: http://localhost:8001
       LOG_CHANNEL: stderr
       SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-change-before-deploy}
 
@@ -188,7 +188,7 @@ services:
       context: ../..
       dockerfile: infra/docker/ai-nginx.Dockerfile
     ports:
-      - "127.0.0.1:8000:8080"
+      - "127.0.0.1:8001:8080"
     depends_on:
       - ai-php
     healthcheck:
