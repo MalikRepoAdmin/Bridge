@@ -99,6 +99,7 @@ const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().min(1).optional(),
   CLOUDINARY_API_SECRET: z.string().min(1).optional(),
   CLOUDINARY_CV_FOLDER: z.string().min(1).default('bridge/cvs'),
+  CLOUDINARY_COMPANY_LOGO_FOLDER: z.string().min(1).default('bridge/companies'),
   SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
   ...aiEnvShape,
   ...notificationEnvShape,

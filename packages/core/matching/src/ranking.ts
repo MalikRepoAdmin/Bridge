@@ -1,6 +1,6 @@
 import { AppError, type TaskQueuePort } from '@bridge/shared';
 import { enqueueMatchTrigger } from './triggers.js';
-import type { MandatoryStatus, MatchTriggerPayload } from './types.js';
+import type { MandatoryStatus, MatchJobSummary, MatchTriggerPayload } from './types.js';
 
 export const AI_MATCHING_DISCLAIMER =
   'Penilaian dan peringkat ini menggunakan bantuan AI sebagai referensi; keputusan akhir tetap berada pada manusia.';
@@ -8,6 +8,9 @@ export const AI_MATCHING_DISCLAIMER =
 export interface MatchingRankingJobRecord {
   id: string;
   companyId: string;
+  companyName: string;
+  companyVerificationStatus: string;
+  companyLogoUrl: string | null;
   title: string;
   responsibilities: string | null;
   qualifications: string | null;
@@ -84,14 +87,25 @@ export interface MatchingRankingProfileRecord {
   isSearchable: boolean;
 }
 
+export interface MatchingJobActionStateRecord {
+  savedJobIds: string[];
+  dismissedJobIds: string[];
+}
+
 export interface MatchingRankingRepository {
   findSeekerIdByUserId(userId: string): Promise<string | null>;
+  findJobById(jobId: string): Promise<MatchJobSummary | null>;
   findJobOwnership(
     jobId: string,
   ): Promise<{ id: string; companyOwnerUserId: string; status: string } | null>;
   listRecommendations(
     seekerId: string,
   ): Promise<Array<{ result: MatchingRankingResultRecord; job: MatchingRankingJobRecord }>>;
+  listJobActions(seekerId: string): Promise<MatchingJobActionStateRecord>;
+  saveJob(seekerId: string, jobId: string): Promise<void>;
+  unsaveJob(seekerId: string, jobId: string): Promise<void>;
+  dismissJob(seekerId: string, jobId: string): Promise<void>;
+  undismissJob(seekerId: string, jobId: string): Promise<void>;
   listJobResults(jobId: string): Promise<MatchingRankingResultRecord[]>;
   listJobFailures(jobId: string): Promise<MatchingRankingFailureRecord[]>;
   findCandidateResult(
@@ -138,6 +152,9 @@ export interface JobCriterionResponse {
 export interface MatchingJobResponse {
   id: string;
   company_id: string;
+  company_name: string;
+  company_verified: boolean;
+  company_logo_url: string | null;
   title: string;
   responsibilities: string | null;
   qualifications: string | null;
@@ -205,6 +222,18 @@ export interface RecommendationItemResponse {
   summary: string | null;
   computed_at: string;
   ai_disclaimer: string;
+  is_saved: boolean;
+  is_dismissed: boolean;
+}
+
+export interface SavedJobResponse {
+  job_id: string;
+  is_saved: boolean;
+}
+
+export interface DismissedJobResponse {
+  job_id: string;
+  is_dismissed: boolean;
 }
 
 export interface MatchingRankingService {
@@ -216,6 +245,10 @@ export interface MatchingRankingService {
     userId: string,
     context?: MatchActionContext,
   ): Promise<{ task_id: string }>;
+  saveJob(userId: string, jobId: string): Promise<SavedJobResponse>;
+  unsaveJob(userId: string, jobId: string): Promise<SavedJobResponse>;
+  dismissJob(userId: string, jobId: string): Promise<DismissedJobResponse>;
+  undismissJob(userId: string, jobId: string): Promise<DismissedJobResponse>;
   listJobCandidates(
     userId: string,
     jobId: string,
@@ -246,6 +279,9 @@ function toJobResponse(job: MatchingRankingJobRecord): MatchingJobResponse {
   return {
     id: job.id,
     company_id: job.companyId,
+    company_name: job.companyName,
+    company_verified: job.companyVerificationStatus === 'verified',
+    company_logo_url: job.companyLogoUrl ?? null,
     title: job.title,
     responsibilities: job.responsibilities,
     qualifications: job.qualifications,
@@ -348,6 +384,29 @@ export function createMatchingRankingService(
     return job;
   }
 
+  async function requireSeekerId(userId: string): Promise<string> {
+    const seekerId = await repository.findSeekerIdByUserId(userId);
+    if (!seekerId) throw AppError.notFound('Profil pencari kerja tidak ditemukan');
+    return seekerId;
+  }
+
+  async function assertOpenJobForAction(jobId: string): Promise<void> {
+    const job = await repository.findJobById(jobId);
+    if (!job) throw AppError.notFound('Lowongan tidak ditemukan');
+    if (job.status !== 'open') {
+      throw new AppError('CONFLICT', 'Lowongan tidak berstatus open', {
+        status: 409,
+        details: [
+          {
+            field: 'jobId',
+            code: 'JOB_NOT_OPEN',
+            message: 'Aksi simpan/lewati hanya dapat dilakukan untuk lowongan open',
+          },
+        ],
+      });
+    }
+  }
+
   async function buildCandidateDetail(
     jobId: string,
     seekerId: string,
@@ -385,6 +444,9 @@ export function createMatchingRankingService(
         }
         return score;
       };
+      const actions = await repository.listJobActions(seekerId);
+      const savedJobIds = new Set(actions.savedJobIds);
+      const dismissedJobIds = new Set(actions.dismissedJobIds);
       const sorted = [...rows].sort((a, b) => {
         const scoreDiff = b.result.totalScore - a.result.totalScore;
         if (scoreDiff !== 0) return scoreDiff;
@@ -403,6 +465,8 @@ export function createMatchingRankingService(
           summary: result.summary,
           computed_at: iso(result.computedAt),
           ai_disclaimer: AI_MATCHING_DISCLAIMER,
+          is_saved: savedJobIds.has(job.id),
+          is_dismissed: dismissedJobIds.has(job.id),
         })),
         meta: { page: query.page, limit: query.limit, total: sorted.length },
       };
@@ -412,8 +476,7 @@ export function createMatchingRankingService(
       if (!config.taskQueue) {
         throw AppError.internal('Antrean tugas tidak tersedia untuk matching');
       }
-      const seekerId = await repository.findSeekerIdByUserId(userId);
-      if (!seekerId) throw AppError.notFound('Profil pencari kerja tidak ditemukan');
+      const seekerId = await requireSeekerId(userId);
       const requestId = context.requestId?.trim() || 'match-seeker-refresh';
       const task = await enqueueMatchTrigger(
         config.taskQueue,
@@ -425,6 +488,32 @@ export function createMatchingRankingService(
         { userId, role: context.role ?? 'seeker', requestId },
       );
       return { task_id: task.taskId };
+    },
+
+    async saveJob(userId, jobId) {
+      const seekerId = await requireSeekerId(userId);
+      await assertOpenJobForAction(jobId);
+      await repository.saveJob(seekerId, jobId);
+      return { job_id: jobId, is_saved: true };
+    },
+
+    async unsaveJob(userId, jobId) {
+      const seekerId = await requireSeekerId(userId);
+      await repository.unsaveJob(seekerId, jobId);
+      return { job_id: jobId, is_saved: false };
+    },
+
+    async dismissJob(userId, jobId) {
+      const seekerId = await requireSeekerId(userId);
+      await assertOpenJobForAction(jobId);
+      await repository.dismissJob(seekerId, jobId);
+      return { job_id: jobId, is_dismissed: true };
+    },
+
+    async undismissJob(userId, jobId) {
+      const seekerId = await requireSeekerId(userId);
+      await repository.undismissJob(seekerId, jobId);
+      return { job_id: jobId, is_dismissed: false };
     },
 
     async listJobCandidates(userId, jobId, query) {

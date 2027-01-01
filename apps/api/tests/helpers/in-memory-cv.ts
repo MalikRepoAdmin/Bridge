@@ -88,6 +88,7 @@ export class InMemoryCvRepository implements CvRepository {
       seekerUserId: this.seekerUserByProfileId.get(input.seekerId) ?? '',
       source: input.source,
       fileUrl: null,
+      fileName: input.fileName ?? null,
       parsedData: null,
       parseStatus: input.parseStatus ?? 'pending',
       embeddingModelVersion: null,

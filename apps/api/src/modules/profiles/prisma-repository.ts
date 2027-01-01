@@ -91,9 +91,11 @@ interface PrismaCompanyShape {
   industry: string | null;
   location: string | null;
   description: string | null;
+  logoUrl: string | null;
   verificationStatus: string;
   verificationReason: string | null;
   createdAt: Date;
+  updatedAt: Date;
   owner?: PrismaUserEmail | null;
 }
 
@@ -202,9 +204,11 @@ function toCompanyRecord(row: PrismaCompanyShape): CompanyRecord {
     industry: row.industry,
     location: row.location,
     description: row.description,
+    logoUrl: row.logoUrl ?? null,
     verificationStatus: row.verificationStatus as VerificationStatus,
     verificationReason: row.verificationReason,
     createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
     ownerEmail: row.owner?.email ?? null,
   };
 }
@@ -646,6 +650,20 @@ export function createPrismaProfilesRepository(
         include: { owner: { select: { email: true } } },
       });
       return toCompanyRecord(row);
+    },
+
+    async updateCompanyLogo(ownerUserId, logoUrl, updatedAt) {
+      try {
+        const row = await getPrisma().company.update({
+          where: { ownerUserId },
+          data: { logoUrl, updatedAt },
+          include: { owner: { select: { email: true } } },
+        });
+        return toCompanyRecord(row);
+      } catch (error) {
+        if (prismaErrorCode(error) === 'P2025') return null;
+        throw error;
+      }
     },
 
     async updateCompanyVerification(id, input) {

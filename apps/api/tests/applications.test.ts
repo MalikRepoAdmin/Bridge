@@ -605,6 +605,7 @@ describe('T-LAM-02 API kirim lamaran (FR-LAM-02..05, AC-13)', () => {
       seeker_id: seeker.identity.seekerId,
       cv_id: cv.id,
       cover_letter: 'Halo tim HR',
+      expected_salary: null,
       status: 'submitted',
       applied_at: ctx.clock.toISOString(),
     });
@@ -1197,5 +1198,104 @@ describe('T-LAM-05 API ubah status HR (state machine + audit + notifikasi, AC-14
     const acceptedToRejected = await patch({ status: 'rejected' }, owner.auth, app2.id);
     expect(acceptedToRejected.status).toBe(422);
     expect(acceptedToRejected.body.error.code).toBe('INVALID_STATUS_TRANSITION');
+  });
+});
+
+describe('FE-BE-API-GAPS: GET /me/applications ringkasan & expected_salary per lamaran', () => {
+  it('POST /jobs/:id/applications menyimpan expected_salary dan menolak nilai negatif', async () => {
+    const ctx = createApplicationsApiTestContext();
+    const seeker = await seedApplicationsSeeker(ctx, 'gaps.salary@example.com');
+    const employer = await seedApplicationsEmployer(ctx, 'gaps.salary.hr@example.com');
+    const job = ctx.repo.seedJob(employer.user.id);
+    const cv = ctx.repo.seedCv(seeker.identity.seekerId);
+
+    const ok = await request(ctx.app)
+      .post(`/api/v1/jobs/${job.id}/applications`)
+      .set('Cookie', seeker.auth.authedCookie)
+      .set('X-CSRF-Token', seeker.auth.csrf)
+      .send({
+        cv_id: cv.id,
+        cover_letter: 'Halo tim HR',
+        expected_salary: 15_000_000,
+        confirmed: true,
+      });
+    expect(ok.status).toBe(201);
+    expect(ok.body.expected_salary).toBe(15_000_000);
+    expect(ctx.repo.applications.get(ok.body.id as string)?.expectedSalary).toBe(15_000_000);
+
+    const invalid = await request(ctx.app)
+      .post(`/api/v1/jobs/${job.id}/applications`)
+      .set('Cookie', seeker.auth.authedCookie)
+      .set('X-CSRF-Token', seeker.auth.csrf)
+      .send({
+        cv_id: cv.id,
+        expected_salary: -1,
+        confirmed: true,
+      });
+    expect(invalid.status).toBe(422);
+  });
+
+  it('GET /me/applications menyertakan ringkasan lowongan, perusahaan, lokasi, nama CV, fit_score, expected_salary, dan history terbaru lebih dulu', async () => {
+    const ctx = createApplicationsApiTestContext();
+    const seeker = await seedApplicationsSeeker(ctx, 'gaps.applist@example.com', {
+      fullName: 'Deco Akbar',
+    });
+    const employer = await seedApplicationsEmployer(ctx, 'gaps.applist.hr@example.com');
+    const job = ctx.repo.seedJob(employer.user.id, {
+      title: 'Software Engineer (Backend)',
+      companyName: 'Google',
+      location: 'Jakarta (Hybrid)',
+    });
+    const cv = ctx.repo.seedCv(seeker.identity.seekerId, {
+      fileName: 'CV_Deco_Akbar_2026.pdf',
+    });
+    const app = ctx.repo.seedApplication({
+      jobId: job.id,
+      seekerId: seeker.identity.seekerId,
+      cvId: cv.id,
+      coverLetter: 'Yth. Tim Rekrutmen Google...',
+      expectedSalary: 16_000_000,
+      status: 'screening',
+      appliedAt: new Date('2026-12-26T02:42:00.000Z'),
+    });
+    ctx.repo.seedMatchResult(job.id, seeker.identity.seekerId, { totalScore: 86 });
+    ctx.repo.history.get(app.id)?.push({
+      id: 'hist-screening',
+      applicationId: app.id,
+      status: 'screening',
+      changedBy: employer.user.id,
+      note: 'Profil teknis sesuai kualifikasi tahap awal.',
+      changedAt: new Date('2026-12-26T03:15:00.000Z'),
+    });
+
+    const res = await request(ctx.app)
+      .get('/api/v1/me/applications')
+      .set('Cookie', seeker.auth.authedCookie);
+    expect(res.status).toBe(200);
+    expect(res.body.data[0]).toMatchObject({
+      id: app.id,
+      job_id: job.id,
+      seeker_id: seeker.identity.seekerId,
+      cv_id: cv.id,
+      job_title: 'Software Engineer (Backend)',
+      company_name: 'Google',
+      location: 'Jakarta (Hybrid)',
+      cv_file_name: 'CV_Deco_Akbar_2026.pdf',
+      fit_score: 86,
+      expected_salary: 16_000_000,
+      cover_letter: 'Yth. Tim Rekrutmen Google...',
+      status: 'screening',
+    });
+    expect(res.body.data[0].history.map((item: { status: string }) => item.status)).toEqual([
+      'screening',
+      'submitted',
+    ]);
+    expect(res.body.data[0].history[0]).toMatchObject({
+      application_id: app.id,
+      status: 'screening',
+      changed_by: employer.user.id,
+      note: 'Profil teknis sesuai kualifikasi tahap awal.',
+      changed_at: '2026-12-26T03:15:00.000Z',
+    });
   });
 });

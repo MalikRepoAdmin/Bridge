@@ -195,9 +195,11 @@ export interface CompanyRecord {
   industry: string | null;
   location: string | null;
   description: string | null;
+  logoUrl: string | null;
   verificationStatus: VerificationStatus;
   verificationReason: string | null;
   createdAt: Date;
+  updatedAt: Date;
   ownerEmail?: string | null;
 }
 
@@ -215,9 +217,34 @@ export interface CompanyResponse {
   industry: string | null;
   location: string | null;
   description: string | null;
+  logo_url: string | null;
   verification_status: VerificationStatus;
   verification_reason: string | null;
   created_at: string;
+  updated_at: string;
+}
+
+export interface CompanyLogoStorageUploadInput {
+  buffer: Buffer;
+  companyId: string;
+  originalName?: string;
+  mimeType?: string;
+}
+
+export interface CompanyLogoStorage {
+  uploadLogo(input: CompanyLogoStorageUploadInput): Promise<{ url: string }>;
+}
+
+export interface CompanyLogoUploadInput {
+  buffer: Buffer;
+  originalName?: string;
+  mimeType?: string;
+}
+
+export interface CompanyLogoResponse {
+  id: string;
+  logo_url: string;
+  updated_at: string;
 }
 
 export interface PaginationMeta {
@@ -398,6 +425,11 @@ export interface ProfilesRepository {
     id: string,
     input: { status: VerificationStatus; reason: string | null },
   ): Promise<CompanyRecord>;
+  updateCompanyLogo(
+    ownerUserId: string,
+    logoUrl: string,
+    updatedAt: Date,
+  ): Promise<CompanyRecord | null>;
   listCompanies(filter: {
     status?: VerificationStatus;
     page: number;

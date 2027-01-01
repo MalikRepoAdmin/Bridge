@@ -1,8 +1,10 @@
 import { Prisma, type DatabaseClient } from '@bridge/database';
 import type {
+  AdminUserListRecord,
   AdminUserRecord,
   AdminUserRepository,
 } from '@bridge/auth';
+import { AUDIT_ACTIONS } from '@bridge/core/audit';
 import type {
   JobModerationJobRecord,
   JobModerationRepository,
@@ -37,6 +39,187 @@ export function createPrismaAdminUserRepository(
     async findUserById(id) {
       const user = await getPrisma().user.findUnique({ where: { id } });
       return user ? toAdminUser(user) : null;
+    },
+
+    async listUsers(query) {
+      const prisma = getPrisma();
+      const where: Prisma.UserWhereInput = {
+        deletedAt: null,
+        role: query.role ?? { in: ['seeker', 'employer'] },
+        ...(query.status === 'active' ? { disabledAt: null } : {}),
+        ...(query.status === 'disabled' ? { disabledAt: { not: null } } : {}),
+        ...(query.q
+          ? {
+              OR: [
+                { email: { contains: query.q, mode: 'insensitive' } },
+                { seekerProfile: { fullName: { contains: query.q, mode: 'insensitive' } } },
+                { company: { name: { contains: query.q, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      };
+      const skip = (query.page - 1) * query.limit;
+      const [users, total] = await Promise.all([
+        prisma.user.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          skip,
+          take: query.limit,
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            createdAt: true,
+            disabledAt: true,
+            seekerProfile: { select: { id: true, fullName: true } },
+            company: { select: { id: true, name: true } },
+          },
+        }),
+        prisma.user.count({ where }),
+      ]);
+
+      if (users.length === 0) {
+        return { data: [], total };
+      }
+
+      const userIds = users.map((user) => user.id);
+      const companyIds = users
+        .map((user) => user.company?.id)
+        .filter((id): id is string => Boolean(id));
+      const seekerIds = users
+        .map((user) => user.seekerProfile?.id)
+        .filter((id): id is string => Boolean(id));
+
+      const [disabledAudits, auditMax, companyJobs, seekerApps] = await Promise.all([
+        prisma.auditLog.findMany({
+          where: {
+            action: AUDIT_ACTIONS.ADMIN_USER_DISABLED,
+            entity: 'users',
+            entityId: { in: userIds },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { entityId: true, metadata: true },
+        }),
+        prisma.auditLog.groupBy({
+          by: ['userId'],
+          where: { userId: { in: userIds } },
+          _max: { createdAt: true },
+        }),
+        companyIds.length > 0
+          ? prisma.job.findMany({
+              where: { companyId: { in: companyIds } },
+              select: {
+                companyId: true,
+                status: true,
+                riskAssessments: {
+                  orderBy: [{ computedAt: 'desc' }, { id: 'desc' }],
+                  take: 1,
+                  select: { riskLevel: true, riskScore: true },
+                },
+              },
+            })
+          : Promise.resolve([]),
+        seekerIds.length > 0
+          ? prisma.application.groupBy({
+              by: ['seekerId'],
+              where: { seekerId: { in: seekerIds } },
+              _count: { _all: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const disabledReasonByUser = new Map<string, string | null>();
+      for (const audit of disabledAudits) {
+        if (!audit.entityId || disabledReasonByUser.has(audit.entityId)) continue;
+        const metadata =
+          audit.metadata && typeof audit.metadata === 'object' && !Array.isArray(audit.metadata)
+            ? (audit.metadata as Record<string, unknown>)
+            : null;
+        disabledReasonByUser.set(
+          audit.entityId,
+          typeof metadata?.reason === 'string' ? metadata.reason : null,
+        );
+      }
+
+      const latestAuditByUser = new Map<string, Date>();
+      for (const row of auditMax) {
+        if (row.userId && row._max.createdAt) {
+          latestAuditByUser.set(row.userId, row._max.createdAt);
+        }
+      }
+
+      const companyStats = new Map<
+        string,
+        { openJobs: number; highRiskJobs: number; maxHighRiskScore: number | null }
+      >();
+      for (const job of companyJobs) {
+        const stats = companyStats.get(job.companyId) ?? {
+          openJobs: 0,
+          highRiskJobs: 0,
+          maxHighRiskScore: null,
+        };
+        if (job.status === 'open') stats.openJobs += 1;
+        const latestRisk = job.riskAssessments[0];
+        if (latestRisk?.riskLevel === 'high') {
+          stats.highRiskJobs += 1;
+          if (latestRisk.riskScore !== null && latestRisk.riskScore !== undefined) {
+            const numeric = Number(latestRisk.riskScore);
+            stats.maxHighRiskScore =
+              stats.maxHighRiskScore === null ? numeric : Math.max(stats.maxHighRiskScore, numeric);
+          }
+        }
+        companyStats.set(job.companyId, stats);
+      }
+
+      const applicationCountBySeeker = new Map<string, number>();
+      for (const row of seekerApps) {
+        applicationCountBySeeker.set(row.seekerId, row._count._all);
+      }
+
+      const data: AdminUserListRecord[] = users.map((user) => {
+        const role: 'seeker' | 'employer' = user.role === 'employer' ? 'employer' : 'seeker';
+        const fullName =
+          role === 'employer'
+            ? user.company?.name?.trim() || user.email
+            : user.seekerProfile?.fullName?.trim() || user.email;
+        const stats = user.company ? companyStats.get(user.company.id) : undefined;
+        const reportsCount = role === 'employer' ? (stats?.highRiskJobs ?? 0) : 0;
+
+        let lastActivitySummary: string | null;
+        if (role === 'employer') {
+          if (reportsCount > 0) {
+            lastActivitySummary =
+              stats?.maxHighRiskScore !== null && stats?.maxHighRiskScore !== undefined
+                ? `${reportsCount} lowongan dilaporkan indikasi ghost-job (skor risiko ${Math.round(stats.maxHighRiskScore)}/100)`
+                : `${reportsCount} lowongan dilaporkan indikasi ghost-job`;
+          } else if ((stats?.openJobs ?? 0) > 0) {
+            lastActivitySummary = `${stats?.openJobs ?? 0} lowongan aktif`;
+          } else {
+            lastActivitySummary = 'Belum ada lowongan aktif';
+          }
+        } else {
+          const appCount = user.seekerProfile
+            ? (applicationCountBySeeker.get(user.seekerProfile.id) ?? 0)
+            : 0;
+          lastActivitySummary =
+            appCount > 0 ? `${appCount} lamaran terkirim` : 'Belum ada lamaran terkirim';
+        }
+
+        return {
+          id: user.id,
+          email: user.email,
+          fullName,
+          role,
+          status: user.disabledAt ? 'disabled' : 'active',
+          disabledReason: user.disabledAt ? (disabledReasonByUser.get(user.id) ?? null) : null,
+          reportsCount,
+          lastActivitySummary,
+          createdAt: user.createdAt,
+          updatedAt: user.disabledAt ?? latestAuditByUser.get(user.id) ?? user.createdAt,
+        };
+      });
+
+      return { data, total };
     },
 
     async disableUser(id, disabledAt) {
@@ -105,7 +288,9 @@ interface PrismaModerationJobShape {
   updatedAt: Date;
   company: {
     ownerUserId: string;
+    name: string;
     verificationStatus: string;
+    logoUrl: string | null;
     owner?: { email: string } | null;
   };
   skills: PrismaModerationSkillShape[];
@@ -116,7 +301,9 @@ const moderationJobInclude = {
   company: {
     select: {
       ownerUserId: true,
+      name: true,
       verificationStatus: true,
+      logoUrl: true,
       owner: { select: { email: true } },
     },
   },
@@ -128,10 +315,12 @@ function toModerationJobRecord(row: PrismaModerationJobShape): JobModerationJobR
   return {
     id: row.id,
     companyId: row.companyId,
+    companyName: row.company.name,
     companyOwnerUserId: row.company.ownerUserId,
     companyOwnerEmail: row.company.owner?.email ?? null,
     companyVerificationStatus:
       row.company.verificationStatus as JobModerationJobRecord['companyVerificationStatus'],
+    companyLogoUrl: row.company.logoUrl ?? null,
     title: row.title,
     responsibilities: row.responsibilities,
     qualifications: row.qualifications,

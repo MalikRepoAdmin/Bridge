@@ -64,6 +64,7 @@ function toApplicationRecord(row: {
   seekerId: string;
   cvId: string;
   coverLetter: string | null;
+  expectedSalary: number | null;
   status: ApplicationStatus | string;
   appliedAt: Date;
 }): ApplicationRecord {
@@ -73,6 +74,7 @@ function toApplicationRecord(row: {
     seekerId: row.seekerId,
     cvId: row.cvId,
     coverLetter: row.coverLetter,
+    expectedSalary: row.expectedSalary ?? null,
     status: row.status as ApplicationStatus,
     appliedAt: row.appliedAt,
   };
@@ -150,6 +152,7 @@ function toCvRecord(row: {
   source: string;
   parseStatus: string;
   fileUrl: string | null;
+  fileName: string | null;
   parsedData: unknown | null;
   deletedAt: Date | null;
   createdAt: Date;
@@ -160,6 +163,7 @@ function toCvRecord(row: {
     source: row.source,
     parseStatus: row.parseStatus,
     fileUrl: row.fileUrl,
+    fileName: row.fileName ?? null,
     parsedData: row.parsedData ?? null,
     deletedAt: row.deletedAt,
     createdAt: row.createdAt,
@@ -298,6 +302,7 @@ export function createPrismaApplicationsRepository(
           source: true,
           parseStatus: true,
           fileUrl: true,
+          fileName: true,
           parsedData: true,
           deletedAt: true,
           createdAt: true,
@@ -316,6 +321,7 @@ export function createPrismaApplicationsRepository(
           source: true,
           parseStatus: true,
           fileUrl: true,
+          fileName: true,
           parsedData: true,
           deletedAt: true,
           createdAt: true,
@@ -354,6 +360,7 @@ export function createPrismaApplicationsRepository(
           seekerId: true,
           cvId: true,
           coverLetter: true,
+          expectedSalary: true,
           status: true,
           appliedAt: true,
         },
@@ -370,6 +377,7 @@ export function createPrismaApplicationsRepository(
               seekerId: input.seekerId,
               cvId: input.cvId,
               coverLetter: input.coverLetter,
+              expectedSalary: input.expectedSalary,
               status: 'submitted',
               appliedAt: input.appliedAt,
             },
@@ -379,6 +387,7 @@ export function createPrismaApplicationsRepository(
               seekerId: true,
               cvId: true,
               coverLetter: true,
+              expectedSalary: true,
               status: true,
               appliedAt: true,
             },
@@ -429,19 +438,50 @@ export function createPrismaApplicationsRepository(
           orderBy: [{ appliedAt: 'desc' }, { id: 'asc' }],
           skip,
           take: query.limit,
-          select: {
-            id: true,
-            jobId: true,
-            seekerId: true,
-            cvId: true,
-            coverLetter: true,
-            status: true,
-            appliedAt: true,
+          include: {
+            job: {
+              select: {
+                title: true,
+                location: true,
+                company: { select: { name: true } },
+              },
+            },
+            cv: { select: { fileName: true } },
+            history: { orderBy: [{ changedAt: 'desc' }, { id: 'desc' }] },
           },
         }),
         prisma.application.count({ where: { seekerId } }),
       ]);
-      return { data: rows.map(toApplicationRecord), total };
+      const jobIds = [...new Set(rows.map((row) => row.jobId))];
+      const matchRows =
+        jobIds.length > 0
+          ? await prisma.matchResult.findMany({
+              where: { seekerId, jobId: { in: jobIds } },
+              select: { jobId: true, totalScore: true },
+            })
+          : [];
+      const fitScoreByJob = new Map(
+        matchRows.map((row) => [row.jobId, Number(row.totalScore)]),
+      );
+      return {
+        data: rows.map((row) => ({
+          application: toApplicationRecord(row),
+          jobTitle: row.job.title,
+          companyName: row.job.company.name,
+          location: row.job.location,
+          cvFileName: row.cv.fileName ?? null,
+          fitScore: fitScoreByJob.get(row.jobId) ?? null,
+          history: row.history.map((item) => ({
+            id: item.id,
+            applicationId: item.applicationId,
+            status: item.status as ApplicationStatus,
+            changedBy: item.changedBy,
+            note: item.note,
+            changedAt: item.changedAt,
+          })),
+        })),
+        total,
+      };
     },
 
     async updateApplicationStatus(input) {

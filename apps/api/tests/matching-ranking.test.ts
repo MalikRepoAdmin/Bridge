@@ -561,3 +561,149 @@ describe('T-MAT-08 API peringkat, detail, perbandingan, dan rematch HR (FR-MAT-1
     expect(invalidId.status).toBe(422);
   });
 });
+
+describe('FE-BE-API-GAPS: ringkasan perusahaan pada rekomendasi & bookmark/dismiss lowongan', () => {
+  it('GET /me/recommendations menyertakan company_name, company_verified, company_logo_url, is_saved, is_dismissed', async () => {
+    const ctx = createMatchingApiTestContext();
+    const seeker = await seedMatchingSeeker(ctx, 'gaps.rec@example.com');
+    const owner = await seedMatchingEmployer(ctx, 'gaps.rec.hr@example.com');
+    const job = ctx.repo.seedJob(owner.user.id, {
+      title: 'Business Development Associate',
+      companyName: 'PT Nusantara Logistik Mandiri',
+      companyVerificationStatus: 'verified',
+      companyLogoUrl: 'https://cdn.bridge.id/companies/1/logo.webp',
+    });
+    ctx.repo.seedResult(
+      makeRankingResult(job.id, seeker.profile!.id, { totalScore: 84.5, coverage: 80 }),
+    );
+
+    const res = await request(ctx.app)
+      .get('/api/v1/me/recommendations')
+      .set('Cookie', seeker.auth.authedCookie);
+    expect(res.status).toBe(200);
+    expect(res.body.data[0]).toMatchObject({
+      job: {
+        id: job.id,
+        company_id: job.companyId,
+        company_name: 'PT Nusantara Logistik Mandiri',
+        company_verified: true,
+        company_logo_url: 'https://cdn.bridge.id/companies/1/logo.webp',
+      },
+      total_score: 84.5,
+      is_saved: false,
+      is_dismissed: false,
+    });
+
+    const unverifiedJob = ctx.repo.seedJob(owner.user.id, {
+      title: 'Admin Operasional',
+      companyName: 'CV Belum Verifikasi',
+      companyVerificationStatus: 'pending',
+      companyLogoUrl: null,
+    });
+    ctx.repo.seedResult(
+      makeRankingResult(unverifiedJob.id, seeker.profile!.id, { totalScore: 60 }),
+    );
+    const res2 = await request(ctx.app)
+      .get('/api/v1/me/recommendations')
+      .set('Cookie', seeker.auth.authedCookie);
+    const unverified = res2.body.data.find(
+      (item: { job: { id: string } }) => item.job.id === unverifiedJob.id,
+    );
+    expect(unverified.job).toMatchObject({
+      company_name: 'CV Belum Verifikasi',
+      company_verified: false,
+      company_logo_url: null,
+    });
+  });
+
+  it('POST/DELETE /me/saved-jobs/:jobId & /me/dismissed-jobs/:jobId tersinkron ke flag rekomendasi', async () => {
+    const ctx = createMatchingApiTestContext();
+    const seeker = await seedMatchingSeeker(ctx, 'gaps.save@example.com');
+    const owner = await seedMatchingEmployer(ctx, 'gaps.save.hr@example.com');
+    const job = ctx.repo.seedJob(owner.user.id, { title: 'Backend Engineer' });
+    const closedJob = ctx.repo.seedJob(owner.user.id, {
+      title: 'Closed Role',
+      status: 'closed',
+    });
+    ctx.repo.seedResult(makeRankingResult(job.id, seeker.profile!.id, { totalScore: 90 }));
+
+    const save = await request(ctx.app)
+      .post(`/api/v1/me/saved-jobs/${job.id}`)
+      .set('Cookie', seeker.auth.authedCookie)
+      .set('X-CSRF-Token', seeker.auth.csrf);
+    expect(save.status).toBe(200);
+    expect(save.body).toEqual({ job_id: job.id, is_saved: true });
+
+    const saveAgain = await request(ctx.app)
+      .post(`/api/v1/me/saved-jobs/${job.id}`)
+      .set('Cookie', seeker.auth.authedCookie)
+      .set('X-CSRF-Token', seeker.auth.csrf);
+    expect(saveAgain.status).toBe(200);
+    expect(saveAgain.body).toEqual({ job_id: job.id, is_saved: true });
+
+    const dismiss = await request(ctx.app)
+      .post(`/api/v1/me/dismissed-jobs/${job.id}`)
+      .set('Cookie', seeker.auth.authedCookie)
+      .set('X-CSRF-Token', seeker.auth.csrf);
+    expect(dismiss.status).toBe(200);
+    expect(dismiss.body).toEqual({ job_id: job.id, is_dismissed: true });
+
+    const rec = await request(ctx.app)
+      .get('/api/v1/me/recommendations')
+      .set('Cookie', seeker.auth.authedCookie);
+    expect(rec.body.data[0]).toMatchObject({ is_saved: true, is_dismissed: true });
+
+    const unsave = await request(ctx.app)
+      .delete(`/api/v1/me/saved-jobs/${job.id}`)
+      .set('Cookie', seeker.auth.authedCookie)
+      .set('X-CSRF-Token', seeker.auth.csrf);
+    expect(unsave.status).toBe(200);
+    expect(unsave.body).toEqual({ job_id: job.id, is_saved: false });
+
+    const undismiss = await request(ctx.app)
+      .delete(`/api/v1/me/dismissed-jobs/${job.id}`)
+      .set('Cookie', seeker.auth.authedCookie)
+      .set('X-CSRF-Token', seeker.auth.csrf);
+    expect(undismiss.status).toBe(200);
+    expect(undismiss.body).toEqual({ job_id: job.id, is_dismissed: false });
+
+    const recAfter = await request(ctx.app)
+      .get('/api/v1/me/recommendations')
+      .set('Cookie', seeker.auth.authedCookie);
+    expect(recAfter.body.data[0]).toMatchObject({ is_saved: false, is_dismissed: false });
+
+    const closed = await request(ctx.app)
+      .post(`/api/v1/me/saved-jobs/${closedJob.id}`)
+      .set('Cookie', seeker.auth.authedCookie)
+      .set('X-CSRF-Token', seeker.auth.csrf);
+    expect(closed.status).toBe(409);
+    expect(closed.body.error.details[0].code).toBe('JOB_NOT_OPEN');
+
+    const missing = await request(ctx.app)
+      .post('/api/v1/me/saved-jobs/00000000-0000-4000-8000-000000000000')
+      .set('Cookie', seeker.auth.authedCookie)
+      .set('X-CSRF-Token', seeker.auth.csrf);
+    expect(missing.status).toBe(404);
+
+    const invalidId = await request(ctx.app)
+      .post('/api/v1/me/saved-jobs/bukan-uuid')
+      .set('Cookie', seeker.auth.authedCookie)
+      .set('X-CSRF-Token', seeker.auth.csrf);
+    expect(invalidId.status).toBe(422);
+
+    const wrongRole = await request(ctx.app)
+      .post(`/api/v1/me/saved-jobs/${job.id}`)
+      .set('Cookie', owner.auth.authedCookie)
+      .set('X-CSRF-Token', owner.auth.csrf);
+    expect(wrongRole.status).toBe(403);
+
+    const noProfile = await seedMatchingSeeker(ctx, 'gaps.save.noprofile@example.com', {
+      withProfile: false,
+    });
+    const noProfileRes = await request(ctx.app)
+      .post(`/api/v1/me/saved-jobs/${job.id}`)
+      .set('Cookie', noProfile.auth.authedCookie)
+      .set('X-CSRF-Token', noProfile.auth.csrf);
+    expect(noProfileRes.status).toBe(404);
+  });
+});

@@ -49,6 +49,13 @@ export const SubmitApplicationRequestSchema = z
   .object({
     cv_id: uuidSchema,
     cover_letter: z.string().nullable().optional(),
+    expected_salary: z
+      .number()
+      .int('Ekspektasi gaji harus bilangan bulat')
+      .min(0, 'Ekspektasi gaji minimal 0')
+      .max(2147483647, 'Ekspektasi gaji terlalu besar')
+      .nullable()
+      .optional(),
     draft_id: uuidSchema.nullable().optional(),
     confirmed: z.literal(true),
   })

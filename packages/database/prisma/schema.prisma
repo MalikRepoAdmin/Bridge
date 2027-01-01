@@ -233,6 +233,8 @@ model SeekerProfile {
   matchResults      MatchResult[]
   matchFailures     MatchFailure[]
   applicationDrafts ApplicationDraft[]
+  savedJobs         SavedJob[]
+  dismissedJobs     DismissedJob[]
 
   @@index([isSearchable])
   @@map("seeker_profiles")
@@ -245,9 +247,11 @@ model Company {
   industry           String?            @db.VarChar(255)
   location           String?            @db.VarChar(255)
   description        String?
+  logoUrl            String?            @map("logo_url") @db.Text
   verificationStatus VerificationStatus @default(pending) @map("verification_status")
   verificationReason String?            @map("verification_reason")
   createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   owner              User               @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
   jobs               Job[]
@@ -337,6 +341,7 @@ model Cv {
   seekerId              String                       @map("seeker_id") @db.Uuid
   source                CvSource
   fileUrl               String?                      @map("file_url")
+  fileName              String?                      @map("file_name") @db.VarChar(255)
   parsedData            Json?                        @map("parsed_data") @db.JsonB
   parseStatus           ParseStatus                  @default(pending) @map("parse_status")
   embedding             Unsupported("vector(1536)")?
@@ -420,6 +425,8 @@ model Job {
   riskAssessments   JobRiskAssessment[]
   riskClarifications RiskClarification[]
   applicationDrafts ApplicationDraft[]
+  savedJobs         SavedJob[]
+  dismissedJobs     DismissedJob[]
 
   @@index([status, companyId])
   @@index([status, createdAt(sort: Desc)])
@@ -462,9 +469,10 @@ model Application {
   id          String            @id @default(uuid()) @db.Uuid
   jobId       String            @map("job_id") @db.Uuid
   seekerId    String            @map("seeker_id") @db.Uuid
-  cvId        String            @map("cv_id") @db.Uuid
-  coverLetter String?           @map("cover_letter")
-  status      ApplicationStatus @default(submitted)
+  cvId           String            @map("cv_id") @db.Uuid
+  coverLetter    String?           @map("cover_letter")
+  expectedSalary Int?              @map("expected_salary")
+  status         ApplicationStatus @default(submitted)
   appliedAt   DateTime          @default(now()) @map("applied_at") @db.Timestamptz(6)
 
   job     Job                        @relation(fields: [jobId], references: [id], onDelete: Restrict)
@@ -575,6 +583,36 @@ model MatchFailure {
   @@index([jobId, failedAt(sort: Desc)])
   @@index([seekerId])
   @@map("match_failures")
+}
+
+/// Lowongan yang disimpan (bookmark) pencari kerja untuk sinkronisasi lintas perangkat.
+model SavedJob {
+  seekerId  String   @map("seeker_id") @db.Uuid
+  jobId     String   @map("job_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  seeker SeekerProfile @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+  job    Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@id([seekerId, jobId])
+  @@index([seekerId, createdAt(sort: Desc)])
+  @@index([jobId])
+  @@map("saved_jobs")
+}
+
+/// Lowongan yang dilewati (dismissed) pencari kerja agar tersinkron lintas perangkat.
+model DismissedJob {
+  seekerId  String   @map("seeker_id") @db.Uuid
+  jobId     String   @map("job_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  seeker SeekerProfile @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+  job    Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@id([seekerId, jobId])
+  @@index([seekerId, createdAt(sort: Desc)])
+  @@index([jobId])
+  @@map("dismissed_jobs")
 }
 
 // ---------- Risiko Lowongan ----------
