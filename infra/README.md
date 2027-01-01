@@ -15,7 +15,7 @@ pnpm setup:dev
 pnpm dev:status
 ```
 
-`setup:dev` membangun dan menyalakan web (5173), API (3000), worker health (3001), backend AI lewat Nginx (8000), PostgreSQL 16 + pgvector, dan Redis. Perintah selesai setelah healthcheck yang tersedia lulus atau timeout 120 detik. Volume database lokal dibuat persisten. Menjalankannya ulang aman: Compose merekonsiliasi service yang sudah ada, bukan membuat stack duplikat.
+`setup:dev` membangun dan menyalakan web (5173), API (3000), worker health (3001), backend AI lewat Nginx (8001), PostgreSQL 16 + pgvector, dan Redis. Perintah selesai setelah healthcheck yang tersedia lulus atau timeout 120 detik. Volume database lokal dibuat persisten. Nginx AI dipetakan ke host `127.0.0.1:8001` agar tidak bentrok dengan proses yang sudah memakai port `8000`; antarservice Compose tetap menggunakan `ai-nginx:8080`. PostgreSQL container dipetakan ke host `127.0.0.1:5433` agar tidak bentrok dengan PostgreSQL lokal yang biasanya memakai port `5432`; antarservice Compose tetap menggunakan `postgres:5432`. Menjalankannya ulang aman: Compose merekonsiliasi service yang sudah ada, bukan membuat stack duplikat.
 
 Perintah operasional development:
 
