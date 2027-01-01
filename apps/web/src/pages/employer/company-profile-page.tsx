@@ -3,7 +3,17 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Archive, BadgeCheck, Clock, ShieldCheck, Upload } from "lucide-react";
+import {
+  AlertTriangle,
+  Archive,
+  BadgeCheck,
+  Clock,
+  Save,
+  ShieldCheck,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { z } from "zod";
 import {
@@ -20,14 +30,17 @@ import {
   Separator,
   Textarea,
 } from "@bridge/ui";
+import { HrCompanyIdentityChip } from "@/components/employer/hr-company-identity-chip";
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
 import {
   fetchCompanyProfile,
   submitCompanyVerificationApi,
   updateCompanyProfileApi,
 } from "@/lib/api/employer-api";
+import { deleteMyAccount } from "@/lib/api/seeker-api";
 import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore } from "@/mocks/mockStore";
+import { useAuthStore } from "@/stores/auth-store";
 
 const companySchema = z.object({
   name: z.string().trim().min(2, "Nama perusahaan minimal 2 karakter."),
@@ -85,6 +98,8 @@ function GoogleLogoSvg() {
 }
 
 export function EmployerCompanyProfilePage() {
+  const navigate = useNavigate();
+  const clearSession = useAuthStore((s) => s.clearSession);
   const mockCompany = useMockStore((s) => s.companyProfile);
   const updateCompanyProfile = useMockStore((s) => s.updateCompanyProfile);
   const setCompanyVerificationStatus = useMockStore((s) => s.setCompanyVerificationStatus);
@@ -99,6 +114,8 @@ export function EmployerCompanyProfilePage() {
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
 
   const {
     register,
@@ -149,24 +166,33 @@ export function EmployerCompanyProfilePage() {
     },
   });
 
+  const deleteAccountMutation = useMutation({
+    mutationFn: deleteMyAccount,
+    onSuccess: () => {
+      setDeleteDialogOpen(false);
+      setDeleteConfirmText("");
+      toast.success("Akun perusahaan dinonaktifkan (masa pemulihan 30 hari)", {
+        description:
+          "Akses akun telah dinonaktifkan. Seluruh data akan dihapus atau dianonimkan permanen setelah 30 hari.",
+      });
+      clearSession();
+      navigate("/login", { replace: true });
+    },
+    onError: () => {
+      toast.error("Gagal memproses penghapusan akun perusahaan");
+    },
+  });
+
+  const isVerified = company.verificationStatus === "verified";
+  const isPending = company.verificationStatus === "pending";
+
   const headerConfig = useMemo(
     () => ({
       title: "Profil Perusahaan",
       customCanvas: true,
-      rightSlot: (
-        <Button
-          type="submit"
-          form="employer-company-form"
-          variant="ai"
-          size="sm"
-          className="h-9 px-4 text-xs"
-          disabled={saveCompanyMutation.isPending}
-        >
-          {saveCompanyMutation.isPending ? "Menyimpan…" : "Simpan Perubahan"}
-        </Button>
-      ),
+      rightSlot: <HrCompanyIdentityChip />,
     }),
-    [saveCompanyMutation.isPending],
+    [],
   );
 
   useAppShellHeader(headerConfig);
@@ -207,9 +233,6 @@ export function EmployerCompanyProfilePage() {
     });
   }
 
-  const isVerified = company.verificationStatus === "verified";
-  const isPending = company.verificationStatus === "pending";
-
   return (
     <div className="w-full pt-1 pr-6 pb-6 pl-5 xl:pr-9">
       {/* Satu Kanvas Abu-Abu Penuh Berisi Kedua Kartu Putih */}
@@ -220,7 +243,9 @@ export function EmployerCompanyProfilePage() {
           transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           className="grid w-full grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,0.85fr)]"
         >
-          {/* KARTU KIRI — Detail Organisasi */}
+          {/* KOLOM KIRI — Detail Organisasi + Penghapusan Akun */}
+          <div className="flex min-w-0 flex-col gap-6">
+          {/* KARTU KIRI 1 — Detail Organisasi */}
           <section
             aria-label="Detail organisasi"
             className="flex flex-col gap-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs"
@@ -345,7 +370,63 @@ export function EmployerCompanyProfilePage() {
             <p className="text-xs text-muted-foreground">
               Satu akun perusahaan mengelola satu profil organisasi.
             </p>
+
+            {/* Tombol Simpan Perubahan di Pojok Kanan Bawah Form (Slate #0F172A) */}
+            <div className="mt-2 flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+              <Button
+                type="submit"
+                form="employer-company-form"
+                variant="default"
+                size="sm"
+                className="h-9 px-4 text-xs font-medium"
+                disabled={saveCompanyMutation.isPending}
+              >
+                <Save data-icon="inline-start" className="size-3.5" strokeWidth={1.5} />
+                {saveCompanyMutation.isPending ? "Menyimpan…" : "Simpan Perubahan"}
+              </Button>
+            </div>
           </section>
+
+          {/* KARTU KIRI 2 — Penghapusan Akun Perusahaan (FR-AUT-15, UC-24, NFR-PRV-04) */}
+          <section
+            aria-label="Penghapusan akun perusahaan"
+            className="flex flex-col gap-4 rounded-2xl border border-rose-200/80 bg-white p-6 shadow-xs"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <h2 className="text-base font-semibold text-slate-900">Penghapusan Akun</h2>
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Anda dapat menghapus akun perusahaan secara langsung tanpa memerlukan persetujuan
+                  admin. Setelah dikonfirmasi, akses akun langsung dinonaktifkan dan tersedia{" "}
+                  <strong className="font-semibold text-slate-900">
+                    masa pemulihan selama 30 hari
+                  </strong>{" "}
+                  sebelum seluruh data akun dan perusahaan dihapus atau dianonimkan secara permanen.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+              <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                <AlertTriangle className="size-3.5 shrink-0 text-rose-600" strokeWidth={1.5} aria-hidden />
+                Lowongan aktif akan otomatis ditutup saat akun dinonaktifkan.
+              </span>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                className="h-9 px-4 text-xs font-medium"
+                onClick={() => {
+                  setDeleteConfirmText("");
+                  setDeleteDialogOpen(true);
+                }}
+              >
+                <Trash2 data-icon="inline-start" className="size-3.5" strokeWidth={1.5} />
+                Hapus Akun Perusahaan
+              </Button>
+            </div>
+          </section>
+          </div>
 
           {/* KARTU KANAN — Status Verifikasi Perusahaan */}
           <aside
@@ -407,13 +488,13 @@ export function EmployerCompanyProfilePage() {
             {/* KPI 2 Kolom */}
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-0.5">
-                <span className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                <span className="font-sans text-2xl font-bold text-slate-900 tabular-nums">
                   {company.activeJobsCount}
                 </span>
                 <span className="text-xs text-text-secondary">Lowongan Aktif</span>
               </div>
               <div className="flex flex-col gap-0.5 border-l border-border pl-4">
-                <span className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                <span className="font-sans text-2xl font-bold text-slate-900 tabular-nums">
                   {company.totalApplicantsCount}
                 </span>
                 <span className="text-xs text-text-secondary">Total Pelamar</span>
@@ -491,7 +572,7 @@ export function EmployerCompanyProfilePage() {
               <Input
                 id="ver-nib"
                 placeholder="Contoh: 1234567890123"
-                className="font-mono text-sm tabular-nums"
+                className="font-sans text-sm tabular-nums"
                 aria-invalid={Boolean(verificationForm.formState.errors.nib)}
                 {...verificationForm.register("nib")}
               />
@@ -529,6 +610,65 @@ export function EmployerCompanyProfilePage() {
               disabled={submitVerificationMutation.isPending}
             >
               {submitVerificationMutation.isPending ? "Mengirim…" : "Kirim Pengajuan"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Konfirmasi Penghapusan Akun Perusahaan (FR-AUT-15, UC-24, NFR-PRV-04) */}
+      <Dialog
+        open={deleteDialogOpen}
+        onOpenChange={(open) => {
+          setDeleteDialogOpen(open);
+          if (!open) setDeleteConfirmText("");
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-rose-700">
+              <AlertTriangle className="size-5 shrink-0" strokeWidth={1.5} aria-hidden />
+              Konfirmasi Hapus Akun Perusahaan
+            </DialogTitle>
+            <DialogDescription>
+              Akses akun <strong>{company.name}</strong> akan langsung dinonaktifkan dan lowongan
+              aktif akan ditutup. Anda memiliki <strong>masa pemulihan selama 30 hari</strong>{" "}
+              sebelum seluruh data akun dan perusahaan dihapus atau dianonimkan secara permanen.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-2 py-1">
+            <Label htmlFor="confirm-delete-company" className="text-xs font-medium text-slate-700">
+              Ketik <strong className="font-bold text-slate-900">HAPUS</strong> untuk melanjutkan
+            </Label>
+            <Input
+              id="confirm-delete-company"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="HAPUS"
+              autoComplete="off"
+              className="h-9 text-sm"
+            />
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={deleteAccountMutation.isPending}
+              onClick={() => {
+                setDeleteDialogOpen(false);
+                setDeleteConfirmText("");
+              }}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleteConfirmText.trim() !== "HAPUS" || deleteAccountMutation.isPending}
+              onClick={() => deleteAccountMutation.mutate()}
+            >
+              {deleteAccountMutation.isPending ? "Memproses…" : "Ya, Hapus Akun"}
             </Button>
           </DialogFooter>
         </DialogContent>

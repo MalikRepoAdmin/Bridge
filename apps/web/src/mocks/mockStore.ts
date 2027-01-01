@@ -115,6 +115,23 @@ export interface MockApplication {
   history: MockApplicationHistoryItem[];
 }
 
+export interface MockCvExperienceItem {
+  id: string;
+  role: string;
+  organization: string;
+  period: string;
+  description: string;
+  hasCheckoutClaim?: boolean;
+}
+
+export interface MockCvCertificationItem {
+  id: string;
+  name: string;
+  issuer: string;
+  yearOrId: string;
+  isVerifiedMock?: boolean;
+}
+
 export interface MockCvData {
   id: string;
   fileName: string;
@@ -131,6 +148,8 @@ export interface MockCvData {
   internshipBullet1: string;
   internshipBullet2Claim: string;
   internshipBullet2Suffix: string;
+  experiences: MockCvExperienceItem[];
+  certifications: MockCvCertificationItem[];
   projectTitle: string;
   projectPeriod: string;
   projectDescription: string;
@@ -138,9 +157,13 @@ export interface MockCvData {
   certificationTitle: string;
   certificationIssuer: string;
   educationTitle: string;
+  educationInstitution: string;
+  educationDegree: string;
   educationPeriod: string;
+  gpa: number | null;
   skills: string[];
   cvSyncedAt: string | null;
+  isManualBlankDraft?: boolean;
 }
 
 export interface MockCvClaim {
@@ -384,6 +407,26 @@ const INITIAL_CV_DATA: MockCvData = {
     "Merancang endpoint checkout dan integrasi pembayaran menggunakan Node.js dan PostgreSQL.",
   internshipBullet2Claim: "Meningkatkan konversi checkout sebesar 40%",
   internshipBullet2Suffix: " pada alur mobile.",
+  experiences: [
+    {
+      id: "exp_init_1",
+      role: "Backend Developer Intern",
+      organization: "TokoKita E-Commerce",
+      period: "Jun 2025 – Des 2025",
+      description:
+        "Merancang endpoint checkout dan integrasi pembayaran menggunakan Node.js dan PostgreSQL.",
+      hasCheckoutClaim: true,
+    },
+  ],
+  certifications: [
+    {
+      id: "cert_init_1",
+      name: "Google Cloud Associate",
+      issuer: "Bangkit Academy",
+      yearOrId: "2026 · ID: GCP-2026-8841",
+      isVerifiedMock: true,
+    },
+  ],
   projectTitle: "REST API Marketplace — Proyek Mandiri",
   projectPeriod: "Jan 2026",
   projectDescription: "Membangun autentikasi JWT & katalog produk — ",
@@ -391,9 +434,22 @@ const INITIAL_CV_DATA: MockCvData = {
   certificationTitle: "Google Cloud Associate",
   certificationIssuer: "Bangkit Academy 2026 (ID Kredensial: GCP-2026-8841)",
   educationTitle: "S1 Teknik Informatika — Universitas Indonesia",
+  educationInstitution: "Universitas Indonesia",
+  educationDegree: "S1 Teknik Informatika",
   educationPeriod: "2022 – 2026",
-  skills: ["Node.js", "PostgreSQL", "Express", "TypeScript", "REST API", "Git", "React (dasar)"],
+  gpa: null,
+  skills: [
+    "Node.js",
+    "PostgreSQL",
+    "Express",
+    "TypeScript",
+    "REST API",
+    "Google Cloud Platform",
+    "Git",
+    "React (dasar)",
+  ],
   cvSyncedAt: null,
+  isManualBlankDraft: false,
 };
 
 const INITIAL_CV_CLAIMS: MockCvClaim[] = [
@@ -434,10 +490,10 @@ const INITIAL_CV_CLAIMS: MockCvClaim[] = [
 const INITIAL_EMPTY_FIELDS: MockEmptyField[] = [
   {
     id: "field_gpa",
-    label: "IPK / GPA",
+    label: "IPK (Indeks Prestasi Kumulatif)",
     description:
-      "Tidak ditemukan di berkas CV. Bidang kosong diperlakukan sebagai belum tersedia (null ≠ 0).",
-    placeholder: "Contoh: 3.78 / 4.00",
+      "Tidak ditemukan di berkas CV. Bidang yang belum terisi tidak dianggap nol oleh sistem pencocokan hingga Anda melengkapinya.",
+    placeholder: "3,75",
     value: null,
     dismissed: false,
   },
@@ -447,6 +503,36 @@ const INITIAL_EMPTY_FIELDS: MockEmptyField[] = [
     description:
       "Sering dibutuhkan pada posisi Backend Engineer, namun belum tercantum di CV Anda.",
     placeholder: "Contoh: Menengah — containerize API & docker-compose",
+    value: null,
+    dismissed: false,
+  },
+];
+
+const MANUAL_EMPTY_FIELDS: MockEmptyField[] = [
+  {
+    id: "field_gpa",
+    label: "IPK (Indeks Prestasi Kumulatif)",
+    description:
+      "Opsional, namun membantu memperkuat profil lulusan baru. Bidang yang belum terisi tidak dianggap nol.",
+    placeholder: "3,75",
+    value: null,
+    dismissed: false,
+  },
+  {
+    id: "field_summary",
+    label: "Ringkasan Profesional",
+    description:
+      "Ringkasan singkat membantu HR memahami fokus keahlian dan pengalaman Anda sejak awal.",
+    placeholder: "Contoh: Lulusan D4 TRPL dengan fokus pengembangan web dan layanan API.",
+    value: null,
+    dismissed: false,
+  },
+  {
+    id: "field_portfolio",
+    label: "Tautan LinkedIn / Portofolio",
+    description:
+      "Tautan publik mempermudah rekruter meninjau proyek dan rekam jejak profesional Anda.",
+    placeholder: "Contoh: linkedin.com/in/nama-anda",
     value: null,
     dismissed: false,
   },
@@ -701,7 +787,7 @@ export interface MockEmployerJobDraft {
 export const DEFAULT_JOB_CRITERIA: MockJobBuilderCriterion[] = [
   {
     id: "crit_1",
-    name: "Keterampilan Teknis (Node.js, PostgreSQL)",
+    name: "Keterampilan Utama",
     type: "skill",
     required: true,
     weight: 30,
@@ -715,7 +801,7 @@ export const DEFAULT_JOB_CRITERIA: MockJobBuilderCriterion[] = [
   },
   {
     id: "crit_3",
-    name: "Kemampuan Arsitektur & Cloud",
+    name: "Kemampuan Teknis / Perangkat",
     type: "technical",
     required: false,
     weight: 20,
@@ -1767,6 +1853,7 @@ interface MockStoreState {
 
   // CV & Claim Guard actions
   updateCvData: (partial: Partial<MockCvData>) => void;
+  startManualCvDraft: (mode: "blank" | "from_profile") => void;
   setCvSynced: (timestamp: string) => void;
   toggleIgnoreClaim: (claimId: string, ignored: boolean) => void;
   addProofLinkClaim: (title: string, url: string) => void;
@@ -3016,10 +3103,112 @@ export const useMockStore = create<MockStoreState>()(
           cvData: { ...state.cvData, ...partial },
           candidate: {
             ...state.candidate,
-            name: partial.fullName ?? state.candidate.name,
+            name:
+              partial.fullName && partial.fullName.trim().length > 0
+                ? partial.fullName
+                : state.candidate.name,
             cvFileName: partial.fileName ?? state.candidate.cvFileName,
           },
         })),
+
+      startManualCvDraft: (mode) =>
+        set((state) => {
+          const isBlank = mode === "blank";
+          const [eduDegreeFromProfile, eduInstFromProfile] = state.candidate.education
+            .split("—")
+            .map((s) => s.trim());
+
+          const nextCv: MockCvData = isBlank
+            ? {
+                id: `cv_manual_${Date.now()}`,
+                fileName: "Draf CV Manual (Tanpa Berkas)",
+                parseStatus: "success",
+                fullName: "",
+                headline: "",
+                email: "",
+                phone: "",
+                location: "",
+                linkedin: "",
+                summary: "",
+                internshipRole: "",
+                internshipPeriod: "",
+                internshipBullet1: "",
+                internshipBullet2Claim: "",
+                internshipBullet2Suffix: "",
+                experiences: [],
+                certifications: [],
+                projectTitle: "",
+                projectPeriod: "",
+                projectDescription: "",
+                projectProofLink: "",
+                certificationTitle: "",
+                certificationIssuer: "",
+                educationTitle: "",
+                educationInstitution: "",
+                educationDegree: "",
+                educationPeriod: "",
+                gpa: null,
+                skills: [],
+                cvSyncedAt: null,
+                isManualBlankDraft: true,
+              }
+            : {
+                ...state.cvData,
+                id: `cv_manual_${Date.now()}`,
+                fileName: "Draf CV Manual (Dari Profil)",
+                parseStatus: "success",
+                fullName: state.candidate.name,
+                headline: state.candidate.headline,
+                email: state.candidate.email,
+                location: state.candidate.location,
+                educationTitle: state.candidate.education,
+                educationDegree: eduDegreeFromProfile || state.cvData.educationDegree,
+                educationInstitution: eduInstFromProfile || state.cvData.educationInstitution,
+                experiences:
+                  state.cvData.experiences && state.cvData.experiences.length > 0
+                    ? state.cvData.experiences
+                    : INITIAL_CV_DATA.experiences,
+                certifications:
+                  state.cvData.certifications && state.cvData.certifications.length > 0
+                    ? state.cvData.certifications
+                    : INITIAL_CV_DATA.certifications,
+                isManualBlankDraft: true,
+                cvSyncedAt: null,
+              };
+
+          const hasManualDoc = state.cvDocuments.some((d) => d.id === "cv_draft_02");
+          const nextDocs: MockCvDocument[] = hasManualDoc
+            ? state.cvDocuments.map((d) =>
+                d.id === "cv_draft_02"
+                  ? {
+                      ...d,
+                      fileName: nextCv.fileName,
+                      updatedLabel: "Diperbarui baru saja",
+                    }
+                  : d,
+              )
+            : [
+                ...state.cvDocuments,
+                {
+                  id: "cv_draft_02",
+                  fileName: nextCv.fileName,
+                  status: "draft",
+                  updatedLabel: "Diperbarui baru saja",
+                  protectedByActiveApps: false,
+                },
+              ];
+
+          return {
+            cvData: nextCv,
+            cvDocuments: nextDocs,
+            cvClaims: isBlank ? [] : state.cvClaims.length > 0 ? state.cvClaims : INITIAL_CV_CLAIMS,
+            emptyFields: isBlank
+              ? MANUAL_EMPTY_FIELDS.map((f) => ({ ...f }))
+              : state.emptyFields.length > 0
+                ? state.emptyFields
+                : INITIAL_EMPTY_FIELDS.map((f) => ({ ...f })),
+          };
+        }),
 
       setCvSynced: (timestamp) =>
         set((state) => ({

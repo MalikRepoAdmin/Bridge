@@ -1,9 +1,7 @@
 import { useMemo, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { BadgeCheck, Check, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
+import { Check, Search, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import {
-  Badge,
   Button,
   Input,
   Select,
@@ -59,52 +57,50 @@ export function SeekerJobsPage() {
       title: "Lowongan",
       customCanvas: true,
       leftSlot: (
-        <>
-          <ChevronRight className="size-4 text-muted-foreground" strokeWidth={1.75} aria-hidden />
-          <div role="tablist" aria-label="Status lowongan" className="flex items-center gap-1.5">
-            {(
-              [
-                { id: "recommended" as const, label: "Rekomendasi", count: 0 },
-                { id: "saved" as const, label: "Disimpan", count: savedCount },
-                { id: "dismissed" as const, label: "Dilewati", count: dismissedCount },
-              ]
-            ).map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
-                    isActive
-                      ? "bg-foreground text-background"
-                      : "text-text-secondary hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  <span>{tab.label}</span>
-                  {tab.count > 0 ? (
-                    <span
-                      className={cn(
-                        "font-mono text-[11px] tabular-nums",
-                        isActive ? "text-slate-300" : "text-muted-foreground",
-                      )}
-                    >
-                      {tab.count}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </>
+        <div role="tablist" aria-label="Status lowongan" className="flex items-center gap-1.5">
+          {(
+            [
+              { id: "recommended" as const, label: "Rekomendasi", count: 0 },
+              { id: "saved" as const, label: "Disimpan", count: savedCount },
+              { id: "dismissed" as const, label: "Dilewati", count: dismissedCount },
+            ]
+          ).map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] leading-none font-medium whitespace-nowrap transition-colors",
+                  isActive
+                    ? "bg-[#0F172A] text-white"
+                    : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
+                )}
+              >
+                <span>{tab.label}</span>
+                {tab.count > 0 ? (
+                  <span
+                    className={cn(
+                      "font-sans text-[11px] tabular-nums",
+                      isActive ? "text-slate-300" : "text-muted-foreground",
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
       ),
       rightSlot: (
-        <Badge variant="success" className="hidden sm:inline-flex">
-          <BadgeCheck /> CV Aktif
-        </Badge>
+        <div className="hidden h-7 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 text-xs leading-none font-medium text-slate-700 sm:inline-flex">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden />
+          <span>CV Aktif</span>
+        </div>
       ),
     }),
     [activeTab, savedCount, dismissedCount],
@@ -289,7 +285,7 @@ export function SeekerJobsPage() {
               Hanya Risiko Rendah
             </button>
 
-            <span className="ml-auto hidden font-mono text-[11px] text-muted-foreground tabular-nums sm:inline">
+            <span className="ml-auto hidden font-sans text-[11px] text-muted-foreground tabular-nums sm:inline">
               {filteredJobs.length} lowongan
             </span>
           </div>
@@ -353,23 +349,14 @@ export function SeekerJobsPage() {
           className="hidden xl:sticky xl:top-[76px] xl:flex xl:h-[calc(100vh-92px)] xl:flex-col xl:border-0 xl:bg-card xl:px-4 xl:pt-1 xl:shadow-none"
         >
         {selectedJob ? (
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={selectedJob.id}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="flex min-h-0 flex-1 flex-col"
-            >
-              <RiskAuditPanel
-                job={selectedJob}
-                onDismiss={handleDismiss}
-                onRestore={handleRestore}
-                onToggleSave={handleToggleSave}
-              />
-            </motion.div>
-          </AnimatePresence>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <RiskAuditPanel
+              job={selectedJob}
+              onDismiss={handleDismiss}
+              onRestore={handleRestore}
+              onToggleSave={handleToggleSave}
+            />
+          </div>
         ) : (
           <div className="flex h-full items-center justify-center text-center text-xs text-muted-foreground">
             Pilih satu lowongan untuk melihat rincian audit risiko dan kecocokan skill.

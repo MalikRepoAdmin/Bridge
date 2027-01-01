@@ -161,10 +161,10 @@ export function AdminCompanyVerificationPage() {
                 if (nextList[0]) setSelectedId(nextList[0].id);
               }}
               className={cn(
-                "h-7 rounded-full px-3 text-xs font-medium transition-colors",
+                "inline-flex h-8 items-center justify-center rounded-full px-3 text-[13px] leading-none font-medium whitespace-nowrap transition-colors",
                 isActive
-                  ? "bg-slate-900 text-white"
-                  : "text-text-secondary hover:bg-slate-100 hover:text-foreground",
+                  ? "bg-[#0F172A] text-white"
+                  : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
               )}
             >
               {tab.label}
@@ -210,7 +210,7 @@ export function AdminCompanyVerificationPage() {
               <h2 className="text-sm font-semibold text-foreground">Antrean Pengajuan</h2>
               <span
                 className={cn(
-                  "font-mono text-xs font-medium tabular-nums",
+                  "font-sans text-xs font-medium tabular-nums",
                   activeTab === "pending"
                     ? "text-amber-700"
                     : activeTab === "verified"
@@ -232,7 +232,7 @@ export function AdminCompanyVerificationPage() {
                 Tidak ada pengajuan perusahaan pada tab ini.
               </div>
             ) : (
-              <div className="flex flex-col divide-y divide-slate-100">
+              <div className="space-y-1 p-2">
                 {visibleItems.map((item) => {
                   const isSelected = selectedCompany?.id === item.id;
                   return (
@@ -244,16 +244,22 @@ export function AdminCompanyVerificationPage() {
                         setNoteError(null);
                       }}
                       className={cn(
-                        "flex w-full flex-col gap-2 px-5 py-3.5 text-left transition-colors",
+                        "relative flex w-full cursor-pointer flex-col gap-2 rounded-xl border py-3 pr-3 pl-4 text-left transition-colors duration-150",
                         isSelected
-                          ? "border-l-2 border-l-[#1D4ED8] bg-blue-50/60"
-                          : "border-l-2 border-l-transparent hover:bg-slate-50/80",
+                          ? "border-blue-200/80 bg-blue-50/60 shadow-[0_1px_2px_rgba(29,78,216,0.05)]"
+                          : "border-transparent bg-transparent hover:border-slate-200/70 hover:bg-slate-50",
                       )}
                     >
+                      {isSelected ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-3 bottom-3 left-1.5 w-[3px] rounded-full bg-blue-600"
+                        />
+                      ) : null}
                       <span className="text-sm font-semibold text-foreground">{item.name}</span>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <VerificationStatusBadge status={item.status} />
-                        <span className="text-[11px] text-text-secondary">
+                        <span className="font-sans text-[11px] text-text-secondary tabular-nums">
                           {item.industry} • {item.submittedDateShort}
                         </span>
                       </div>

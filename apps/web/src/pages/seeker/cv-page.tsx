@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
   AlertTriangle,
@@ -11,12 +11,15 @@ import {
   Copy,
   ExternalLink,
   FilePenLine,
+  FilePlus2,
   Link2,
   Lock,
   Mail,
   Plus,
   RotateCcw,
+  Trash2,
   Upload,
+  UserCheck,
   X,
   XCircle,
 } from "lucide-react";
@@ -40,22 +43,32 @@ import { CvDocumentPreview } from "@/components/cv/cv-document-preview";
 import { CvUploadModal } from "@/components/cv/cv-upload-modal";
 import { EvidenceRequestModal } from "@/components/cv/evidence-request-modal";
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
+import { DecimalInput } from "@/components/ui/formatted-inputs";
 import {
   approveAndSyncCv,
   submitProofLink,
   updateProfileVisibility,
 } from "@/lib/api/cv-api";
-import { useMockStore } from "@/mocks/mockStore";
+import { formatDecimalId } from "@/lib/number-format";
+import {
+  useMockStore,
+  type MockCvCertificationItem,
+  type MockCvExperienceItem,
+} from "@/mocks/mockStore";
 
 type InspectorTab = "needs-evidence" | "empty-fields" | "verified" | "profile-data";
 
 const profileEditorSchema = z.object({
-  fullName: z.string().trim().min(2, "Nama lengkap minimal 2 karakter."),
-  headline: z.string().trim().min(2, "Headline wajib diisi."),
-  location: z.string().trim().min(2, "Lokasi wajib diisi."),
-  summary: z.string().trim().min(10, "Ringkasan minimal 10 karakter."),
-  internshipRole: z.string().trim().min(2, "Judul pengalaman wajib diisi."),
-  educationTitle: z.string().trim().min(2, "Pendidikan wajib diisi."),
+  fullName: z.string().trim(),
+  headline: z.string().trim(),
+  email: z.string().trim(),
+  phone: z.string().trim(),
+  location: z.string().trim(),
+  linkedin: z.string().trim(),
+  summary: z.string().trim(),
+  educationInstitution: z.string().trim(),
+  educationDegree: z.string().trim(),
+  educationPeriod: z.string().trim(),
 });
 
 type ProfileEditorValues = z.infer<typeof profileEditorSchema>;
@@ -77,6 +90,7 @@ export function SeekerCvPage() {
   const evidenceRequests = useMockStore((s) => s.evidenceRequests);
   const isDiscoverable = useMockStore((s) => s.isDiscoverable);
   const updateCvData = useMockStore((s) => s.updateCvData);
+  const startManualCvDraft = useMockStore((s) => s.startManualCvDraft);
   const toggleIgnoreClaim = useMockStore((s) => s.toggleIgnoreClaim);
   const fillEmptyField = useMockStore((s) => s.fillEmptyField);
   const dismissEmptyField = useMockStore((s) => s.dismissEmptyField);
@@ -86,21 +100,127 @@ export function SeekerCvPage() {
   const [evidenceModalClaimId, setEvidenceModalClaimId] = useState<string | null>(null);
   const [highlightedClaimId, setHighlightedClaimId] = useState<string | null>(null);
   const [fieldDrafts, setFieldDrafts] = useState<Record<string, string>>({});
+  const [gpaDraft, setGpaDraft] = useState<number | null>(cvData.gpa ?? null);
+  const [gpaError, setGpaError] = useState<string | null>(null);
   const [showAddProof, setShowAddProof] = useState(false);
   const [newSkill, setNewSkill] = useState("");
   const [syncing, setSyncing] = useState(false);
 
-  const unverifiedClaims = useMemo(
-    () => cvClaims.filter((c) => c.status === "UNVERIFIED_CLAIM"),
-    [cvClaims],
-  );
-  const verifiedClaims = useMemo(
-    () => cvClaims.filter((c) => c.status !== "UNVERIFIED_CLAIM"),
-    [cvClaims],
-  );
+  // Drag-resize panel kanan (desktop lg+)
+  const DEFAULT_PANEL_WIDTH = 456;
+  const MIN_PANEL_WIDTH = 456;
+  const studioRef = useRef<HTMLDivElement | null>(null);
+  const [inspectorWidth, setInspectorWidth] = useState(DEFAULT_PANEL_WIDTH);
+  const [isResizing, setIsResizing] = useState(false);
+
+  useEffect(() => {
+    if (!isResizing) return;
+
+    function handleMouseMove(e: MouseEvent) {
+      if (!studioRef.current) return;
+      const rect = studioRef.current.getBoundingClientRect();
+      const rawWidth = rect.right - e.clientX;
+      const maxWidth = Math.min(620, Math.floor(rect.width * 0.55));
+      const clamped = Math.max(MIN_PANEL_WIDTH, Math.min(maxWidth, rawWidth));
+      setInspectorWidth(clamped);
+    }
+
+    function handleMouseUp() {
+      setIsResizing(false);
+    }
+
+    document.body.classList.add("select-none");
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+
+    return () => {
+      document.body.classList.remove("select-none");
+      document.body.style.cursor = "";
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [isResizing]);
+
+  // Mode Buat CV Manual aktif jika pengguna membuka Buat CV Manual / Mulai dari Nol / tab Data Profil
+  const isManualMode = Boolean(cvData.isManualBlankDraft) || activeTab === "profile-data";
+
+  // Pisahkan data Claim Guard: Mode Manual tidak menampilkan klaim mock hasil ekstraksi PDF lama
+  const unverifiedClaims = useMemo(() => {
+    if (isManualMode) return [];
+    return cvClaims.filter((c) => c.status === "UNVERIFIED_CLAIM");
+  }, [cvClaims, isManualMode]);
+
+  const verifiedClaims = useMemo(() => {
+    if (isManualMode) {
+      return cvClaims.filter(
+        (c) => c.status !== "UNVERIFIED_CLAIM" && c.id.startsWith("clm_proof_"),
+      );
+    }
+    return cvClaims.filter((c) => c.status !== "UNVERIFIED_CLAIM");
+  }, [cvClaims, isManualMode]);
+
+  // Hitung status kelengkapan Bidang Kosong secara dinamis dari form CV
+  const resolvedEmptyFields = useMemo(() => {
+    const baseFields = isManualMode
+      ? [
+          {
+            id: "field_gpa",
+            label: "IPK (Indeks Prestasi Kumulatif)",
+            description:
+              "Opsional, namun membantu memperkuat profil lulusan baru. Bidang yang belum terisi tidak dianggap nol.",
+            placeholder: "3,75",
+            value: null as string | null,
+            dismissed: emptyFields.find((f) => f.id === "field_gpa")?.dismissed ?? false,
+          },
+          {
+            id: "field_summary",
+            label: "Ringkasan Profesional",
+            description:
+              "Ringkasan singkat membantu HR memahami fokus keahlian dan pengalaman Anda sejak awal.",
+            placeholder: "Contoh: Lulusan D4 TRPL dengan fokus pengembangan web dan layanan API.",
+            value: null as string | null,
+            dismissed: emptyFields.find((f) => f.id === "field_summary")?.dismissed ?? false,
+          },
+          {
+            id: "field_portfolio",
+            label: "Tautan LinkedIn / Portofolio",
+            description:
+              "Tautan publik mempermudah rekruter meninjau proyek dan rekam jejak profesional Anda.",
+            placeholder: "Contoh: linkedin.com/in/nama-anda",
+            value: null as string | null,
+            dismissed: emptyFields.find((f) => f.id === "field_portfolio")?.dismissed ?? false,
+          },
+        ]
+      : emptyFields;
+
+    return baseFields.map((field) => {
+      if (field.id === "field_gpa") {
+        const filledVal =
+          cvData.gpa !== null && cvData.gpa !== undefined
+            ? `${formatDecimalId(cvData.gpa, 2)} / 4,00`
+            : field.value;
+        return { ...field, value: filledVal };
+      }
+      if (field.id === "field_summary") {
+        return {
+          ...field,
+          value: cvData.summary.trim() ? cvData.summary.trim() : field.value,
+        };
+      }
+      if (field.id === "field_portfolio") {
+        return {
+          ...field,
+          value: cvData.linkedin.trim() ? cvData.linkedin.trim() : field.value,
+        };
+      }
+      return field;
+    });
+  }, [isManualMode, emptyFields, cvData.gpa, cvData.summary, cvData.linkedin]);
+
   const pendingEmptyFields = useMemo(
-    () => emptyFields.filter((f) => !f.value && !f.dismissed),
-    [emptyFields],
+    () => resolvedEmptyFields.filter((f) => !f.value && !f.dismissed),
+    [resolvedEmptyFields],
   );
 
   const checkoutClaim = useMemo(
@@ -121,10 +241,14 @@ export function SeekerCvPage() {
     defaultValues: {
       fullName: cvData.fullName,
       headline: cvData.headline,
+      email: cvData.email,
+      phone: cvData.phone,
       location: cvData.location,
+      linkedin: cvData.linkedin,
       summary: cvData.summary,
-      internshipRole: cvData.internshipRole,
-      educationTitle: cvData.educationTitle,
+      educationInstitution: cvData.educationInstitution ?? "",
+      educationDegree: cvData.educationDegree ?? "",
+      educationPeriod: cvData.educationPeriod,
     },
   });
 
@@ -137,28 +261,45 @@ export function SeekerCvPage() {
 
   // Sinkronkan form editor manual secara real-time ke pratinjau kertas CV sebelah kiri
   useEffect(() => {
+    const inst = watchedProfile.educationInstitution ?? cvData.educationInstitution ?? "";
+    const deg = watchedProfile.educationDegree ?? cvData.educationDegree ?? "";
+    const combinedEdu = [deg.trim(), inst.trim()].filter(Boolean).join(" — ");
+
     updateCvData({
       fullName: watchedProfile.fullName ?? cvData.fullName,
       headline: watchedProfile.headline ?? cvData.headline,
+      email: watchedProfile.email ?? cvData.email,
+      phone: watchedProfile.phone ?? cvData.phone,
       location: watchedProfile.location ?? cvData.location,
+      linkedin: watchedProfile.linkedin ?? cvData.linkedin,
       summary: watchedProfile.summary ?? cvData.summary,
-      internshipRole: watchedProfile.internshipRole ?? cvData.internshipRole,
-      educationTitle: watchedProfile.educationTitle ?? cvData.educationTitle,
+      educationInstitution: inst,
+      educationDegree: deg,
+      educationTitle: combinedEdu,
+      educationPeriod: watchedProfile.educationPeriod ?? cvData.educationPeriod,
     });
   }, [
     watchedProfile.fullName,
     watchedProfile.headline,
+    watchedProfile.email,
+    watchedProfile.phone,
     watchedProfile.location,
+    watchedProfile.linkedin,
     watchedProfile.summary,
-    watchedProfile.internshipRole,
-    watchedProfile.educationTitle,
+    watchedProfile.educationInstitution,
+    watchedProfile.educationDegree,
+    watchedProfile.educationPeriod,
     updateCvData,
     cvData.fullName,
     cvData.headline,
+    cvData.email,
+    cvData.phone,
     cvData.location,
+    cvData.linkedin,
     cvData.summary,
-    cvData.internshipRole,
-    cvData.educationTitle,
+    cvData.educationInstitution,
+    cvData.educationDegree,
+    cvData.educationPeriod,
   ]);
 
   async function handleVisibilityToggle(checked: boolean) {
@@ -172,8 +313,6 @@ export function SeekerCvPage() {
     }
   }
 
-  const isManualMode = activeTab === "profile-data";
-
   const headerConfig = useMemo(
     () => ({
       title: "CV & Claim Guard",
@@ -181,19 +320,31 @@ export function SeekerCvPage() {
       leftSlot: (
         <>
           {cvData.parseStatus === "pending" || cvData.parseStatus === "processing" ? (
-            <Badge variant="info">
+            <Badge
+              variant="info"
+              className="inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs leading-none font-medium"
+            >
               <Clock /> Memproses Ekstraksi…
             </Badge>
           ) : cvData.parseStatus === "failed" ? (
-            <Badge variant="destructive">
+            <Badge
+              variant="destructive"
+              className="inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs leading-none font-medium"
+            >
               <XCircle /> Ekstraksi Gagal
             </Badge>
           ) : isManualMode ? (
-            <Badge variant="info">
-              <FilePenLine /> CV Builder Manual
+            <Badge
+              variant="info"
+              className="inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs leading-none font-medium"
+            >
+              <FilePenLine /> Buat CV Manual
             </Badge>
           ) : (
-            <Badge variant="success">
+            <Badge
+              variant="success"
+              className="inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs leading-none font-medium"
+            >
               <BadgeCheck /> Ekstraksi CV Berhasil
             </Badge>
           )}
@@ -231,16 +382,23 @@ export function SeekerCvPage() {
             variant={isManualMode ? "default" : "secondary"}
             size="sm"
             className="hidden h-8 text-xs sm:inline-flex"
-            onClick={() =>
-              setActiveTab((prev) => (prev === "profile-data" ? "needs-evidence" : "profile-data"))
-            }
+            onClick={() => {
+              if (!cvData.isManualBlankDraft) {
+                updateCvData({ isManualBlankDraft: true });
+                setActiveTab("profile-data");
+              } else {
+                setActiveTab((prev) =>
+                  prev === "profile-data" ? "needs-evidence" : "profile-data",
+                );
+              }
+            }}
           >
-            CV Builder Manual
+            Buat CV Manual
           </Button>
         </div>
       ),
     }),
-    [cvData.parseStatus, isDiscoverable, isManualMode],
+    [cvData.parseStatus, cvData.isManualBlankDraft, isDiscoverable, isManualMode, updateCvData],
   );
 
   useAppShellHeader(headerConfig);
@@ -255,7 +413,7 @@ export function SeekerCvPage() {
     const trimmed = newSkill.trim();
     if (!trimmed) return;
     if (cvData.skills.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
-      toast.warning("Skill tersebut sudah ada di daftar");
+      toast.warning("Keahlian tersebut sudah ada di daftar");
       return;
     }
     updateCvData({ skills: [...cvData.skills, trimmed] });
@@ -264,6 +422,110 @@ export function SeekerCvPage() {
 
   function handleRemoveSkill(skill: string) {
     updateCvData({ skills: cvData.skills.filter((s) => s !== skill) });
+  }
+
+  function handleGpaLiveChange(val: number | null) {
+    setGpaDraft(val);
+    if (val === null) {
+      setGpaError(null);
+      updateCvData({ gpa: null });
+      return;
+    }
+    if (val < 0 || val > 4) {
+      setGpaError("IPK harus berada pada rentang 0,00 sampai 4,00.");
+      return;
+    }
+    setGpaError(null);
+    updateCvData({ gpa: val });
+  }
+
+  function handleStartManualFromScratch(mode: "blank" | "from_profile") {
+    startManualCvDraft(mode);
+    const updated = useMockStore.getState().cvData;
+    profileForm.reset({
+      fullName: updated.fullName,
+      headline: updated.headline,
+      email: updated.email,
+      phone: updated.phone,
+      location: updated.location,
+      linkedin: updated.linkedin,
+      summary: updated.summary,
+      educationInstitution: updated.educationInstitution ?? "",
+      educationDegree: updated.educationDegree ?? "",
+      educationPeriod: updated.educationPeriod,
+    });
+    setGpaDraft(updated.gpa ?? null);
+    setGpaError(null);
+    setActiveTab("profile-data");
+    toast.success(
+      mode === "blank"
+        ? "Draf CV manual baru siap diisi dari nol"
+        : "Draf CV manual diisi dari data profil",
+      {
+        description: "Setiap perubahan langsung tampil di pratinjau kertas A4 tanpa wajib unggah PDF.",
+      },
+    );
+  }
+
+  function handleAddExperience() {
+    const nextItem: MockCvExperienceItem = {
+      id: `exp_${Date.now()}`,
+      role: "",
+      organization: "",
+      period: "",
+      description: "",
+    };
+    updateCvData({
+      experiences: [...(cvData.experiences ?? []), nextItem],
+    });
+  }
+
+  function handleUpdateExperience(
+    id: string,
+    field: keyof Omit<MockCvExperienceItem, "id" | "hasCheckoutClaim">,
+    value: string,
+  ) {
+    updateCvData({
+      experiences: (cvData.experiences ?? []).map((item) =>
+        item.id === id ? { ...item, [field]: value } : item,
+      ),
+    });
+  }
+
+  function handleRemoveExperience(id: string) {
+    updateCvData({
+      experiences: (cvData.experiences ?? []).filter((item) => item.id !== id),
+    });
+  }
+
+  function handleAddCertification() {
+    const nextItem: MockCvCertificationItem = {
+      id: `cert_${Date.now()}`,
+      name: "",
+      issuer: "",
+      yearOrId: "",
+    };
+    updateCvData({
+      certifications: [...(cvData.certifications ?? []), nextItem],
+    });
+  }
+
+  function handleUpdateCertification(
+    id: string,
+    field: keyof Omit<MockCvCertificationItem, "id" | "isVerifiedMock">,
+    value: string,
+  ) {
+    updateCvData({
+      certifications: (cvData.certifications ?? []).map((item) =>
+        item.id === id ? { ...item, [field]: value } : item,
+      ),
+    });
+  }
+
+  function handleRemoveCertification(id: string) {
+    updateCvData({
+      certifications: (cvData.certifications ?? []).filter((item) => item.id !== id),
+    });
   }
 
   async function handleAddProofLink(values: ProofLinkValues) {
@@ -280,7 +542,7 @@ export function SeekerCvPage() {
   }
 
   function handleSaveDraft() {
-    toast.success("Draft ekstraksi CV disimpan", {
+    toast.success("Draf ekstraksi CV disimpan", {
       description: "Data belum disinkronkan ke profil utama hingga Anda menyetujuinya.",
     });
   }
@@ -310,89 +572,140 @@ export function SeekerCvPage() {
   }
 
   return (
-    <div className="w-full pt-1 pr-6 pb-6 pl-5 xl:pr-9">
-      {/* Layout 2 Kolom (Kiri: Pratinjau CV | Kanan: Inspektor Claim Guard lebih lega) */}
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(500px,0.95fr)]">
-        {/* Kolom Kiri — Panel Pratinjau Dokumen CV */}
+    <div className="w-full pt-2 pr-6 pb-4 pl-5 xl:pr-9">
+      {/* Wadah Docked Document Studio Terpadu (Kiri: Stage Kertas #F4F6F9 | Divider Drag-Resize | Kanan: Docked Inspector Putih) */}
+      <div
+        ref={studioRef}
+        className="flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs lg:h-[calc(100vh-96px)] lg:flex-row"
+      >
+        {/* Sisi Kiri — Stage Dokumen #F4F6F9 Khusus Kertas A4 */}
         <CvDocumentPreview
           cvData={cvData}
           checkoutClaim={checkoutClaim}
           checkoutEvidence={checkoutEvidence}
-          dockerFieldValue={emptyFields.find((f) => f.id === "field_docker")?.value}
+          dockerFieldValue={
+            fieldDrafts["field_docker"]?.trim() ||
+            emptyFields.find((f) => f.id === "field_docker")?.value
+          }
           highlightedClaimId={highlightedClaimId}
           onClickUnverifiedClaim={focusUnverifiedClaim}
           onClickVerifiedClaim={() => setActiveTab("verified")}
         />
 
-        {/* Kolom Kanan — Panel Inspektor Claim Guard & Review Ekstraksi */}
-        <section
+        {/* Handle Drag-Resize Garis Pemisah Panel Kanan (Desktop lg+) */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Ubah lebar panel inspektor"
+          onMouseDown={() => setIsResizing(true)}
+          className="group relative z-10 -ml-1 hidden w-2 shrink-0 cursor-col-resize items-center justify-center lg:flex"
+        >
+          <div
+            className={cn(
+              "h-full transition-colors",
+              isResizing
+                ? "w-0.5 bg-blue-500/80"
+                : "w-px bg-slate-200/80 group-hover:w-0.5 group-hover:bg-blue-500/70",
+            )}
+          />
+        </div>
+
+        {/* Sisi Kanan — Docked Full-Height White Inspector */}
+        <aside
           aria-label="Inspektor Claim Guard dan ekstraksi CV"
-          className="flex flex-col rounded-2xl border border-border/80 bg-card p-5"
+          style={{ "--inspector-width": `${inspectorWidth}px` } as CSSProperties}
+          className="flex w-full shrink-0 flex-col overflow-hidden border-t border-slate-200/80 bg-white lg:w-[var(--inspector-width)] lg:border-t-0"
         >
           <Tabs
             value={activeTab}
             onValueChange={(v) => setActiveTab(v as InspectorTab)}
-            className="w-full"
+            className="flex min-h-0 w-full flex-1 flex-col"
           >
-            <TabsList className="w-full gap-4 overflow-x-auto overflow-y-hidden whitespace-nowrap">
-              <TabsTrigger value="needs-evidence" className="shrink-0 text-xs sm:text-sm">
-                <span>Perlu Bukti</span>
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning-bg px-1.5 font-mono text-[11px] font-semibold text-warning-text tabular-nums">
-                  {unverifiedClaims.length}
-                </span>
-              </TabsTrigger>
+            {/* Header Tab Bar Menempel — Underline Tabs 1 baris tanpa horizontal scrollbar */}
+            <div className="shrink-0 border-b border-slate-200/80 bg-white px-3">
+              <TabsList className="flex h-auto w-full items-center gap-0.5 rounded-none border-0 bg-transparent p-0">
+                <TabsTrigger
+                  value="needs-evidence"
+                  className="relative inline-flex shrink-0 items-center gap-1.5 rounded-none border-0 bg-transparent px-2 py-3 text-xs font-medium whitespace-nowrap text-slate-500 shadow-none transition-colors hover:text-slate-800 data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:after:absolute data-[state=active]:after:inset-x-0 data-[state=active]:after:bottom-0 data-[state=active]:after:h-[2px] data-[state=active]:after:rounded-t-full data-[state=active]:after:bg-slate-900"
+                >
+                  <span>Perlu Bukti</span>
+                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-sans text-[10px] leading-none font-semibold text-amber-800 tabular-nums">
+                    {unverifiedClaims.length}
+                  </span>
+                </TabsTrigger>
 
-              <TabsTrigger value="empty-fields" className="shrink-0 text-xs sm:text-sm">
-                <span>Bidang Kosong</span>
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 font-mono text-[11px] font-semibold text-text-secondary tabular-nums">
-                  {pendingEmptyFields.length}
-                </span>
-              </TabsTrigger>
+                <TabsTrigger
+                  value="empty-fields"
+                  className="relative inline-flex shrink-0 items-center gap-1.5 rounded-none border-0 bg-transparent px-2 py-3 text-xs font-medium whitespace-nowrap text-slate-500 shadow-none transition-colors hover:text-slate-800 data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:after:absolute data-[state=active]:after:inset-x-0 data-[state=active]:after:bottom-0 data-[state=active]:after:h-[2px] data-[state=active]:after:rounded-t-full data-[state=active]:after:bg-slate-900"
+                >
+                  <span>Bidang Kosong</span>
+                  <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 font-sans text-[10px] leading-none font-semibold text-slate-700 tabular-nums">
+                    {pendingEmptyFields.length}
+                  </span>
+                </TabsTrigger>
 
-              <TabsTrigger value="verified" className="shrink-0 text-xs sm:text-sm">
-                <span>Terverifikasi</span>
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-success-bg px-1.5 font-mono text-[11px] font-semibold text-success-text tabular-nums">
-                  {verifiedClaims.length}
-                </span>
-              </TabsTrigger>
+                <TabsTrigger
+                  value="verified"
+                  className="relative inline-flex shrink-0 items-center gap-1.5 rounded-none border-0 bg-transparent px-2 py-3 text-xs font-medium whitespace-nowrap text-slate-500 shadow-none transition-colors hover:text-slate-800 data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:after:absolute data-[state=active]:after:inset-x-0 data-[state=active]:after:bottom-0 data-[state=active]:after:h-[2px] data-[state=active]:after:rounded-t-full data-[state=active]:after:bg-slate-900"
+                >
+                  <span>Terverifikasi</span>
+                  <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-sans text-[10px] leading-none font-semibold text-emerald-800 tabular-nums">
+                    {verifiedClaims.length}
+                  </span>
+                </TabsTrigger>
 
-              <TabsTrigger value="profile-data" className="shrink-0 text-xs sm:text-sm">
-                Data Profil
-              </TabsTrigger>
-            </TabsList>
+                <TabsTrigger
+                  value="profile-data"
+                  className="relative inline-flex shrink-0 items-center gap-1.5 rounded-none border-0 bg-transparent px-2 py-3 text-xs font-medium whitespace-nowrap text-slate-500 shadow-none transition-colors hover:text-slate-800 data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:after:absolute data-[state=active]:after:inset-x-0 data-[state=active]:after:bottom-0 data-[state=active]:after:h-[2px] data-[state=active]:after:rounded-t-full data-[state=active]:after:bg-slate-900"
+                >
+                  Data Profil
+                </TabsTrigger>
+              </TabsList>
+            </div>
 
-            {/* TAB 1: PERLU BUKTI */}
-            <TabsContent value="needs-evidence" className="flex flex-col gap-5 pt-4">
-              {unverifiedClaims.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 rounded-xl border border-success-border bg-success-bg/60 p-5 text-center">
-                  <BadgeCheck className="size-6 text-success-text" strokeWidth={1.5} aria-hidden />
-                  <p className="text-sm font-semibold text-foreground">
-                    Semua klaim utama telah didukung bukti
-                  </p>
-                  <p className="text-xs text-text-secondary">
-                    Tidak ada klaim tertahan saat ini. Anda siap menyetujui dan menyinkronkan CV.
-                  </p>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-3">
-                  {unverifiedClaims.map((claim) => {
-                    const req = claim.evidenceToken
-                      ? evidenceRequests[claim.evidenceToken]
-                      : undefined;
-                    const isWaitingRef = req?.status === "sent";
-                    const isDeclined = req?.status === "declined";
+            {/* Body Inspektor Scrollable */}
+            <div className="min-h-0 flex-1 overflow-y-auto p-5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 [&::-webkit-scrollbar-track]:bg-transparent">
 
-                    return (
-                      <div
-                        key={claim.id}
-                        className={cn(
-                          "flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-xs transition-colors",
-                          isWaitingRef
-                            ? "border-l-4 border-l-primary"
-                            : "border-l-4 border-l-amber-500",
-                          highlightedClaimId === claim.id && "ring-2 ring-amber-400/60",
-                        )}
-                      >
+                {/* TAB 1: PERLU BUKTI */}
+                <TabsContent value="needs-evidence" className="mt-0 flex flex-col gap-5">
+                  {unverifiedClaims.length === 0 ? (
+                    <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200/70 bg-slate-50/70 p-5 text-center">
+                      <BadgeCheck
+                        className="size-6 text-emerald-600"
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
+                      <p className="text-sm font-semibold text-slate-900">
+                        {isManualMode
+                          ? "Belum ada klaim yang memerlukan bukti"
+                          : "Semua klaim utama telah didukung bukti"}
+                      </p>
+                      <p className="text-xs leading-relaxed text-slate-600">
+                        {isManualMode
+                          ? "Jika Anda mencantumkan metrik atau angka pencapaian di CV, Claim Guard akan membantu menyiapkan tautan buktinya."
+                          : "Tidak ada klaim tertahan saat ini. Anda siap menyetujui dan menyinkronkan CV."}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      {unverifiedClaims.map((claim) => {
+                        const req = claim.evidenceToken
+                          ? evidenceRequests[claim.evidenceToken]
+                          : undefined;
+                        const isWaitingRef = req?.status === "sent";
+                        const isDeclined = req?.status === "declined";
+
+                        return (
+                          <div
+                            key={claim.id}
+                            className={cn(
+                              "flex flex-col gap-3 rounded-r-xl border-l-2 p-4 transition-colors",
+                              isWaitingRef
+                                ? "border-l-primary bg-blue-50/40"
+                                : "border-l-amber-500 bg-amber-50/40",
+                              highlightedClaimId === claim.id && "ring-2 ring-amber-400/60",
+                            )}
+                          >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           {isWaitingRef ? (
                             <Badge variant="info">
@@ -449,7 +762,9 @@ export function SeekerCvPage() {
                               onClick={() => setEvidenceModalClaimId(claim.id)}
                             >
                               <Mail data-icon="inline-start" strokeWidth={1.5} />
-                              {isWaitingRef ? "Buat Ulang Draft Request" : "Draft Evidence Request"}
+                              {isWaitingRef
+                                ? "Buat Ulang Draf Permintaan Bukti"
+                                : "Buat Draf Permintaan Bukti"}
                             </Button>
                             <Button
                               type="button"
@@ -492,7 +807,7 @@ export function SeekerCvPage() {
                               >
                                 <Link to={`/evidence/${req.token}`}>
                                   <ExternalLink data-icon="inline-start" strokeWidth={1.5} />
-                                  Buka Pratinjau /evidence
+                                  Buka Pratinjau Tautan Bukti
                                 </Link>
                               </Button>
                             </div>
@@ -508,61 +823,63 @@ export function SeekerCvPage() {
                 </div>
               )}
 
-              {/* Seksi Sudah Terverifikasi */}
-              <div className="flex flex-col gap-2.5">
-                <h3 className="text-xs font-semibold text-text-secondary">
-                  Sudah Terverifikasi ({verifiedClaims.length})
-                </h3>
-                <div className="flex flex-col gap-2">
-                  {verifiedClaims.map((claim) => {
-                    const isCred = claim.status === "VERIFIED_CREDENTIAL";
-                    return (
-                      <button
-                        key={claim.id}
-                        type="button"
-                        onClick={() => setActiveTab("verified")}
-                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-left transition-colors hover:border-border-strong hover:bg-background/60"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          {isCred ? (
-                            <BadgeCheck
-                              className="size-4 shrink-0 text-success-text"
-                              strokeWidth={1.5}
-                              aria-hidden
-                            />
-                          ) : (
-                            <Link2
-                              className="size-4 shrink-0 text-primary"
-                              strokeWidth={1.5}
-                              aria-hidden
-                            />
-                          )}
-                          <span className="text-sm leading-snug font-medium text-foreground">
-                            {claim.text}
-                          </span>
-                        </div>
+              {/* Seksi Sudah Terverifikasi — hanya tampil bila ada bukti terverifikasi */}
+              {verifiedClaims.length > 0 ? (
+                <div className="flex flex-col gap-1 border-t border-slate-100 pt-4">
+                  <h3 className="pb-1 font-sans text-xs font-semibold text-slate-700 tabular-nums">
+                    Sudah Terverifikasi ({verifiedClaims.length})
+                  </h3>
+                  <div className="divide-y divide-slate-100">
+                    {verifiedClaims.map((claim) => {
+                      const isCred = claim.status === "VERIFIED_CREDENTIAL";
+                      return (
+                        <button
+                          key={claim.id}
+                          type="button"
+                          onClick={() => setActiveTab("verified")}
+                          className="flex w-full items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-slate-50/80"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            {isCred ? (
+                              <BadgeCheck
+                                className="size-4 shrink-0 text-success-text"
+                                strokeWidth={1.5}
+                                aria-hidden
+                              />
+                            ) : (
+                              <Link2
+                                className="size-4 shrink-0 text-primary"
+                                strokeWidth={1.5}
+                                aria-hidden
+                              />
+                            )}
+                            <span className="text-sm leading-snug font-medium text-slate-900">
+                              {claim.text}
+                            </span>
+                          </div>
 
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <Badge variant={isCred ? "success" : "info"}>
-                            {isCred ? <BadgeCheck /> : <Link2 />}
-                            {isCred ? "Kredensial Terverifikasi" : "Tautan Bukti"}
-                          </Badge>
-                          <ChevronRight
-                            className="size-4 text-muted-foreground"
-                            strokeWidth={1.5}
-                            aria-hidden
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <Badge variant={isCred ? "success" : "info"}>
+                              {isCred ? <BadgeCheck strokeWidth={1.5} /> : <Link2 strokeWidth={1.5} />}
+                              {isCred ? "Kredensial Terverifikasi" : "Tautan Bukti"}
+                            </Badge>
+                            <ChevronRight
+                              className="size-4 text-slate-400"
+                              strokeWidth={1.5}
+                              aria-hidden
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              ) : null}
 
-              {/* Banner Bidang Kosong */}
+              {/* Banner Bidang Kosong — 1 Baris Sejajar */}
               {pendingEmptyFields.length > 0 ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background px-4 py-3 text-xs">
-                  <span className="text-text-secondary">
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs">
+                  <span className="min-w-0 truncate font-sans text-slate-600 tabular-nums">
                     {pendingEmptyFields.length} bidang kosong (
                     {pendingEmptyFields.map((f) => f.label.split(" / ")[0]).join(" & ")}) menunggu
                     dilengkapi
@@ -570,34 +887,47 @@ export function SeekerCvPage() {
                   <button
                     type="button"
                     onClick={() => setActiveTab("empty-fields")}
-                    className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                    className="inline-flex shrink-0 items-center gap-1 font-semibold whitespace-nowrap text-primary hover:underline"
                   >
-                    Buka tab <ArrowRight className="size-3.5" strokeWidth={1.75} aria-hidden />
+                    Buka tab <ArrowRight className="size-3.5" strokeWidth={1.5} aria-hidden />
                   </button>
                 </div>
               ) : null}
             </TabsContent>
 
             {/* TAB 2: BIDANG KOSONG */}
-            <TabsContent value="empty-fields" className="flex flex-col gap-3 pt-4">
-              <p className="text-xs leading-relaxed text-text-secondary">
-                Bidang yang tidak terdeteksi di CV ditandai sebagai{" "}
-                <span className="font-mono font-medium text-foreground">null ≠ 0</span> — tidak
-                dianggap nol oleh sistem pencocokan sampai Anda melengkapinya.
+            <TabsContent value="empty-fields" className="mt-0 flex flex-col gap-4">
+              <p className="rounded-xl bg-slate-50/80 px-4 py-3 text-xs leading-relaxed text-slate-600">
+                Bidang yang belum terisi tidak dianggap nol oleh sistem pencocokan hingga Anda
+                melengkapinya.
               </p>
 
-              {emptyFields.map((field) => {
+              {pendingEmptyFields.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-5 text-center">
+                  <BadgeCheck className="size-6 text-emerald-600" strokeWidth={1.5} aria-hidden />
+                  <p className="text-sm font-semibold text-slate-900">
+                    Semua bidang utama sudah lengkap
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Seluruh bidang penting pada CV Anda telah terisi dan siap disinkronkan.
+                  </p>
+                </div>
+              ) : null}
+
+              <div className="divide-y divide-slate-100">
+              {resolvedEmptyFields.map((field) => {
+                const isGpaField = field.id === "field_gpa";
                 const draftVal = fieldDrafts[field.id] ?? field.value ?? "";
                 const isCompleted = Boolean(field.value);
                 return (
                   <div
                     key={field.id}
-                    className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-4"
+                    className="flex flex-col gap-2.5 py-4 first:pt-1 last:pb-1"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <Label
                         htmlFor={`empty-${field.id}`}
-                        className="text-sm font-semibold text-foreground"
+                        className="text-xs font-medium text-slate-700"
                       >
                         {field.label}
                       </Label>
@@ -616,18 +946,33 @@ export function SeekerCvPage() {
                       )}
                     </div>
 
-                    <p className="text-xs text-text-secondary">{field.description}</p>
+                    <p className="text-xs text-slate-600">{field.description}</p>
 
                     <div className="flex flex-col gap-2 sm:flex-row">
-                      <Input
-                        id={`empty-${field.id}`}
-                        value={draftVal}
-                        onChange={(e) =>
-                          setFieldDrafts((prev) => ({ ...prev, [field.id]: e.target.value }))
-                        }
-                        placeholder={field.placeholder}
-                        className="h-9 text-sm"
-                      />
+                      {isGpaField ? (
+                        <DecimalInput
+                          id={`empty-${field.id}`}
+                          value={gpaDraft}
+                          onChange={handleGpaLiveChange}
+                          min={0}
+                          max={4}
+                          maxDecimals={2}
+                          placeholder="3,75"
+                          suffix="/ 4,00"
+                          aria-invalid={Boolean(gpaError)}
+                          className="flex-1 border-slate-200 bg-white"
+                        />
+                      ) : (
+                        <Input
+                          id={`empty-${field.id}`}
+                          value={draftVal}
+                          onChange={(e) =>
+                            setFieldDrafts((prev) => ({ ...prev, [field.id]: e.target.value }))
+                          }
+                          placeholder={field.placeholder}
+                          className="h-9 border-slate-200 bg-white text-sm"
+                        />
+                      )}
                       <div className="flex shrink-0 items-center gap-1.5">
                         <Button
                           type="button"
@@ -635,13 +980,35 @@ export function SeekerCvPage() {
                           variant="default"
                           className="h-9"
                           onClick={() => {
+                            if (isGpaField) {
+                              if (gpaDraft === null) {
+                                toast.warning("Isi nilai IPK terlebih dahulu");
+                                return;
+                              }
+                              if (gpaDraft < 0 || gpaDraft > 4) {
+                                setGpaError("IPK harus berada pada rentang 0,00 sampai 4,00.");
+                                return;
+                              }
+                              setGpaError(null);
+                              updateCvData({ gpa: gpaDraft });
+                              fillEmptyField(field.id, `${formatDecimalId(gpaDraft, 2)} / 4,00`);
+                              toast.success("IPK disimpan dan langsung tampil di pratinjau CV");
+                              return;
+                            }
                             const cleaned = draftVal.trim();
                             if (!cleaned) {
                               toast.warning("Isi nilai bidang terlebih dahulu");
                               return;
                             }
+                            if (field.id === "field_summary") {
+                              profileForm.setValue("summary", cleaned);
+                              updateCvData({ summary: cleaned });
+                            } else if (field.id === "field_portfolio") {
+                              profileForm.setValue("linkedin", cleaned);
+                              updateCvData({ linkedin: cleaned });
+                            }
                             fillEmptyField(field.id, cleaned);
-                            toast.success(`${field.label} disimpan`);
+                            toast.success(`${field.label} disimpan dan tampil di pratinjau CV`);
                           }}
                         >
                           Simpan Bidang
@@ -662,22 +1029,26 @@ export function SeekerCvPage() {
                         ) : null}
                       </div>
                     </div>
+                    {isGpaField && gpaError ? (
+                      <p className="text-xs text-destructive-text">{gpaError}</p>
+                    ) : null}
                   </div>
                 );
               })}
+              </div>
             </TabsContent>
 
             {/* TAB 3: TERVERIFIKASI */}
-            <TabsContent value="verified" className="flex flex-col gap-3 pt-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-text-secondary">
+            <TabsContent value="verified" className="mt-0 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2 pb-1">
+                <p className="text-xs text-slate-600">
                   Klaim dengan kredensial terverifikasi atau tautan bukti publik.
                 </p>
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
-                  className="h-8 text-xs"
+                  className="h-8 shrink-0 text-xs"
                   onClick={() => setShowAddProof((v) => !v)}
                 >
                   <Plus data-icon="inline-start" strokeWidth={1.5} />
@@ -688,34 +1059,44 @@ export function SeekerCvPage() {
               {showAddProof ? (
                 <form
                   onSubmit={proofForm.handleSubmit(handleAddProofLink)}
-                  className="flex flex-col gap-3 rounded-xl border border-primary-border bg-primary-soft/40 p-4"
+                  className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50/80 p-4"
                 >
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="proof-title">Judul Proyek / Bukti</Label>
+                  <div>
+                    <Label
+                      htmlFor="proof-title"
+                      className="mb-1.5 block text-xs font-medium text-slate-700"
+                    >
+                      Judul Proyek / Bukti
+                    </Label>
                     <Input
                       id="proof-title"
                       placeholder="Contoh: Layanan Pembayaran API"
-                      className="h-9 bg-card"
+                      className="h-9 border-slate-200 bg-white text-sm"
                       aria-invalid={Boolean(proofForm.formState.errors.title)}
                       {...proofForm.register("title")}
                     />
                     {proofForm.formState.errors.title ? (
-                      <p className="text-xs text-destructive-text">
+                      <p className="mt-1 text-xs text-destructive-text">
                         {proofForm.formState.errors.title.message}
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="proof-url">URL Bukti</Label>
+                  <div>
+                    <Label
+                      htmlFor="proof-url"
+                      className="mb-1.5 block text-xs font-medium text-slate-700"
+                    >
+                      URL Bukti
+                    </Label>
                     <Input
                       id="proof-url"
                       placeholder="https://github.com/deco-akbar/..."
-                      className="h-9 bg-card"
+                      className="h-9 border-slate-200 bg-white text-sm"
                       aria-invalid={Boolean(proofForm.formState.errors.url)}
                       {...proofForm.register("url")}
                     />
                     {proofForm.formState.errors.url ? (
-                      <p className="text-xs text-destructive-text">
+                      <p className="mt-1 text-xs text-destructive-text">
                         {proofForm.formState.errors.url.message}
                       </p>
                     ) : null}
@@ -729,118 +1110,550 @@ export function SeekerCvPage() {
                     >
                       Batal
                     </Button>
-                    <Button type="submit" size="sm" variant="ai">
+                    <Button type="submit" size="sm" variant="default">
                       Simpan Tautan
                     </Button>
                   </div>
                 </form>
               ) : null}
 
-              <div className="flex flex-col gap-2.5">
-                {verifiedClaims.map((claim) => {
-                  const isCred = claim.status === "VERIFIED_CREDENTIAL";
-                  return (
-                    <div
-                      key={claim.id}
-                      className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Badge variant={isCred ? "success" : "info"}>
-                          {isCred ? <BadgeCheck /> : <Link2 />}
-                          {isCred ? "Kredensial Terverifikasi" : "Tautan Bukti"}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">{claim.contextLabel}</span>
+              {verifiedClaims.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200/70 bg-slate-50/70 p-5 text-center">
+                  <Link2 className="size-6 text-slate-400" strokeWidth={1.5} aria-hidden />
+                  <p className="text-sm font-semibold text-slate-900">
+                    Belum ada bukti terverifikasi
+                  </p>
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    Tambahkan tautan portofolio, repositori, atau sertifikat publik melalui tombol{" "}
+                    <strong>Tambah Tautan Bukti</strong> di atas untuk memperkuat CV Anda.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {verifiedClaims.map((claim) => {
+                    const isCred = claim.status === "VERIFIED_CREDENTIAL";
+                    return (
+                      <div
+                        key={claim.id}
+                        className="flex flex-col gap-2 py-3.5 first:pt-1 last:pb-1"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <Badge variant={isCred ? "success" : "info"}>
+                            {isCred ? <BadgeCheck strokeWidth={1.5} /> : <Link2 strokeWidth={1.5} />}
+                            {isCred ? "Kredensial Terverifikasi" : "Tautan Bukti"}
+                          </Badge>
+                          <span className="text-xs text-slate-500">{claim.contextLabel}</span>
+                        </div>
+                        <h3 className="text-sm font-semibold text-slate-900">{claim.text}</h3>
+                        <p className="text-xs text-slate-600">{claim.source}</p>
+                        {claim.credentialId ? (
+                          <p className="font-sans text-xs text-slate-500 tabular-nums">
+                            ID Kredensial: {claim.credentialId}
+                          </p>
+                        ) : null}
+                        {claim.evidenceUrl ? (
+                          <a
+                            href={claim.evidenceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex w-fit items-center gap-1.5 font-sans text-xs font-medium text-primary hover:underline"
+                          >
+                            {claim.evidenceUrl}
+                            <ExternalLink className="size-3.5" strokeWidth={1.5} aria-hidden />
+                          </a>
+                        ) : null}
+                        {claim.verificationNote ? (
+                          <p className="rounded-lg border border-success-border bg-success-bg/50 px-3 py-2 text-xs text-success-text">
+                            Catatan referensi: &ldquo;{claim.verificationNote}&rdquo;
+                          </p>
+                        ) : null}
                       </div>
-                      <h3 className="text-sm font-semibold text-foreground">{claim.text}</h3>
-                      <p className="text-xs text-text-secondary">{claim.source}</p>
-                      {claim.credentialId ? (
-                        <p className="font-mono text-xs text-muted-foreground">
-                          ID Kredensial: {claim.credentialId}
-                        </p>
-                      ) : null}
-                      {claim.evidenceUrl ? (
-                        <a
-                          href={claim.evidenceUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex w-fit items-center gap-1.5 font-mono text-xs font-medium text-primary hover:underline"
-                        >
-                          {claim.evidenceUrl}
-                          <ExternalLink className="size-3.5" strokeWidth={1.5} aria-hidden />
-                        </a>
-                      ) : null}
-                      {claim.verificationNote ? (
-                        <p className="rounded-lg border border-success-border bg-success-bg/50 px-3 py-2 text-xs text-success-text">
-                          Catatan referensi: &ldquo;{claim.verificationNote}&rdquo;
-                        </p>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </TabsContent>
 
-            {/* TAB 4: DATA PROFIL (CV BUILDER MANUAL) */}
-            <TabsContent value="profile-data" className="flex flex-col gap-4 pt-4">
-              <p className="text-xs text-text-secondary">
-                Sunting hasil ekstraksi secara manual. Setiap perubahan langsung tampil pada
-                pratinjau kertas CV di sebelah kiri.
-              </p>
+            {/* TAB 4: DATA PROFIL (BUAT CV MANUAL — BISA DARI NOL TANPA UNGGAH PDF) */}
+            <TabsContent value="profile-data" className="mt-0 flex flex-col gap-4">
+              <div className="flex flex-col gap-2.5 rounded-xl border border-slate-200/70 bg-slate-50/80 p-3.5">
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Sunting CV secara manual atau mulai draf baru dari nol tanpa wajib mengunggah
+                  berkas PDF. Setiap perubahan langsung tampil di kertas A4 sebelah kiri.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 bg-white text-xs"
+                    onClick={() => handleStartManualFromScratch("blank")}
+                  >
+                    <FilePlus2 data-icon="inline-start" strokeWidth={1.5} />
+                    Mulai dari Nol
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 bg-white text-xs"
+                    onClick={() => handleStartManualFromScratch("from_profile")}
+                  >
+                    <UserCheck data-icon="inline-start" strokeWidth={1.5} />
+                    Isi dari Profil
+                  </Button>
+                </div>
+              </div>
 
               <form className="flex flex-col gap-3.5" onSubmit={(e) => e.preventDefault()}>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="cv-fullname">Nama Lengkap</Label>
-                    <Input id="cv-fullname" {...profileForm.register("fullName")} />
+                {/* Seksi 1: Identitas & Kontak */}
+                <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+                  <span className="text-xs font-semibold text-slate-900">
+                    Identitas &amp; Kontak
+                  </span>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label
+                        htmlFor="cv-fullname"
+                        className="mb-1.5 block text-xs font-medium text-slate-700"
+                      >
+                        Nama Lengkap
+                      </Label>
+                      <Input
+                        id="cv-fullname"
+                        placeholder="Contoh: Deco Akbar"
+                        className="h-9 border-slate-200 bg-white text-sm"
+                        {...profileForm.register("fullName")}
+                      />
+                    </div>
+                    <div>
+                      <Label
+                        htmlFor="cv-location"
+                        className="mb-1.5 block text-xs font-medium text-slate-700"
+                      >
+                        Lokasi
+                      </Label>
+                      <Input
+                        id="cv-location"
+                        placeholder="Contoh: Jakarta Selatan"
+                        className="h-9 border-slate-200 bg-white text-sm"
+                        {...profileForm.register("location")}
+                      />
+                    </div>
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="cv-location">Lokasi</Label>
-                    <Input id="cv-location" {...profileForm.register("location")} />
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label
+                        htmlFor="cv-email"
+                        className="mb-1.5 block text-xs font-medium text-slate-700"
+                      >
+                        Email
+                      </Label>
+                      <Input
+                        id="cv-email"
+                        type="email"
+                        placeholder="Contoh: nama@email.com"
+                        className="h-9 border-slate-200 bg-white text-sm"
+                        {...profileForm.register("email")}
+                      />
+                    </div>
+                    <div>
+                      <Label
+                        htmlFor="cv-phone"
+                        className="mb-1.5 block text-xs font-medium text-slate-700"
+                      >
+                        No. Telepon (Opsional)
+                      </Label>
+                      <Input
+                        id="cv-phone"
+                        type="tel"
+                        placeholder="Contoh: +62 812-3456-7890"
+                        className="h-9 border-slate-200 bg-white font-sans text-sm tabular-nums"
+                        {...profileForm.register("phone")}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label
+                      htmlFor="cv-linkedin"
+                      className="mb-1.5 block text-xs font-medium text-slate-700"
+                    >
+                      Tautan LinkedIn / Portofolio (Opsional)
+                    </Label>
+                    <Input
+                      id="cv-linkedin"
+                      placeholder="Contoh: linkedin.com/in/nama-anda"
+                      className="h-9 border-slate-200 bg-white text-sm"
+                      {...profileForm.register("linkedin")}
+                    />
+                  </div>
+
+                  <div>
+                    <Label
+                      htmlFor="cv-headline"
+                      className="mb-1.5 block text-xs font-medium text-slate-700"
+                    >
+                      Judul Profil
+                    </Label>
+                    <Input
+                      id="cv-headline"
+                      placeholder="Contoh: Lulusan Baru Teknik Informatika • Backend Engineer"
+                      className="h-9 border-slate-200 bg-white text-sm"
+                      {...profileForm.register("headline")}
+                    />
+                  </div>
+
+                  <div>
+                    <Label
+                      htmlFor="cv-summary"
+                      className="mb-1.5 block text-xs font-medium text-slate-700"
+                    >
+                      Ringkasan Profesional
+                    </Label>
+                    <Textarea
+                      id="cv-summary"
+                      rows={3}
+                      placeholder="Tulis ringkasan singkat pengalaman dan bidang keahlian utama Anda…"
+                      className="resize-none border-slate-200 bg-white px-3 py-2 text-sm leading-relaxed"
+                      {...profileForm.register("summary")}
+                    />
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="cv-headline">Headline</Label>
-                  <Input id="cv-headline" {...profileForm.register("headline")} />
+                {/* Pengalaman Terstruktur (experiences[] seragam siap payload API) */}
+                <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-900">Pengalaman</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={handleAddExperience}
+                    >
+                      <Plus data-icon="inline-start" strokeWidth={1.5} />
+                      Tambah Pengalaman
+                    </Button>
+                  </div>
+
+                  {(cvData.experiences ?? []).length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-slate-200 bg-white px-3 py-3 text-center text-xs text-slate-500">
+                      Belum ada pengalaman. Klik <strong>Tambah Pengalaman</strong> untuk mulai
+                      mengisi.
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      {(cvData.experiences ?? []).map((exp, idx) => (
+                        <div
+                          key={exp.id}
+                          className="flex flex-col gap-2.5 rounded-lg border border-slate-200/80 bg-white p-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-sans text-[11px] font-semibold text-slate-700 tabular-nums">
+                              Pengalaman #{idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveExperience(exp.id)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-destructive-text"
+                            >
+                              <Trash2 className="size-3" strokeWidth={1.5} aria-hidden />
+                              Hapus
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <div>
+                              <Label
+                                htmlFor={`exp-role-${exp.id}`}
+                                className="mb-1 block text-xs font-medium text-slate-700"
+                              >
+                                Posisi
+                              </Label>
+                              <Input
+                                id={`exp-role-${exp.id}`}
+                                value={exp.role}
+                                onChange={(e) =>
+                                  handleUpdateExperience(exp.id, "role", e.target.value)
+                                }
+                                placeholder="Backend Developer Intern"
+                                className="h-9 border-slate-200 bg-white text-sm"
+                              />
+                            </div>
+                            <div>
+                              <Label
+                                htmlFor={`exp-org-${exp.id}`}
+                                className="mb-1 block text-xs font-medium text-slate-700"
+                              >
+                                Perusahaan / Organisasi
+                              </Label>
+                              <Input
+                                id={`exp-org-${exp.id}`}
+                                value={exp.organization}
+                                onChange={(e) =>
+                                  handleUpdateExperience(exp.id, "organization", e.target.value)
+                                }
+                                placeholder="TokoKita E-Commerce"
+                                className="h-9 border-slate-200 bg-white text-sm"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <Label
+                              htmlFor={`exp-period-${exp.id}`}
+                              className="mb-1 block text-xs font-medium text-slate-700"
+                            >
+                              Periode
+                            </Label>
+                            <Input
+                              id={`exp-period-${exp.id}`}
+                              value={exp.period}
+                              onChange={(e) =>
+                                handleUpdateExperience(exp.id, "period", e.target.value)
+                              }
+                              placeholder="Jun 2025 – Des 2025"
+                              className="h-9 border-slate-200 bg-white font-sans text-sm tabular-nums"
+                            />
+                          </div>
+
+                          <div>
+                            <Label
+                              htmlFor={`exp-desc-${exp.id}`}
+                              className="mb-1 block text-xs font-medium text-slate-700"
+                            >
+                              Deskripsi Tanggung Jawab
+                            </Label>
+                            <Textarea
+                              id={`exp-desc-${exp.id}`}
+                              rows={2}
+                              value={exp.description}
+                              onChange={(e) =>
+                                handleUpdateExperience(exp.id, "description", e.target.value)
+                              }
+                              placeholder="Tulis tanggung jawab atau pencapaian utama (pisahkan baris baru untuk poin)…"
+                              className="resize-none border-slate-200 bg-white px-3 py-2 text-sm leading-relaxed"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="cv-summary">Ringkasan</Label>
-                  <Textarea id="cv-summary" rows={3} {...profileForm.register("summary")} />
+                {/* Pendidikan Terstruktur (Institusi, Gelar/Jurusan, Periode, IPK) */}
+                <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+                  <span className="text-xs font-semibold text-slate-900">Pendidikan</span>
+
+                  <div>
+                    <Label
+                      htmlFor="cv-edu-inst"
+                      className="mb-1.5 block text-xs font-medium text-slate-700"
+                    >
+                      Institusi
+                    </Label>
+                    <Input
+                      id="cv-edu-inst"
+                      placeholder="Politeknik Negeri Madiun"
+                      className="h-9 border-slate-200 bg-white text-sm"
+                      {...profileForm.register("educationInstitution")}
+                    />
+                  </div>
+
+                  <div>
+                    <Label
+                      htmlFor="cv-edu-degree"
+                      className="mb-1.5 block text-xs font-medium text-slate-700"
+                    >
+                      Gelar / Jurusan
+                    </Label>
+                    <Input
+                      id="cv-edu-degree"
+                      placeholder="D4 Teknologi Rekayasa Perangkat Lunak"
+                      className="h-9 border-slate-200 bg-white text-sm"
+                      {...profileForm.register("educationDegree")}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label
+                        htmlFor="cv-edu-period"
+                        className="mb-1.5 block text-xs font-medium text-slate-700"
+                      >
+                        Periode
+                      </Label>
+                      <Input
+                        id="cv-edu-period"
+                        placeholder="2022 – 2026"
+                        className="h-9 border-slate-200 bg-white font-sans text-sm tabular-nums"
+                        {...profileForm.register("educationPeriod")}
+                      />
+                    </div>
+                    <div>
+                      <Label
+                        htmlFor="cv-gpa"
+                        className="mb-1.5 block text-xs font-medium text-slate-700"
+                      >
+                        IPK (Opsional · 0,00 – 4,00)
+                      </Label>
+                      <DecimalInput
+                        id="cv-gpa"
+                        value={gpaDraft}
+                        onChange={(val) => {
+                          handleGpaLiveChange(val);
+                          if (val !== null && val >= 0 && val <= 4) {
+                            fillEmptyField("field_gpa", `${formatDecimalId(val, 2)} / 4,00`);
+                          }
+                        }}
+                        min={0}
+                        max={4}
+                        maxDecimals={2}
+                        placeholder="3,75"
+                        suffix="/ 4,00"
+                        aria-invalid={Boolean(gpaError)}
+                        className="border-slate-200 bg-white"
+                      />
+                    </div>
+                  </div>
+                  {gpaError ? (
+                    <p className="text-xs text-destructive-text">{gpaError}</p>
+                  ) : null}
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="cv-exp">Pengalaman Utama</Label>
-                  <Input id="cv-exp" {...profileForm.register("internshipRole")} />
+                {/* Seksi 4: Sertifikasi (Opsional) */}
+                <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-900">
+                      Sertifikasi (Opsional)
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-7 bg-white px-2.5 text-xs"
+                      onClick={handleAddCertification}
+                    >
+                      <Plus data-icon="inline-start" strokeWidth={1.5} />
+                      Tambah Sertifikasi
+                    </Button>
+                  </div>
+
+                  {(cvData.certifications ?? []).length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-slate-200 bg-white px-3 py-3 text-center text-xs text-slate-500">
+                      Belum ada sertifikasi. Bagian ini opsional dan hanya tampil di CV bila diisi.
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      {(cvData.certifications ?? []).map((cert, idx) => (
+                        <div
+                          key={cert.id}
+                          className="flex flex-col gap-2.5 rounded-lg border border-slate-200/80 bg-white p-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-sans text-[11px] font-semibold text-slate-700 tabular-nums">
+                              Sertifikasi #{idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCertification(cert.id)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-destructive-text"
+                            >
+                              <Trash2 className="size-3" strokeWidth={1.5} aria-hidden />
+                              Hapus
+                            </button>
+                          </div>
+
+                          <div>
+                            <Label
+                              htmlFor={`cert-name-${cert.id}`}
+                              className="mb-1 block text-xs font-medium text-slate-700"
+                            >
+                              Nama Sertifikasi
+                            </Label>
+                            <Input
+                              id={`cert-name-${cert.id}`}
+                              value={cert.name}
+                              onChange={(e) =>
+                                handleUpdateCertification(cert.id, "name", e.target.value)
+                              }
+                              placeholder="Contoh: Google Cloud Associate"
+                              className="h-9 border-slate-200 bg-white text-sm"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <div>
+                              <Label
+                                htmlFor={`cert-issuer-${cert.id}`}
+                                className="mb-1 block text-xs font-medium text-slate-700"
+                              >
+                                Penerbit
+                              </Label>
+                              <Input
+                                id={`cert-issuer-${cert.id}`}
+                                value={cert.issuer}
+                                onChange={(e) =>
+                                  handleUpdateCertification(cert.id, "issuer", e.target.value)
+                                }
+                                placeholder="Contoh: Bangkit Academy"
+                                className="h-9 border-slate-200 bg-white text-sm"
+                              />
+                            </div>
+                            <div>
+                              <Label
+                                htmlFor={`cert-year-${cert.id}`}
+                                className="mb-1 block text-xs font-medium text-slate-700"
+                              >
+                                Tahun / ID Kredensial
+                              </Label>
+                              <Input
+                                id={`cert-year-${cert.id}`}
+                                value={cert.yearOrId}
+                                onChange={(e) =>
+                                  handleUpdateCertification(cert.id, "yearOrId", e.target.value)
+                                }
+                                placeholder="Contoh: 2026 · GCP-8841"
+                                className="h-9 border-slate-200 bg-white font-sans text-sm tabular-nums"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="cv-edu">Pendidikan</Label>
-                  <Input id="cv-edu" {...profileForm.register("educationTitle")} />
-                </div>
-
-                {/* Skill Chips */}
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="cv-new-skill">Keahlian Teknis</Label>
+                {/* Seksi 5: Keahlian */}
+                <div className="flex flex-col gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+                  <Label
+                    htmlFor="cv-new-skill"
+                    className="block text-xs font-semibold text-slate-900"
+                  >
+                    Keahlian
+                  </Label>
                   <div className="flex flex-wrap gap-1.5">
                     {cvData.skills.map((skill) => (
                       <span
                         key={skill}
-                        className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800"
                       >
                         {skill}
                         <button
                           type="button"
-                          aria-label={`Hapus skill ${skill}`}
+                          aria-label={`Hapus keahlian ${skill}`}
                           onClick={() => handleRemoveSkill(skill)}
-                          className="rounded-xs text-muted-foreground hover:text-destructive-text"
+                          className="rounded-xs text-slate-400 hover:text-destructive-text"
                         >
                           <X className="size-3" strokeWidth={1.75} aria-hidden />
                         </button>
                       </span>
                     ))}
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
                     <Input
                       id="cv-new-skill"
                       value={newSkill}
@@ -851,10 +1664,16 @@ export function SeekerCvPage() {
                           handleAddSkill();
                         }
                       }}
-                      placeholder="Tambah skill baru (mis. Docker)…"
-                      className="h-9 text-sm"
+                      placeholder="Tambah keahlian baru (mis. Docker)…"
+                      className="h-9 flex-1 border-slate-200 bg-white text-sm"
                     />
-                    <Button type="button" variant="secondary" size="sm" className="h-9" onClick={handleAddSkill}>
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      className="h-9 shrink-0 px-3 text-xs font-medium"
+                      onClick={handleAddSkill}
+                    >
                       <Plus data-icon="inline-start" strokeWidth={1.5} />
                       Tambah
                     </Button>
@@ -862,36 +1681,46 @@ export function SeekerCvPage() {
                 </div>
               </form>
             </TabsContent>
+            </div>
           </Tabs>
-        </section>
-      </div>
 
-      {/* Sticky Bottom HITL Bar */}
-      <div className="sticky bottom-3 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card/95 px-5 py-3.5 shadow-card backdrop-blur">
-        <div className="flex items-center gap-2 text-xs text-text-secondary">
-          <Lock className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-          <span>AI tidak menyinkronkan data ke profil tanpa persetujuanmu.</span>
-          {cvData.cvSyncedAt ? (
-            <Badge variant="success" className="hidden sm:inline-flex">
-              <BadgeCheck /> Tersinkron
-            </Badge>
-          ) : null}
-        </div>
+          {/* Footer Aksi Docked di Dasar Panel Inspektor Kanan */}
+          <div className="flex shrink-0 flex-col gap-3 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+              <span className="inline-flex items-center gap-1.5">
+                <Lock className="size-3.5 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden />
+                AI tidak menyinkronkan data ke profil tanpa persetujuanmu.
+              </span>
+              {cvData.cvSyncedAt ? (
+                <Badge variant="success" size="sm" className="shrink-0">
+                  <BadgeCheck strokeWidth={1.5} /> Tersinkron
+                </Badge>
+              ) : null}
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button type="button" variant="secondary" size="sm" onClick={handleSaveDraft}>
-            Simpan Draft
-          </Button>
-          <Button
-            type="button"
-            variant="ai"
-            size="sm"
-            disabled={syncing}
-            onClick={() => void handleApproveAndSync()}
-          >
-            {syncing ? "Menyinkronkan…" : "Setujui & Sinkronkan ke Profil"}
-          </Button>
-        </div>
+            <div className="flex w-full items-center gap-2.5">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-9 shrink-0 px-4"
+                onClick={handleSaveDraft}
+              >
+                Simpan Draf
+              </Button>
+              <Button
+                type="button"
+                variant="ai"
+                size="sm"
+                className="h-9 flex-1"
+                disabled={syncing}
+                onClick={() => void handleApproveAndSync()}
+              >
+                {syncing ? "Menyinkronkan…" : "Setujui & Sinkronkan ke Profil"}
+              </Button>
+            </div>
+          </div>
+        </aside>
       </div>
 
       {/* Modal Unggah CV */}

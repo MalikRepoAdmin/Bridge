@@ -136,13 +136,13 @@ export function CvUploadModal({ open, onOpenChange, onFallbackManual }: CvUpload
           setProgress(100);
           updateCvData({ parseStatus: "failed" });
           toast.error("Ekstraksi CV gagal", {
-            description: "Anda dapat mencoba ulang atau mengisi data lewat CV Builder Manual.",
+            description: "Anda dapat mencoba ulang atau mengisi data lewat Buat CV Manual.",
           });
           return;
         }
         setTaskState("success");
         setProgress(100);
-        updateCvData({ fileName: file.name, parseStatus: "success" });
+        updateCvData({ fileName: file.name, parseStatus: "success", isManualBlankDraft: false });
         toast.success("Ekstraksi CV berhasil", {
           description: `${file.name} siap ditinjau sebelum disinkronkan ke profil.`,
         });
@@ -191,7 +191,7 @@ export function CvUploadModal({ open, onOpenChange, onFallbackManual }: CvUpload
             </div>
             <div className="flex flex-col gap-0.5">
               <p className="text-sm font-medium text-foreground">
-                Tarik &amp; letakkan file CV di sini
+                Tarik &amp; letakkan berkas CV di sini
               </p>
               <p className="text-xs text-muted-foreground">PDF atau DOCX · Maksimal 5 MB</p>
             </div>
@@ -219,7 +219,7 @@ export function CvUploadModal({ open, onOpenChange, onFallbackManual }: CvUpload
                 <FileText className="size-4 shrink-0 text-primary" strokeWidth={1.5} aria-hidden />
                 <span className="truncate font-medium text-foreground">{selectedFile.name}</span>
               </div>
-              <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
+              <span className="shrink-0 font-sans text-muted-foreground tabular-nums">
                 {(selectedFile.size / 1024).toFixed(0)} KB
               </span>
             </div>
@@ -242,15 +242,15 @@ export function CvUploadModal({ open, onOpenChange, onFallbackManual }: CvUpload
                   status={taskState}
                   label={
                     taskState === "pending"
-                      ? "Antrean ekstraksi (QUEUED)…"
+                      ? "Dalam antrean ekstraksi…"
                       : taskState === "processing"
-                        ? "Mengekstrak struktur & klaim (PROCESSING)…"
+                        ? "Mengekstrak struktur & klaim…"
                         : taskState === "success"
-                          ? "Ekstraksi selesai (SUCCEEDED)"
-                          : "Ekstraksi gagal (FAILED)"
+                          ? "Ekstraksi selesai"
+                          : "Ekstraksi gagal"
                   }
                 />
-                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                <span className="font-sans text-xs text-muted-foreground tabular-nums">
                   {progress}%
                 </span>
               </div>
@@ -276,7 +276,7 @@ export function CvUploadModal({ open, onOpenChange, onFallbackManual }: CvUpload
                       onFallbackManual();
                     }}
                   >
-                    Isi Manual via CV Builder
+                    Buat CV Manual
                   </Button>
                 </div>
               ) : null}
@@ -285,7 +285,21 @@ export function CvUploadModal({ open, onOpenChange, onFallbackManual }: CvUpload
         </div>
 
         <DialogFooter className="flex-wrap justify-between gap-2 sm:justify-between">
-          <div>
+          <div className="flex items-center gap-1">
+            {!isRunning ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-xs text-primary"
+                onClick={() => {
+                  handleOpenChange(false);
+                  onFallbackManual();
+                }}
+              >
+                Buat CV Manual tanpa unggah
+              </Button>
+            ) : null}
             {IS_MOCK_MODE && !isRunning ? (
               <Button
                 type="button"

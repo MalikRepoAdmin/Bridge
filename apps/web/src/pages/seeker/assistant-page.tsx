@@ -32,7 +32,7 @@ export function SeekerAssistantPage() {
 
   const leftSlot = useMemo(
     () => (
-      <div className="flex flex-wrap items-center gap-1.5 pl-1">
+      <div className="flex items-center gap-1.5">
         {ASSISTANT_TABS.map((tab) => {
           const isActive = activeTab === tab.key;
           return (
@@ -41,10 +41,10 @@ export function SeekerAssistantPage() {
               type="button"
               onClick={() => setActiveTab(tab.key)}
               className={cn(
-                "h-7 rounded-full px-3 text-xs font-medium transition-colors",
+                "inline-flex h-8 items-center justify-center rounded-full px-3 text-[13px] leading-none font-medium whitespace-nowrap transition-colors",
                 isActive
-                  ? "bg-slate-900 text-white"
-                  : "text-text-secondary hover:bg-slate-100 hover:text-foreground",
+                  ? "bg-[#0F172A] text-white"
+                  : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
               )}
             >
               {tab.label}
@@ -59,7 +59,7 @@ export function SeekerAssistantPage() {
   const rightSlot = useMemo(() => {
     const variant = isQuotaExhausted ? "destructive" : isQuotaLow ? "warning" : "info";
     return (
-      <Badge variant={variant} mono className="tabular-nums">
+      <Badge variant={variant} className="font-sans tabular-nums">
         {isQuotaExhausted ? (
           <XCircle />
         ) : isQuotaLow ? (

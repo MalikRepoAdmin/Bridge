@@ -215,7 +215,7 @@ export function EmployerCandidatesPage() {
           <Select value={selectedJobId} onValueChange={setSelectedJobId}>
             <SelectTrigger
               aria-label="Pilih lowongan aktif"
-              className="h-9 w-64 gap-2 border-border bg-card text-sm font-semibold text-foreground"
+              className="h-8 w-64 gap-2 border-border bg-card text-[13px] font-semibold text-foreground"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <GoogleMiniMark />
@@ -235,6 +235,8 @@ export function EmployerCandidatesPage() {
             </SelectContent>
           </Select>
 
+          <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-slate-200/90 md:inline-block" />
+
           <div
             role="tablist"
             aria-label="Filter tahap pelamar"
@@ -244,7 +246,7 @@ export function EmployerCandidatesPage() {
               [
                 { id: "all" as const, label: "Semua", count: hrPipelineSummary.total },
                 { id: "screening" as const, label: "Screening", count: hrPipelineSummary.screening },
-                { id: "interview" as const, label: "Interview", count: hrPipelineSummary.interview },
+                { id: "interview" as const, label: "Wawancara", count: hrPipelineSummary.interview },
                 { id: "submitted" as const, label: "Terkirim", count: hrPipelineSummary.submitted },
               ]
             ).map((tab) => {
@@ -257,17 +259,17 @@ export function EmployerCandidatesPage() {
                   aria-selected={isActive}
                   onClick={() => setPipelineTab(tab.id)}
                   className={cn(
-                    "inline-flex h-7 items-center gap-1 rounded-full px-3 text-xs font-medium transition-colors",
+                    "inline-flex h-8 items-center justify-center gap-1 rounded-full px-3 text-[13px] leading-none font-medium whitespace-nowrap transition-colors",
                     isActive
-                      ? "bg-foreground text-background"
-                      : "text-text-secondary hover:bg-muted hover:text-foreground",
+                      ? "bg-[#0F172A] text-white"
+                      : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
                   )}
                 >
                   <span>{tab.label}</span>
                   <span
                     className={cn(
-                      "font-mono text-[11px] tabular-nums",
-                      isActive ? "text-slate-300" : "text-muted-foreground",
+                      "font-sans text-xs tabular-nums",
+                      isActive ? "text-slate-300" : "text-slate-500",
                     )}
                   >
                     ({tab.count})
@@ -375,7 +377,7 @@ export function EmployerCandidatesPage() {
               </div>
             )}
 
-            <div className="flex flex-col divide-y divide-border pt-1">
+            <div className="space-y-1 p-1 pt-2">
               {filteredCandidates.length === 0 ? (
                 <p className="py-8 text-center text-xs text-muted-foreground">
                   Tidak ada kandidat di tahap ini.
@@ -393,12 +395,18 @@ export function EmployerCandidatesPage() {
                     <div
                       key={cand.id}
                       className={cn(
-                        "flex items-start gap-2.5 rounded-lg px-2.5 py-3 transition-colors",
+                        "relative flex cursor-pointer items-start gap-2.5 rounded-xl border py-3 pr-3 pl-4 transition-colors duration-150",
                         isSelected
-                          ? "border-l-2 border-l-[#1D4ED8] bg-blue-50/60"
-                          : "hover:bg-slate-50",
+                          ? "border-blue-200/80 bg-blue-50/60 shadow-[0_1px_2px_rgba(29,78,216,0.05)]"
+                          : "border-transparent bg-transparent hover:border-slate-200/70 hover:bg-slate-50",
                       )}
                     >
+                      {isSelected ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-3 bottom-3 left-1.5 w-[3px] rounded-full bg-blue-600"
+                        />
+                      ) : null}
                       <Checkbox
                         aria-label={`Pilih ${cand.name} untuk dibandingkan`}
                         checked={isChecked}
@@ -414,13 +422,13 @@ export function EmployerCandidatesPage() {
                           <span className="truncate text-sm font-semibold text-foreground">
                             {cand.name}
                           </span>
-                          <span className="shrink-0 font-mono text-sm font-bold text-foreground tabular-nums">
+                          <span className="shrink-0 font-sans text-sm font-bold text-foreground tabular-nums">
                             {cand.fitScore}
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <CandidateStageBadge stage={cand.stage} size="sm" />
-                          <span className="font-mono text-[11px] text-text-secondary tabular-nums">
+                          <span className="font-sans text-[11px] text-text-secondary tabular-nums">
                             Cakupan {cand.coveragePercent}%
                           </span>
                         </div>

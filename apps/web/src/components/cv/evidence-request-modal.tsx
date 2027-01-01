@@ -61,7 +61,7 @@ export function EvidenceRequestModal({ open, onOpenChange, claim }: EvidenceRequ
     const fullText = `${message.trim()}\n\nTautan verifikasi sekali pakai: ${previewLink}`;
     try {
       await navigator.clipboard.writeText(fullText);
-      toast.success("Draf pesan disalin ke clipboard");
+      toast.success("Draf pesan disalin ke papan klip");
     } catch {
       toast.error("Gagal menyalin pesan", {
         description: "Salin teks secara manual dari kolom pesan.",
@@ -91,7 +91,7 @@ export function EvidenceRequestModal({ open, onOpenChange, claim }: EvidenceRequ
       toast.success("Permintaan bukti disetujui & dikirim", {
         description: `Tautan sekali pakai untuk ${referenceName} berlaku 7 hari.`,
         action: {
-          label: "Buka /evidence",
+          label: "Buka Tautan Bukti",
           onClick: () => navigate(`/evidence/${created.token}`),
         },
       });
@@ -110,7 +110,7 @@ export function EvidenceRequestModal({ open, onOpenChange, claim }: EvidenceRequ
         {/* Header Modal */}
         <DialogHeader className="flex-row items-center gap-2.5 border-b border-border px-6 py-4 pr-12">
           <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
-            Draft Evidence Request
+            Buat Draf Permintaan Bukti
           </DialogTitle>
           <Badge variant="warning">
             <AlertTriangle /> Perlu Bukti
@@ -210,7 +210,7 @@ export function EvidenceRequestModal({ open, onOpenChange, claim }: EvidenceRequ
               disabled={submitting}
               onClick={() => void handleApproveAndSend()}
             >
-              {submitting ? "Mengirim…" : "Approve & Kirim Permintaan"}
+              {submitting ? "Mengirim…" : "Setujui & Kirim Permintaan"}
             </Button>
           </div>
         </div>

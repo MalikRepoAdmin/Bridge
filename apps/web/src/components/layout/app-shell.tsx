@@ -27,7 +27,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Separator,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -43,7 +42,6 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
-  cn,
   useSidebar,
 } from "@bridge/ui";
 import { useAppShellHeaderConfig } from "@/components/layout/app-shell-header-context";
@@ -330,29 +328,26 @@ export function AppShell() {
       </Sidebar>
 
       <SidebarInset>
-        {/* Topbar 60px putih bersih menyatu dengan sidebar putih kiri, tanpa border keras */}
-        <header className="sticky top-0 z-20 flex h-[60px] shrink-0 items-center justify-between gap-3 bg-card px-5">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto">
-            <SidebarTrigger className="-ml-1 shrink-0" />
-            {!headerConfig.leftSlot ? <Separator orientation="vertical" className="h-4 shrink-0" /> : null}
+        {/* Topbar h-14 rata tengah vertikal presisi tanpa border-b dobel */}
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 bg-white px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto">
+            <SidebarTrigger className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900" />
             {headingTitle ? (
-              <h1
-                className={cn(
-                  "shrink-0 tracking-tight text-foreground",
-                  headerConfig.leftSlot ? "text-lg font-bold" : "truncate text-base font-semibold",
-                )}
-              >
+              <h1 className="inline-flex shrink-0 items-center text-lg leading-none font-bold tracking-tight whitespace-nowrap text-slate-900">
                 {headingTitle}
               </h1>
+            ) : null}
+            {headingTitle && headerConfig.leftSlot ? (
+              <span aria-hidden="true" className="h-4 w-px shrink-0 bg-slate-200/90" />
             ) : null}
             {headerConfig.leftSlot ? (
               <div className="flex shrink-0 items-center gap-2">{headerConfig.leftSlot}</div>
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2.5">
             {headerConfig.rightSlot ?? (
-              <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+              <Button asChild variant="ghost" size="sm" className="hidden h-8 sm:inline-flex">
                 <Link to="/design-system">Design System</Link>
               </Button>
             )}

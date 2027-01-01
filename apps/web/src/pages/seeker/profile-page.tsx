@@ -11,6 +11,7 @@ import {
   FileText,
   Lock,
   Plus,
+  Save,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -39,6 +40,7 @@ import {
   Switch,
 } from "@bridge/ui";
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
+import { CurrencyInput } from "@/components/ui/formatted-inputs";
 import { updateProfileVisibility } from "@/lib/api/cv-api";
 import {
   deleteMyAccount,
@@ -54,22 +56,10 @@ const profileSchema = z.object({
   location: z.string().trim().min(2, "Lokasi wajib diisi."),
   headline: z.string().trim().min(4, "Headline profesional minimal 4 karakter."),
   preferredJobType: z.enum(["full_time", "internship", "contract", "part_time", "freelance"]),
-  expectedSalary: z.string().trim(),
+  expectedSalary: z.number().nullable(),
 });
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
-
-function formatSalaryInput(num: number | null): string {
-  if (!num || num <= 0) return "";
-  return `Rp${new Intl.NumberFormat("id-ID").format(num)} / bulan`;
-}
-
-function parseSalaryDigits(raw: string): number | null {
-  const digits = raw.replace(/[^\d]/g, "");
-  if (!digits) return null;
-  const num = Number(digits);
-  return Number.isFinite(num) && num > 0 ? num : null;
-}
 
 export function SeekerProfilePage() {
   const navigate = useNavigate();
@@ -96,7 +86,7 @@ export function SeekerProfilePage() {
       location: candidate.location,
       headline: candidate.headline,
       preferredJobType: candidate.preferredJobType,
-      expectedSalary: formatSalaryInput(candidate.expectedSalary),
+      expectedSalary: candidate.expectedSalary,
     },
   });
 
@@ -107,7 +97,7 @@ export function SeekerProfilePage() {
       Boolean(watchedValues.location?.trim()),
       Boolean(watchedValues.headline?.trim()),
       Boolean(watchedValues.preferredJobType),
-      Boolean(parseSalaryDigits(watchedValues.expectedSalary ?? "")),
+      watchedValues.expectedSalary !== null && watchedValues.expectedSalary !== undefined,
       cvDocuments.length > 0,
     ];
     const filled = checks.filter(Boolean).length;
@@ -193,20 +183,8 @@ export function SeekerProfilePage() {
     () => ({
       title: "Profil & Privasi",
       customCanvas: true,
-      rightSlot: (
-        <Button
-          type="submit"
-          form="seeker-profile-form"
-          variant="default"
-          size="sm"
-          className="h-9 px-4 text-xs"
-          disabled={saveProfileMutation.isPending}
-        >
-          {saveProfileMutation.isPending ? "Menyimpan…" : "Simpan Perubahan"}
-        </Button>
-      ),
     }),
-    [saveProfileMutation.isPending],
+    [],
   );
 
   useAppShellHeader(headerConfig);
@@ -217,7 +195,7 @@ export function SeekerProfilePage() {
       location: values.location,
       headline: values.headline,
       preferredJobType: values.preferredJobType as JobType,
-      expectedSalary: parseSalaryDigits(values.expectedSalary),
+      expectedSalary: values.expectedSalary,
     });
   }
 
@@ -225,302 +203,348 @@ export function SeekerProfilePage() {
   const targetCvDoc = cvDocuments.find((d) => d.id === cvToDeleteId) ?? null;
 
   return (
-    <div className="w-full pt-1 pr-6 pb-6 pl-5 xl:pr-9">
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(380px,0.75fr)]">
-        {/* KOLOM KIRI — Informasi Profil + Daftar CV Saya */}
-        <section
-          aria-label="Informasi profil dan daftar CV"
-          className="flex min-w-0 flex-col gap-5 rounded-2xl bg-[#F4F6F9] px-6 pt-5 pb-8"
-        >
-          {/* Kartu 1: Informasi Profil */}
-          <div className="flex flex-col gap-5 rounded-xl border border-slate-200/80 bg-white p-6">
-            <div className="flex flex-col gap-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-foreground">Informasi Profil</h2>
-                <span className="font-mono text-xs font-semibold text-emerald-700 tabular-nums">
-                  Kelengkapan Profil: {completenessPct}%
-                </span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden>
-                <div
-                  className="h-full w-full rounded-full bg-emerald-600 transition-transform duration-300 ease-out"
-                  style={{ transform: `translateX(-${100 - completenessPct}%)` }}
-                />
-              </div>
-            </div>
-
-            <form
-              id="seeker-profile-form"
-              onSubmit={handleSubmit(onSubmitProfile)}
-              noValidate
-              className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+    <div className="w-full pt-2 pr-6 pb-4 pl-5 xl:pr-9">
+      <div className="flex w-full flex-col overflow-hidden rounded-2xl bg-[#F4F6F9] lg:h-[calc(100vh-96px)]">
+        <div className="min-h-0 flex-1 overflow-y-auto p-6 xl:p-8 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 [&::-webkit-scrollbar-track]:bg-transparent">
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+            {/* KOLOM KIRI — Informasi Profil + Daftar CV Saya */}
+            <section
+              aria-label="Informasi profil dan daftar CV"
+              className="flex min-w-0 flex-col gap-5 lg:col-span-8"
             >
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="prof-name">Nama Lengkap</Label>
-                <Input
-                  id="prof-name"
-                  aria-invalid={Boolean(errors.name)}
-                  {...register("name")}
-                />
-                {errors.name ? (
-                  <p className="text-xs text-destructive-text">{errors.name.message}</p>
-                ) : null}
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="prof-location">Lokasi</Label>
-                <Input
-                  id="prof-location"
-                  aria-invalid={Boolean(errors.location)}
-                  {...register("location")}
-                />
-                {errors.location ? (
-                  <p className="text-xs text-destructive-text">{errors.location.message}</p>
-                ) : null}
-              </div>
-
-              <div className="flex flex-col gap-1.5 sm:col-span-2">
-                <Label htmlFor="prof-headline">Headline Profesional</Label>
-                <Input
-                  id="prof-headline"
-                  aria-invalid={Boolean(errors.headline)}
-                  {...register("headline")}
-                />
-                {errors.headline ? (
-                  <p className="text-xs text-destructive-text">{errors.headline.message}</p>
-                ) : null}
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <Label>Jenis Pekerjaan</Label>
-                <Controller
-                  control={control}
-                  name="preferredJobType"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Pilih jenis pekerjaan" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value="full_time">Full-time</SelectItem>
-                          <SelectItem value="internship">Internship</SelectItem>
-                          <SelectItem value="contract">Kontrak</SelectItem>
-                          <SelectItem value="part_time">Part-time</SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="prof-salary">Ekspektasi Gaji</Label>
-                <Input
-                  id="prof-salary"
-                  placeholder="Rp16.000.000 / bulan"
-                  className="font-mono text-sm tabular-nums"
-                  {...register("expectedSalary")}
-                />
-              </div>
-            </form>
-
-            <p className="text-xs text-muted-foreground">
-              Bridge hanya menyimpan data profesional relevan—tidak meminta foto, agama, suku, atau
-              tanggal lahir.
-            </p>
-          </div>
-
-          {/* Kartu 2: Daftar CV Saya */}
-          <div className="flex flex-col gap-4 rounded-xl border border-slate-200/80 bg-white p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-foreground">Daftar CV Saya</h2>
-              <div className="flex items-center gap-2">
-                <Button asChild variant="secondary" size="sm" className="h-8 text-xs">
-                  <Link to="/seeker/cv">
-                    <FilePenLine data-icon="inline-start" strokeWidth={1.5} />
-                    CV Builder
-                  </Link>
-                </Button>
-                <Button asChild variant="ai" size="sm" className="h-8 text-xs">
-                  <Link to="/seeker/cv">
-                    <Plus data-icon="inline-start" strokeWidth={1.5} />
-                    Unggah CV
-                  </Link>
-                </Button>
-              </div>
-            </div>
-
-            <div className="divide-y divide-border">
-              {cvDocuments.map((doc) => {
-                const isVerified = doc.status === "verified";
-                return (
+              {/* Kartu 1: Informasi Profil */}
+              <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold text-slate-900">Informasi Profil</h2>
+                    <span className="font-sans text-xs font-semibold text-emerald-700 tabular-nums">
+                      Kelengkapan Profil: {completenessPct}%
+                    </span>
+                  </div>
                   <div
-                    key={doc.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-1"
+                    className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                    role="progressbar"
+                    aria-valuenow={completenessPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Kelengkapan profil"
                   >
-                    <div className="flex min-w-0 items-start gap-3">
-                      <FileText
-                        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                        strokeWidth={1.5}
-                        aria-hidden
-                      />
-                      <div className="flex min-w-0 flex-col gap-1">
-                        <span className="truncate font-mono text-sm font-semibold text-foreground">
-                          {doc.fileName}
-                        </span>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {isVerified ? (
-                            <Badge variant="success" size="sm">
-                              <BadgeCheck /> Terverifikasi
-                            </Badge>
-                          ) : (
-                            <Badge variant="neutral" size="sm">
-                              <Archive /> Draft
-                            </Badge>
-                          )}
-                          <span className="text-xs text-muted-foreground">
-                            {doc.protectedByActiveApps
-                              ? `Dipakai di ${activeCvUsageCount} lamaran`
-                              : doc.updatedLabel}
-                          </span>
+                    <div
+                      className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+                      style={{ width: `${completenessPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <form
+                  id="seeker-profile-form"
+                  onSubmit={handleSubmit(onSubmitProfile)}
+                  noValidate
+                  className="grid grid-cols-1 gap-3.5 sm:grid-cols-2"
+                >
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="prof-name" className="text-xs font-medium text-slate-700">
+                      Nama Lengkap
+                    </Label>
+                    <Input
+                      id="prof-name"
+                      className="h-9 text-sm"
+                      aria-invalid={Boolean(errors.name)}
+                      {...register("name")}
+                    />
+                    {errors.name ? (
+                      <p className="text-xs text-destructive-text">{errors.name.message}</p>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="prof-location" className="text-xs font-medium text-slate-700">
+                      Lokasi
+                    </Label>
+                    <Input
+                      id="prof-location"
+                      className="h-9 text-sm"
+                      aria-invalid={Boolean(errors.location)}
+                      {...register("location")}
+                    />
+                    {errors.location ? (
+                      <p className="text-xs text-destructive-text">{errors.location.message}</p>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5 sm:col-span-2">
+                    <Label htmlFor="prof-headline" className="text-xs font-medium text-slate-700">
+                      Headline Profesional
+                    </Label>
+                    <Input
+                      id="prof-headline"
+                      className="h-9 text-sm"
+                      aria-invalid={Boolean(errors.headline)}
+                      {...register("headline")}
+                    />
+                    {errors.headline ? (
+                      <p className="text-xs text-destructive-text">{errors.headline.message}</p>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label className="text-xs font-medium text-slate-700">Jenis Pekerjaan</Label>
+                    <Controller
+                      control={control}
+                      name="preferredJobType"
+                      render={({ field }) => (
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <SelectTrigger className="h-9 text-sm">
+                            <SelectValue placeholder="Pilih jenis pekerjaan" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value="full_time">Full-time</SelectItem>
+                              <SelectItem value="internship">Internship</SelectItem>
+                              <SelectItem value="contract">Kontrak</SelectItem>
+                              <SelectItem value="part_time">Part-time</SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="prof-salary" className="text-xs font-medium text-slate-700">
+                      Ekspektasi Gaji
+                    </Label>
+                    <Controller
+                      control={control}
+                      name="expectedSalary"
+                      render={({ field }) => (
+                        <CurrencyInput
+                          id="prof-salary"
+                          ref={field.ref}
+                          value={field.value}
+                          onChange={field.onChange}
+                          onBlur={field.onBlur}
+                          placeholder="16.000.000"
+                          suffix="/ bulan"
+                        />
+                      )}
+                    />
+                  </div>
+                </form>
+
+                <p className="text-xs text-slate-600">
+                  Bridge hanya menyimpan data profesional relevan—tidak meminta foto, agama, suku,
+                  atau tanggal lahir.
+                </p>
+
+                <div className="mt-2 flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+                  <Button
+                    type="submit"
+                    form="seeker-profile-form"
+                    variant="default"
+                    size="sm"
+                    className="h-9 px-4 text-xs font-medium"
+                    disabled={saveProfileMutation.isPending}
+                  >
+                    <Save data-icon="inline-start" className="size-3.5" strokeWidth={1.5} />
+                    {saveProfileMutation.isPending ? "Menyimpan…" : "Simpan Perubahan"}
+                  </Button>
+                </div>
+              </div>
+
+              {/* Kartu 2: Daftar CV Saya */}
+              <div className="flex flex-col gap-3.5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold text-slate-900">Daftar CV Saya</h2>
+                  <div className="flex items-center gap-2">
+                    <Button asChild variant="secondary" size="sm" className="h-8 text-xs">
+                      <Link to="/seeker/cv">
+                        <FilePenLine data-icon="inline-start" strokeWidth={1.5} />
+                        Buat CV Manual
+                      </Link>
+                    </Button>
+                    <Button asChild variant="default" size="sm" className="h-8 text-xs">
+                      <Link to="/seeker/cv">
+                        <Plus data-icon="inline-start" strokeWidth={1.5} />
+                        Unggah CV
+                      </Link>
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="divide-y divide-slate-100">
+                  {cvDocuments.map((doc) => {
+                    const isVerified = doc.status === "verified";
+                    return (
+                      <div
+                        key={doc.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                      >
+                        <div className="flex min-w-0 items-start gap-3">
+                          <FileText
+                            className="mt-0.5 size-4 shrink-0 text-slate-500"
+                            strokeWidth={1.5}
+                            aria-hidden
+                          />
+                          <div className="flex min-w-0 flex-col gap-1">
+                            <span className="truncate font-sans text-sm font-semibold text-slate-900 tabular-nums">
+                              {doc.fileName}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {isVerified ? (
+                                <Badge variant="success" size="sm">
+                                  <BadgeCheck strokeWidth={1.5} /> Terverifikasi
+                                </Badge>
+                              ) : (
+                                <Badge variant="neutral" size="sm">
+                                  <Archive strokeWidth={1.5} /> Draf
+                                </Badge>
+                              )}
+                              <span className="text-xs text-slate-600 tabular-nums">
+                                {doc.protectedByActiveApps
+                                  ? `Dipakai di ${activeCvUsageCount} lamaran`
+                                  : doc.updatedLabel}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col items-end gap-1">
+                          <div className="flex items-center gap-2">
+                            {!doc.protectedByActiveApps ? (
+                              <Button asChild variant="secondary" size="sm" className="h-8 text-xs">
+                                <Link to="/seeker/cv">Edit</Link>
+                              </Button>
+                            ) : null}
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={doc.protectedByActiveApps}
+                              className={
+                                doc.protectedByActiveApps
+                                  ? "h-8 text-xs"
+                                  : "h-8 border-red-200 text-xs text-red-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                              }
+                              onClick={() => setCvToDeleteId(doc.id)}
+                            >
+                              Hapus
+                            </Button>
+                          </div>
+                          {doc.protectedByActiveApps ? (
+                            <span className="text-[11px] text-slate-500">
+                              Dilindungi selama lamaran aktif
+                            </span>
+                          ) : null}
                         </div>
                       </div>
-                    </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
 
-                    <div className="flex flex-col items-end gap-1">
-                      <div className="flex items-center gap-2">
-                        {!doc.protectedByActiveApps ? (
-                          <Button asChild variant="secondary" size="sm" className="h-8 text-xs">
-                            <Link to="/seeker/cv">Edit</Link>
-                          </Button>
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          disabled={doc.protectedByActiveApps}
-                          className={
-                            doc.protectedByActiveApps
-                              ? "h-8 text-xs"
-                              : "h-8 text-xs text-destructive-text hover:border-destructive-border hover:bg-destructive-bg"
-                          }
-                          onClick={() => setCvToDeleteId(doc.id)}
-                        >
-                          Hapus
-                        </Button>
-                      </div>
-                      {doc.protectedByActiveApps ? (
-                        <span className="text-[11px] text-muted-foreground">
-                          Dilindungi selama lamaran aktif
-                        </span>
-                      ) : null}
-                    </div>
+            {/* KOLOM KANAN — Visibilitas UU PDP & Hak Data Pribadi */}
+            <aside className="flex flex-col gap-5 lg:col-span-4">
+              {/* Kartu 3: Visibilitas & Persetujuan UU PDP */}
+              <div className="flex flex-col gap-3.5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Visibilitas &amp; Persetujuan UU PDP
+                </h2>
+
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-1">
+                    <Label
+                      htmlFor="profile-discoverable"
+                      className="cursor-pointer text-xs font-semibold text-slate-900"
+                    >
+                      Izinkan profil muncul di pencarian HR
+                    </Label>
+                    <p className="text-xs text-slate-600">
+                      Bawaan nonaktif; Anda dapat menarik persetujuan kapan saja.
+                    </p>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Switch
+                      id="profile-discoverable"
+                      checked={isDiscoverable}
+                      disabled={visibilityMutation.isPending}
+                      onCheckedChange={(checked) => visibilityMutation.mutate(checked)}
+                    />
+                    {isDiscoverable ? (
+                      <Badge variant="success" size="sm">
+                        <BadgeCheck strokeWidth={1.5} /> Aktif
+                      </Badge>
+                    ) : (
+                      <Badge variant="neutral" size="sm">
+                        <Lock strokeWidth={1.5} /> Nonaktif
+                      </Badge>
+                    )}
+                  </div>
+                </div>
 
-        {/* KOLOM KANAN — Visibilitas UU PDP & Hak Data Pribadi */}
-        <aside className="flex flex-col gap-5 xl:sticky xl:top-[76px]">
-          {/* Kartu 1: Visibilitas & Persetujuan UU PDP */}
-          <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-6">
-            <h2 className="text-base font-semibold text-foreground">
-              Visibilitas &amp; Persetujuan UU PDP
-            </h2>
+                <Separator />
 
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex flex-col gap-1">
-                <Label
-                  htmlFor="profile-discoverable"
-                  className="cursor-pointer text-sm font-semibold text-foreground"
-                >
-                  Izinkan profil muncul di pencarian HR
-                </Label>
-                <p className="text-xs text-text-secondary">
-                  Bawaan nonaktif; Anda dapat menarik persetujuan kapan saja.
-                </p>
+                <div className="flex flex-col gap-1.5">
+                  <div>
+                    <Badge variant="success" size="sm">
+                      <ShieldCheck strokeWidth={1.5} /> Persetujuan pemrosesan data tercatat:{" "}
+                      {candidate.consentRecordedAt}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    Sesuai UU PDP No. 27 Tahun 2022 • Data tidak dibagikan tanpa izin.
+                  </p>
+                </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Switch
-                  id="profile-discoverable"
-                  checked={isDiscoverable}
-                  disabled={visibilityMutation.isPending}
-                  onCheckedChange={(checked) => visibilityMutation.mutate(checked)}
-                />
-                {isDiscoverable ? (
-                  <Badge variant="success" size="sm">
-                    <BadgeCheck /> Aktif
-                  </Badge>
-                ) : (
-                  <Badge variant="neutral" size="sm">
-                    <Lock /> Nonaktif
-                  </Badge>
-                )}
+
+              {/* Kartu 4: Hak Data Pribadi */}
+              <div className="flex flex-col gap-3.5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+                <div className="flex flex-col gap-0.5">
+                  <h2 className="text-sm font-semibold text-slate-900">Hak Data Pribadi</h2>
+                  <p className="text-xs text-slate-600">
+                    Kelola salinan atau penghapusan data akun Anda.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-9 w-full text-xs font-medium"
+                    disabled={exportDataMutation.isPending}
+                    onClick={() => exportDataMutation.mutate()}
+                  >
+                    <Download data-icon="inline-start" strokeWidth={1.5} />
+                    {exportDataMutation.isPending
+                      ? "Menyiapkan salinan…"
+                      : "Unduh Salinan Data (JSON)"}
+                  </Button>
+                  <p className="text-xs text-slate-600">
+                    Mencakup data profil, riwayat lamaran, dan catatan persetujuan Anda.
+                  </p>
+                </div>
+
+                <Separator />
+
+                <div className="flex flex-col gap-1.5">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-9 w-full border-red-200 text-xs font-medium text-red-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                    onClick={() => setDeleteAccountOpen(true)}
+                  >
+                    <Trash2 data-icon="inline-start" strokeWidth={1.5} />
+                    Hapus Akun &amp; Data
+                  </Button>
+                  <p className="text-xs text-slate-600">
+                    Data pribadi dan file CV dihapus/dianonimkan maksimal 30 hari.
+                  </p>
+                </div>
               </div>
-            </div>
-
-            <Separator />
-
-            <div className="flex flex-col gap-1.5">
-              <div>
-                <Badge variant="success" size="sm">
-                  <ShieldCheck /> Persetujuan pemrosesan data tercatat: {candidate.consentRecordedAt}
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Sesuai UU PDP No. 27 Tahun 2022 • Data tidak dibagikan tanpa izin.
-              </p>
-            </div>
+            </aside>
           </div>
-
-          {/* Kartu 2: Hak Data Pribadi */}
-          <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-6">
-            <div className="flex flex-col gap-0.5">
-              <h2 className="text-base font-semibold text-foreground">Hak Data Pribadi</h2>
-              <p className="text-xs text-text-secondary">
-                Kelola salinan atau penghapusan data akun Anda.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full"
-                disabled={exportDataMutation.isPending}
-                onClick={() => exportDataMutation.mutate()}
-              >
-                <Download data-icon="inline-start" strokeWidth={1.5} />
-                {exportDataMutation.isPending
-                  ? "Menyiapkan salinan…"
-                  : "Unduh Salinan Data (JSON)"}
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                Mencakup data profil, riwayat lamaran, dan catatan persetujuan Anda.
-              </p>
-            </div>
-
-            <Separator />
-
-            <div className="flex flex-col gap-1.5">
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full border-destructive-border text-destructive-text hover:bg-destructive-bg"
-                onClick={() => setDeleteAccountOpen(true)}
-              >
-                <Trash2 data-icon="inline-start" strokeWidth={1.5} />
-                Hapus Akun &amp; Data
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                Data pribadi dan file CV dihapus/dianonimkan maksimal 30 hari.
-              </p>
-            </div>
-          </div>
-        </aside>
+        </div>
       </div>
 
       {/* Dialog Konfirmasi Hapus CV Draft */}

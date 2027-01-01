@@ -28,13 +28,13 @@ export function NotificationBell() {
               ? `Notifikasi (${unreadCount} belum dibaca)`
               : "Notifikasi"
           }
-          className="relative"
+          className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg"
         >
           <Bell className="size-[18px]" strokeWidth={1.5} />
           {unreadCount > 0 ? (
             <span
               aria-hidden
-              className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-medium text-primary-foreground"
+              className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-sans text-[10px] font-semibold text-primary-foreground tabular-nums"
             >
               {unreadCount > 9 ? "9+" : unreadCount}
             </span>

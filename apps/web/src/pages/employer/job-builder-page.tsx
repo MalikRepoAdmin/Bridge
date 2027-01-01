@@ -9,7 +9,6 @@ import {
   Archive,
   BadgeCheck,
   CheckCircle2,
-  Clock,
   Pencil,
   Plus,
   Sparkles,
@@ -40,8 +39,11 @@ import {
   Textarea,
   cn,
 } from "@bridge/ui";
+import { HrCompanyIdentityChip } from "@/components/employer/hr-company-identity-chip";
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
+import { CurrencyInput } from "@/components/ui/formatted-inputs";
 import { publishJobApi, saveJobDraftApi } from "@/lib/api/employer-api";
+import { formatCurrencyDigits, parseCurrencyInput } from "@/lib/number-format";
 import {
   DEFAULT_JOB_CRITERIA,
   useMockStore,
@@ -50,21 +52,14 @@ import {
   type MockJobBuilderSkill,
 } from "@/mocks/mockStore";
 
-function parseDigits(raw: string): number | null {
-  const digits = raw.replace(/[^\d]/g, "");
-  if (!digits) return null;
-  const num = Number(digits);
-  return Number.isFinite(num) && num > 0 ? num : null;
-}
-
 const jobFormSchema = z
   .object({
     title: z.string().trim().min(3, "Jabatan minimal 3 karakter."),
     jobType: z.enum(["full_time", "internship", "contract", "part_time", "freelance"]),
     location: z.string().trim(),
     isRemote: z.boolean(),
-    salaryMin: z.string().trim(),
-    salaryMax: z.string().trim(),
+    salaryMin: z.number().nullable(),
+    salaryMax: z.number().nullable(),
     responsibilities: z.string().trim().min(10, "Tanggung jawab minimal 10 karakter."),
     qualifications: z.string().trim().min(10, "Kualifikasi minimal 10 karakter."),
   })
@@ -80,9 +75,9 @@ const jobFormSchema = z
   )
   .refine(
     (data) => {
-      const min = parseDigits(data.salaryMin);
-      const max = parseDigits(data.salaryMax);
-      if (min !== null && max !== null) return min <= max;
+      if (data.salaryMin !== null && data.salaryMax !== null) {
+        return data.salaryMin <= data.salaryMax;
+      }
       return true;
     },
     {
@@ -112,10 +107,10 @@ const BAR_COLORS = [
 
 const AI_PROPOSAL = {
   responsibilities:
-    "• Merancang, menguji, dan memelihara layanan REST API Node.js dengan latensi rendah serta skema PostgreSQL yang terindeks rapi.\n• Membangun integrasi autentikasi, logging terstruktur, dan berkolaborasi aktif dalam code review bersama tim produk serta infrastruktur.",
+    "• Merencanakan, melaksanakan, dan mengevaluasi target kerja harian serta proyek lintas divisi secara terukur.\n• Menyusun laporan progres berkala, menjaga standar kualitas operasional, dan berkolaborasi aktif dengan tim terkait.",
   qualifications:
-    "• Lulusan S1 Teknik Informatika / Ilmu Komputer atau pengalaman setara pada pengembangan backend.\n• Menguasai Node.js, TypeScript, PostgreSQL, desain REST API, serta memahami dasar containerization (Docker) dan layanan cloud.",
-  weights: [35, 25, 15, 10, 10, 5],
+    "• Pendidikan minimal D3/S1 dari bidang relevan atau pengalaman kerja setara pada posisi serupa.\n• Menguasai keterampilan utama posisi, teliti dalam analisis data/laporan, serta komunikatif dalam kerja tim.",
+  weights: [30, 25, 20, 10, 10, 5],
 };
 
 export function EmployerJobBuilderPage() {
@@ -123,7 +118,12 @@ export function EmployerJobBuilderPage() {
   const storedDraft = useMockStore((s) => s.employerJobDraft);
 
   const [skills, setSkills] = useState<MockJobBuilderSkill[]>(storedDraft.skills);
-  const [criteria, setCriteria] = useState<MockJobBuilderCriterion[]>(storedDraft.criteria);
+  const [criteria, setCriteria] = useState<MockJobBuilderCriterion[]>(() =>
+    storedDraft.criteria.map((c) => {
+      const universal = DEFAULT_JOB_CRITERIA.find((d) => d.id === c.id);
+      return universal ? { ...c, name: universal.name } : c;
+    }),
+  );
   const [jobStatus, setJobStatus] = useState<"draft" | "open">(storedDraft.status);
 
   const [skillDialogOpen, setSkillDialogOpen] = useState(false);
@@ -145,8 +145,8 @@ export function EmployerJobBuilderPage() {
       jobType: storedDraft.jobType,
       location: storedDraft.location,
       isRemote: storedDraft.isRemote,
-      salaryMin: storedDraft.salaryMin,
-      salaryMax: storedDraft.salaryMax,
+      salaryMin: parseCurrencyInput(storedDraft.salaryMin),
+      salaryMax: parseCurrencyInput(storedDraft.salaryMax),
       responsibilities: storedDraft.responsibilities,
       qualifications: storedDraft.qualifications,
     },
@@ -245,8 +245,8 @@ export function EmployerJobBuilderPage() {
       jobType: values.jobType as JobType,
       location: values.location,
       isRemote: values.isRemote,
-      salaryMin: values.salaryMin,
-      salaryMax: values.salaryMax,
+      salaryMin: formatCurrencyDigits(values.salaryMin),
+      salaryMax: formatCurrencyDigits(values.salaryMax),
       responsibilities: values.responsibilities,
       qualifications: values.qualifications,
       skills,
@@ -263,9 +263,13 @@ export function EmployerJobBuilderPage() {
   }
 
   function onPublishSubmit(values: JobFormValues) {
+    if (totalWeight !== 100) {
+      toast.error("Total bobot indikator harus tepat 100% sebelum dipublikasikan.");
+      return;
+    }
     if (!allChecksPassed) {
       const firstFailed = checks.find((c) => !c.passed);
-      toast.error("Belum memenuhi syarat publikasi (422)", {
+      toast.error("Belum memenuhi syarat publikasi", {
         description: firstFailed?.label ?? "Periksa daftar Pemeriksaan Sebelum Publikasi.",
       });
       return;
@@ -278,58 +282,29 @@ export function EmployerJobBuilderPage() {
       title: "Buat Lowongan & Bobot Penilaian",
       customCanvas: true,
       leftSlot: (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           {jobStatus === "open" ? (
-            <Badge variant="success" size="sm">
+            <Badge
+              variant="success"
+              size="sm"
+              className="inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs leading-none font-medium"
+            >
               <BadgeCheck /> Terbit
             </Badge>
           ) : (
-            <Badge variant="neutral" size="sm">
-              <Archive /> Draft
-            </Badge>
-          )}
-          {company.verificationStatus === "verified" ? (
-            <Badge variant="success" size="sm">
-              <BadgeCheck /> Terverifikasi · {company.name}
-            </Badge>
-          ) : company.verificationStatus === "pending" ? (
-            <Badge variant="warning" size="sm">
-              <Clock /> Menunggu Verifikasi
-            </Badge>
-          ) : (
-            <Badge variant="neutral" size="sm">
-              <AlertTriangle /> Belum Terverifikasi
+            <Badge
+              variant="neutral"
+              size="sm"
+              className="inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs leading-none font-medium"
+            >
+              <Archive /> Draf
             </Badge>
           )}
         </div>
       ),
-      rightSlot: (
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="h-9 text-xs"
-            disabled={saveDraftMutation.isPending || publishMutation.isPending}
-            onClick={handleSaveDraftClick}
-          >
-            {saveDraftMutation.isPending ? "Menyimpan…" : "Simpan Draft"}
-          </Button>
-          <Button
-            type="submit"
-            form="hr-job-builder-form"
-            variant="ai"
-            size="sm"
-            className="h-9 px-4 text-xs"
-            disabled={publishMutation.isPending}
-          >
-            {publishMutation.isPending ? "Mempublikasikan…" : "Publikasikan Lowongan"}
-          </Button>
-        </div>
-      ),
+      rightSlot: <HrCompanyIdentityChip />,
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [jobStatus, company.verificationStatus, company.name, saveDraftMutation.isPending, publishMutation.isPending],
+    [jobStatus],
   );
 
   useAppShellHeader(headerConfig);
@@ -360,8 +335,16 @@ export function EmployerJobBuilderPage() {
   }
 
   function updateCriterionWeight(id: string, rawVal: string) {
-    const parsed = rawVal === "" ? 0 : Math.max(0, Math.min(100, Number(rawVal) || 0));
-    setCriteria((prev) => prev.map((c) => (c.id === id ? { ...c, weight: parsed } : c)));
+    setCriteria((prev) => {
+      const sumOtherWeights = prev.reduce(
+        (sum, c) => (c.id === id ? sum : sum + (Number.isFinite(c.weight) ? c.weight : 0)),
+        0,
+      );
+      const maxAllowed = Math.max(0, 100 - sumOtherWeights);
+      const parsed = rawVal === "" ? 0 : Math.round(Number(rawVal) || 0);
+      const clamped = Math.max(0, Math.min(maxAllowed, parsed));
+      return prev.map((c) => (c.id === id ? { ...c, weight: clamped } : c));
+    });
   }
 
   function toggleCriterionRequired(id: string) {
@@ -428,7 +411,7 @@ export function EmployerJobBuilderPage() {
                 <Label htmlFor="job-title">Jabatan</Label>
                 <Input
                   id="job-title"
-                  placeholder="Contoh: Software Engineer (Backend)"
+                  placeholder="Contoh: Analis Bisnis, Staf Operasional, atau Software Engineer"
                   aria-invalid={Boolean(errors.title)}
                   {...register("title")}
                 />
@@ -502,19 +485,35 @@ export function EmployerJobBuilderPage() {
               <div className="flex flex-col gap-1.5">
                 <Label>Rentang Gaji (Rp / bulan)</Label>
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5">
-                  <Input
-                    inputMode="numeric"
-                    placeholder="16.000.000"
-                    className="font-mono text-sm tabular-nums"
-                    {...register("salaryMin")}
+                  <Controller
+                    control={control}
+                    name="salaryMin"
+                    render={({ field }) => (
+                      <CurrencyInput
+                        ref={field.ref}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        placeholder="16.000.000"
+                        aria-label="Gaji minimum"
+                      />
+                    )}
                   />
                   <span className="text-sm text-muted-foreground">—</span>
-                  <Input
-                    inputMode="numeric"
-                    placeholder="20.000.000"
-                    className="font-mono text-sm tabular-nums"
-                    aria-invalid={Boolean(errors.salaryMax)}
-                    {...register("salaryMax")}
+                  <Controller
+                    control={control}
+                    name="salaryMax"
+                    render={({ field }) => (
+                      <CurrencyInput
+                        ref={field.ref}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        placeholder="20.000.000"
+                        aria-label="Gaji maksimum"
+                        aria-invalid={Boolean(errors.salaryMax)}
+                      />
+                    )}
                   />
                 </div>
                 {errors.salaryMax ? (
@@ -593,7 +592,7 @@ export function EmployerJobBuilderPage() {
                             {skill.required ? <BadgeCheck /> : <Archive />}
                             {skill.required ? "Wajib" : "Opsional"}
                           </Badge>
-                          <span className="font-mono text-xs text-text-secondary tabular-nums">
+                          <span className="font-sans text-xs text-text-secondary tabular-nums">
                             Level {skill.level}
                           </span>
                           <div className="flex items-center gap-1">
@@ -633,15 +632,12 @@ export function EmployerJobBuilderPage() {
                 <h2 className="text-base font-semibold text-foreground">
                   Indikator Penilaian &amp; Bobot
                 </h2>
-                <div className="flex items-baseline gap-1 font-mono tabular-nums">
+                <div className="flex items-baseline gap-1 font-sans tabular-nums">
+                  <span className="text-xs font-medium text-slate-500">Total Bobot:</span>
                   <span
                     className={cn(
                       "text-base font-bold",
-                      totalWeight === 100
-                        ? "text-emerald-700"
-                        : totalWeight > 100
-                          ? "text-destructive-text"
-                          : "text-warning-text",
+                      totalWeight === 100 ? "text-emerald-700" : "text-warning-text",
                     )}
                   >
                     {totalWeight}%
@@ -659,7 +655,7 @@ export function EmployerJobBuilderPage() {
                     margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
                     barSize={14}
                   >
-                    <XAxis type="number" domain={[0, Math.max(100, totalWeight)]} hide />
+                    <XAxis type="number" domain={[0, 100]} hide />
                     <YAxis type="category" dataKey="name" hide />
                     <RechartsTooltip
                       cursor={false}
@@ -684,13 +680,13 @@ export function EmployerJobBuilderPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span
                   className={cn(
-                    "font-medium",
+                    "font-sans font-medium tabular-nums",
                     totalWeight === 100 ? "text-emerald-700" : "text-warning-text",
                   )}
                 >
                   {totalWeight === 100
-                    ? "Total bobot terpenuhi — siap dipublikasikan"
-                    : `Selisih ${100 - totalWeight}% — sesuaikan agar tepat 100%`}
+                    ? "Total bobot tepat 100% — siap dipublikasikan"
+                    : `Sisa bobot tersedia: ${Math.max(0, 100 - totalWeight)}% — lengkapi hingga tepat 100%`}
                 </span>
                 <button
                   type="button"
@@ -701,52 +697,74 @@ export function EmployerJobBuilderPage() {
                 </button>
               </div>
 
-              {/* 6 Indikator Interaktif */}
+              {/* 6 Indikator Universal SRS (Cap total maksimal 100%) */}
               <ul className="divide-y divide-border">
-                {criteria.map((item, idx) => (
-                  <li
-                    key={item.id}
-                    className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
-                  >
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden
-                          className="size-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: BAR_COLORS[idx % BAR_COLORS.length] }}
-                        />
-                        <span className="text-sm font-medium text-foreground">{item.name}</span>
-                      </div>
-                      <div className="pl-4">
-                        <button
-                          type="button"
-                          onClick={() => toggleCriterionRequired(item.id)}
-                          title="Klik untuk mengubah Wajib / Opsional"
-                        >
-                          <Badge variant={item.required ? "info" : "neutral"} size="sm">
-                            {item.required ? <BadgeCheck /> : <Archive />}
-                            {item.required ? "Wajib" : "Opsional"}
-                          </Badge>
-                        </button>
-                      </div>
-                    </div>
+                {criteria.map((item, idx) => {
+                  const sumOther = totalWeight - item.weight;
+                  const maxAllowed = Math.max(0, 100 - sumOther);
 
-                    <div className="relative w-20 shrink-0">
-                      <Input
-                        type="number"
-                        min={0}
-                        max={100}
-                        aria-label={`Bobot ${item.name}`}
-                        value={item.weight}
-                        onChange={(e) => updateCriterionWeight(item.id, e.target.value)}
-                        className="h-9 pr-6 text-right font-mono text-sm font-semibold tabular-nums"
-                      />
-                      <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-xs text-muted-foreground">
-                        %
-                      </span>
-                    </div>
-                  </li>
-                ))}
+                  return (
+                    <li
+                      key={item.id}
+                      className="flex flex-col gap-2 py-3 first:pt-1 last:pb-1"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 flex-col gap-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              aria-hidden
+                              className="size-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: BAR_COLORS[idx % BAR_COLORS.length] }}
+                            />
+                            <span className="text-sm font-medium text-foreground">{item.name}</span>
+                          </div>
+                          <div className="pl-4">
+                            <button
+                              type="button"
+                              onClick={() => toggleCriterionRequired(item.id)}
+                              title="Klik untuk mengubah Wajib / Opsional"
+                            >
+                              <Badge variant={item.required ? "info" : "neutral"} size="sm">
+                                {item.required ? <BadgeCheck /> : <Archive />}
+                                {item.required ? "Wajib" : "Opsional"}
+                              </Badge>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="relative w-20 shrink-0">
+                          <Input
+                            type="number"
+                            min={0}
+                            max={maxAllowed}
+                            aria-label={`Bobot ${item.name}`}
+                            value={item.weight}
+                            onChange={(e) => updateCriterionWeight(item.id, e.target.value)}
+                            className="h-9 pr-6 text-right font-sans text-sm font-semibold tabular-nums"
+                          />
+                          <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-sans text-xs text-muted-foreground">
+                            %
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 pl-4">
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={item.weight}
+                          aria-label={`Geser bobot ${item.name}`}
+                          onChange={(e) => updateCriterionWeight(item.id, e.target.value)}
+                          className="h-1.5 flex-1 cursor-pointer accent-slate-900"
+                        />
+                        <span className="shrink-0 font-sans text-[11px] text-slate-400 tabular-nums">
+                          Maks {maxAllowed}%
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
 
               <p className="text-xs leading-relaxed text-muted-foreground">
@@ -789,6 +807,35 @@ export function EmployerJobBuilderPage() {
                   </li>
                 ))}
               </ul>
+
+              {/* Tombol Simpan Draf & Publikasikan di Bawah Kartu */}
+              <div className="mt-2 flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="h-9 px-3.5 text-xs"
+                  disabled={saveDraftMutation.isPending || publishMutation.isPending}
+                  onClick={handleSaveDraftClick}
+                >
+                  {saveDraftMutation.isPending ? "Menyimpan…" : "Simpan Draf"}
+                </Button>
+                <Button
+                  type="submit"
+                  form="hr-job-builder-form"
+                  variant="default"
+                  size="sm"
+                  className="h-9 px-4 text-xs"
+                  disabled={publishMutation.isPending || totalWeight !== 100}
+                >
+                  {publishMutation.isPending ? "Mempublikasikan…" : "Publikasikan Lowongan"}
+                </Button>
+              </div>
+              {totalWeight !== 100 ? (
+                <p className="text-right text-[11px] font-medium text-warning-text">
+                  Total bobot indikator harus tepat 100% sebelum dipublikasikan.
+                </p>
+              ) : null}
             </div>
           </aside>
         </motion.form>
@@ -815,7 +862,7 @@ export function EmployerJobBuilderPage() {
               <Label htmlFor="sk-name">Nama Keterampilan</Label>
               <Input
                 id="sk-name"
-                placeholder="Contoh: TypeScript, Kubernetes"
+                placeholder="Contoh: Analisis Data, Manajemen Proyek, atau Excel Lanjutan"
                 aria-invalid={Boolean(skillForm.formState.errors.name)}
                 {...skillForm.register("name")}
               />
@@ -919,7 +966,7 @@ export function EmployerJobBuilderPage() {
                 {criteria.map((c, idx) => (
                   <div key={c.id} className="flex flex-col gap-0.5">
                     <span className="truncate text-[11px] text-muted-foreground">{c.name}</span>
-                    <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
+                    <span className="font-sans text-xs font-semibold text-foreground tabular-nums">
                       {AI_PROPOSAL.weights[idx] ?? c.weight}%
                     </span>
                   </div>
