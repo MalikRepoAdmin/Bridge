@@ -1,6 +1,9 @@
 import { ApiError, apiClient } from "@/lib/api/client";
+import type { components } from "@/lib/api/openapi";
 import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore } from "@/mocks/mockStore";
+
+type SkillGapResponse = components["schemas"]["SkillGapResponse"];
 
 export const AI_DISCLAIMER_TEXT =
   "Hasil Asisten AI dapat keliru dan tidak menjamin hasil seleksi. Riwayat chat & latihan wawancara tidak disimpan permanen.";
@@ -233,11 +236,43 @@ function assertAndConsumeQuota(): void {
  */
 export async function analyzeSkillGapApi(jobId: string): Promise<SkillGapAnalysisResult> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.post("/assistant/skill-gap", { job_id: jobId });
-    } catch {
-      // Fallback ke perhitungan deterministik lokal dari store
-    }
+    const res = await apiClient.post<SkillGapResponse>("/assistant/skill-gap", { job_id: jobId });
+    const rows: SkillGapRow[] = (res.gaps ?? []).map((g) => {
+      const userLevel = g.user_level ?? 0;
+      const minLevel = g.min_level ?? 3;
+      const status: SkillGapStatus =
+        g.gap_type === "missing"
+          ? "missing"
+          : g.gap_type === "level_below_min" || g.gap_type === "level_unknown"
+            ? "level_below_min"
+            : "matched";
+      return {
+        skillId: g.skill_id,
+        name: g.name,
+        isRequired: g.is_required,
+        userLevel,
+        minLevel,
+        status,
+        learningSuggestion:
+          (g.learning_suggestions ?? []).join(" ") ||
+          `Perkuat penguasaan ${g.name} sesuai kebutuhan posisi.`,
+      };
+    });
+    const matchedCount = rows.filter((r) => r.status === "matched").length;
+    const gapCount = rows.length - matchedCount;
+    const totalTarget = rows.reduce((sum, r) => sum + r.minLevel, 0);
+    const totalAchieved = rows.reduce((sum, r) => sum + Math.min(r.userLevel, r.minLevel), 0);
+    const readinessPercent = totalTarget > 0 ? Math.round((totalAchieved / totalTarget) * 100) : 0;
+
+    return {
+      jobId: res.job_id,
+      jobTitle: "Lowongan Target",
+      companyName: "",
+      readinessPercent,
+      matchedCount,
+      gapCount,
+      rows,
+    };
   }
 
   const state = useMockStore.getState();

@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -47,7 +47,9 @@ import {
   type CvAnalysisSuggestion,
 } from "@/lib/api/assistant-api";
 import { ApiError } from "@/lib/api/client";
+import { fetchMyCvs } from "@/lib/api/seeker-api";
 import { useTaskStatus } from "@/lib/api/use-task-status";
+import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore } from "@/mocks/mockStore";
 
 type DimensionKey = CvAnalysisSuggestion["category"];
@@ -188,11 +190,19 @@ function CircularScoreGauge({ score }: { score: number | null }) {
 }
 
 export function CvAnalysisTab({ isQuotaExhausted }: CvAnalysisTabProps) {
-  const cvDocuments = useMockStore((s) => s.cvDocuments);
+  const mockCvDocuments = useMockStore((s) => s.cvDocuments);
   const assistantCvTask = useMockStore((s) => s.assistantCvTask);
 
+  const { data: remoteCvs } = useQuery({
+    queryKey: ["me", "cvs"],
+    queryFn: fetchMyCvs,
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const cvDocuments = IS_MOCK_MODE ? mockCvDocuments : (remoteCvs ?? []);
+
   const [selectedCvId, setSelectedCvId] = useState<string>(
-    assistantCvTask.cvId ?? cvDocuments[0]?.id ?? "cv_deco_01",
+    IS_MOCK_MODE ? (assistantCvTask.cvId ?? cvDocuments[0]?.id ?? "cv_deco_01") : "",
   );
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
   const [dimensionFilter, setDimensionFilter] = useState<DimensionKey | null>(null);
@@ -342,24 +352,40 @@ export function CvAnalysisTab({ isQuotaExhausted }: CvAnalysisTabProps) {
               ) : null}
             </div>
 
-            <Select value={selectedCvId} onValueChange={setSelectedCvId}>
-              <SelectTrigger
-                id="cv-analysis-select"
-                aria-label="Pilih berkas CV"
-                className="w-full [&>span]:truncate"
+            {cvDocuments.length === 0 ? (
+              <div className="flex flex-col gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-600">
+                <p>Belum ada berkas CV tersimpan. Unggah atau buat CV terlebih dahulu.</p>
+                <Link
+                  to="/seeker/cv"
+                  className="inline-flex w-fit items-center gap-1 font-semibold text-primary hover:underline"
+                >
+                  Buka CV &amp; Claim Guard
+                  <ArrowUpRight className="size-3.5" strokeWidth={1.5} aria-hidden />
+                </Link>
+              </div>
+            ) : (
+              <Select
+                value={selectedCvId || cvDocuments[0]?.id || ""}
+                onValueChange={setSelectedCvId}
               >
-                <SelectValue placeholder="Pilih berkas CV" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {cvDocuments.map((doc) => (
-                    <SelectItem key={doc.id} value={doc.id}>
-                      {doc.fileName} ({formatCvUpdatedLabel(doc.updatedLabel)})
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+                <SelectTrigger
+                  id="cv-analysis-select"
+                  aria-label="Pilih berkas CV"
+                  className="w-full [&>span]:truncate"
+                >
+                  <SelectValue placeholder="Pilih berkas CV" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {cvDocuments.map((doc) => (
+                      <SelectItem key={doc.id} value={doc.id}>
+                        {doc.fileName} ({formatCvUpdatedLabel(doc.updatedLabel)})
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            )}
 
             <Button
               type="button"

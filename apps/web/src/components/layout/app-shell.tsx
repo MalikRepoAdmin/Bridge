@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import type { ComponentType } from "react";
 import { motion } from "motion/react";
 import {
@@ -46,7 +47,9 @@ import {
 } from "@bridge/ui";
 import { useAppShellHeaderConfig } from "@/components/layout/app-shell-header-context";
 import { NotificationBell } from "@/components/layout/notification-bell";
+import { fetchAdminConsoleApi } from "@/lib/api/admin-api";
 import { apiClient } from "@/lib/api/client";
+import { fetchMyApplications } from "@/lib/api/seeker-api";
 import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore } from "@/mocks/mockStore";
 import { ROLE_DEFAULT_HOME, useAuthStore, type AuthenticatedRole } from "@/stores/auth-store";
@@ -101,15 +104,51 @@ const PROFILE_LINK: Partial<Record<AuthenticatedRole, { to: string; label: strin
   employer: { to: "/hr/company", label: "Profil Perusahaan" },
 };
 
-function useNavBadges(): Record<NonNullable<NavItem["badgeKey"]>, number> {
-  const claims = useMockStore((s) => s.cvClaims.filter((c) => c.status === "UNVERIFIED_CLAIM").length);
-  const applications = useMockStore(
-    (s) =>
-      s.agentAuditLogs.filter((a) => a.state === "PENDING_APPROVAL" && a.entityId.startsWith("app_")).length,
+function useNavBadges(role: AuthenticatedRole): Record<NonNullable<NavItem["badgeKey"]>, number> {
+  const mockClaims = useMockStore(
+    (s) => s.cvClaims.filter((c) => c.status === "UNVERIFIED_CLAIM").length,
   );
-  const candidates = useMockStore((s) => s.hrPipelineSummary.total);
-  const hitl = useMockStore((s) => s.agentAuditLogs.filter((a) => a.state === "PENDING_APPROVAL").length);
-  return { claims, applications, candidates, hitl };
+  const mockApplications = useMockStore(
+    (s) =>
+      s.agentAuditLogs.filter(
+        (a) => a.state === "PENDING_APPROVAL" && a.entityId.startsWith("app_"),
+      ).length,
+  );
+  const mockCandidates = useMockStore((s) => s.hrPipelineSummary.total);
+  const mockHitl = useMockStore(
+    (s) => s.agentAuditLogs.filter((a) => a.state === "PENDING_APPROVAL").length,
+  );
+
+  const { data: liveApps } = useQuery({
+    queryKey: ["me", "applications"],
+    queryFn: fetchMyApplications,
+    enabled: !IS_MOCK_MODE && role === "seeker",
+    staleTime: 60_000,
+  });
+
+  const { data: liveAdminConsole } = useQuery({
+    queryKey: ["admin", "console"],
+    queryFn: fetchAdminConsoleApi,
+    enabled: !IS_MOCK_MODE && role === "admin",
+    staleTime: 60_000,
+  });
+
+  if (IS_MOCK_MODE) {
+    return {
+      claims: mockClaims,
+      applications: mockApplications,
+      candidates: mockCandidates,
+      hitl: mockHitl,
+    };
+  }
+
+  return {
+    claims: 0,
+    applications: liveApps?.length ?? 0,
+    candidates: 0,
+    hitl:
+      liveAdminConsole?.traces.filter((t) => t.status === "PENDING_APPROVAL").length ?? 0,
+  };
 }
 
 function initials(name: string) {
@@ -193,7 +232,7 @@ function WorkspaceSwitcher({ role }: { role: AuthenticatedRole }) {
 
 function NavGroup({ role }: { role: AuthenticatedRole }) {
   const location = useLocation();
-  const badges = useNavBadges();
+  const badges = useNavBadges(role);
   const { setOpenMobile } = useSidebar();
   const { group, items } = ROLE_NAV[role];
 

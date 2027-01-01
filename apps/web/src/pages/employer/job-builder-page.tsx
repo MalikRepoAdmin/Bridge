@@ -43,6 +43,7 @@ import { HrCompanyIdentityChip } from "@/components/employer/hr-company-identity
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
 import { CurrencyInput } from "@/components/ui/formatted-inputs";
 import { publishJobApi, saveJobDraftApi } from "@/lib/api/employer-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import { formatCurrencyDigits, parseCurrencyInput } from "@/lib/number-format";
 import {
   DEFAULT_JOB_CRITERIA,
@@ -117,14 +118,18 @@ export function EmployerJobBuilderPage() {
   const company = useMockStore((s) => s.companyProfile);
   const storedDraft = useMockStore((s) => s.employerJobDraft);
 
-  const [skills, setSkills] = useState<MockJobBuilderSkill[]>(storedDraft.skills);
+  const [skills, setSkills] = useState<MockJobBuilderSkill[]>(
+    IS_MOCK_MODE ? storedDraft.skills : [],
+  );
   const [criteria, setCriteria] = useState<MockJobBuilderCriterion[]>(() =>
-    storedDraft.criteria.map((c) => {
+    (IS_MOCK_MODE ? storedDraft.criteria : DEFAULT_JOB_CRITERIA).map((c) => {
       const universal = DEFAULT_JOB_CRITERIA.find((d) => d.id === c.id);
       return universal ? { ...c, name: universal.name } : c;
     }),
   );
-  const [jobStatus, setJobStatus] = useState<"draft" | "open">(storedDraft.status);
+  const [jobStatus, setJobStatus] = useState<"draft" | "open">(
+    IS_MOCK_MODE ? storedDraft.status : "draft",
+  );
 
   const [skillDialogOpen, setSkillDialogOpen] = useState(false);
   const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
@@ -141,14 +146,14 @@ export function EmployerJobBuilderPage() {
     resolver: zodResolver(jobFormSchema),
     mode: "onChange",
     defaultValues: {
-      title: storedDraft.title,
-      jobType: storedDraft.jobType,
-      location: storedDraft.location,
-      isRemote: storedDraft.isRemote,
-      salaryMin: parseCurrencyInput(storedDraft.salaryMin),
-      salaryMax: parseCurrencyInput(storedDraft.salaryMax),
-      responsibilities: storedDraft.responsibilities,
-      qualifications: storedDraft.qualifications,
+      title: IS_MOCK_MODE ? storedDraft.title : "",
+      jobType: IS_MOCK_MODE ? storedDraft.jobType : "full_time",
+      location: IS_MOCK_MODE ? storedDraft.location : "",
+      isRemote: IS_MOCK_MODE ? storedDraft.isRemote : false,
+      salaryMin: IS_MOCK_MODE ? parseCurrencyInput(storedDraft.salaryMin) : null,
+      salaryMax: IS_MOCK_MODE ? parseCurrencyInput(storedDraft.salaryMax) : null,
+      responsibilities: IS_MOCK_MODE ? storedDraft.responsibilities : "",
+      qualifications: IS_MOCK_MODE ? storedDraft.qualifications : "",
     },
   });
 

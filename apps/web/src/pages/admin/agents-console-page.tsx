@@ -39,6 +39,7 @@ import {
   escalateAgentSessionApi,
   fetchAdminConsoleApi,
 } from "@/lib/api/admin-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import {
   useMockStore,
   type AgentActionState,
@@ -150,9 +151,12 @@ export function AdminAgentsConsolePage() {
     queryFn: fetchAdminConsoleApi,
   });
 
-  const traces = useMemo(() => storeTraces ?? data?.traces ?? [], [storeTraces, data?.traces]);
+  const traces = useMemo(
+    () => (IS_MOCK_MODE ? storeTraces : (data?.traces ?? [])),
+    [storeTraces, data?.traces],
+  );
   const auditLogs = useMemo(
-    () => storeAuditLogs ?? data?.auditLogs ?? [],
+    () => (IS_MOCK_MODE ? storeAuditLogs : (data?.auditLogs ?? [])),
     [storeAuditLogs, data?.auditLogs],
   );
 

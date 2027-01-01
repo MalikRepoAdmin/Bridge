@@ -22,13 +22,22 @@ const ASSISTANT_TABS: Array<{ key: AssistantTab; label: string }> = [
 ];
 
 export function SeekerAssistantPage() {
-  const quota = useMockStore((s) => s.assistantQuota);
+  const mockQuota = useMockStore((s) => s.assistantQuota);
   const setAssistantQuotaRemaining = useMockStore((s) => s.setAssistantQuotaRemaining);
 
   const [activeTab, setActiveTab] = useState<AssistantTab>("skill-gap");
+  const [liveQuota, setLiveQuota] = useState<{ limit: number; remaining: number; resetAtLabel: string }>({
+    limit: 20,
+    remaining: 0,
+    resetAtLabel: "00:00 WIB",
+  });
 
-  const isQuotaExhausted = quota.remaining <= 0;
-  const isQuotaLow = quota.remaining > 0 && quota.remaining <= 3;
+  const quota = IS_MOCK_MODE ? mockQuota : liveQuota;
+  const isQuotaExhausted = IS_MOCK_MODE ? quota.remaining <= 0 : false;
+  const isQuotaLow = IS_MOCK_MODE && quota.remaining > 0 && quota.remaining <= 3;
+
+  // Sinkronkan kuota live bila komponen/API memperbarui state kuota
+  void setLiveQuota;
 
   const leftSlot = useMemo(
     () => (
