@@ -1,11 +1,26 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { AppError, type CvFileFormat, type FileStorage, type UploadPrivateMeta, type UploadedPrivateFile } from '@bridge/shared';
+import {
+  AppError,
+  type CompanyLogoFormat,
+  type CvFileFormat,
+  type FileStorage,
+  type UploadPrivateMeta,
+  type UploadPublicMeta,
+  type UploadedPrivateFile,
+  type UploadedPublicFile,
+} from '@bridge/shared';
 import { createCloudinarySdkClient, type CloudinaryClient, type CloudinaryDestroyResult, type CloudinaryUploadResult } from './client.js';
 import { StorageError } from './errors.js';
 import { encodeStorageKey, parseStorageKey } from './key.js';
-import { MAX_CV_FILE_SIZE_BYTES, validateCvUpload } from './validation.js';
+import {
+  MAX_COMPANY_LOGO_SIZE_BYTES,
+  MAX_CV_FILE_SIZE_BYTES,
+  validateCompanyLogoUpload,
+  validateCvUpload,
+} from './validation.js';
 
 const DEFAULT_BASE_FOLDER = 'bridge/cvs';
+const DEFAULT_LOGO_FOLDER = 'bridge/companies';
 const DEFAULT_SIGNED_URL_TTL_SECONDS = 300;
 const DEFAULT_MAX_SIGNED_URL_TTL_SECONDS = 3600;
 const DEFAULT_DOWNLOAD_TTL_SECONDS = 60;
@@ -29,6 +44,8 @@ export interface CloudinaryStorageConfig {
   apiSecret: string;
   /** Prefix folder akar; default `bridge/cvs`. */
   baseFolder?: string;
+  /** Prefix folder logo perusahaan publik; default `bridge/companies`. */
+  logoFolder?: string;
   /** TTL signed URL default (detik); default 300 (5 menit). */
   defaultSignedUrlTtlSeconds?: number;
   /** TTL signed URL maksimum (detik); default 3600. */
@@ -100,6 +117,7 @@ export class CloudinaryStorage implements FileStorage {
   private readonly fetchImpl: StorageFetch;
   private readonly baseOptions: Readonly<Record<string, unknown>>;
   private readonly baseFolder: string;
+  private readonly logoFolder: string;
   private readonly defaultSignedUrlTtlSeconds: number;
   private readonly maxSignedUrlTtlSeconds: number;
   private readonly downloadTtlSeconds: number;
@@ -121,6 +139,7 @@ export class CloudinaryStorage implements FileStorage {
     }
 
     this.baseFolder = validateFolderPath(config.baseFolder ?? DEFAULT_BASE_FOLDER, 'config');
+    this.logoFolder = validateFolderPath(config.logoFolder ?? DEFAULT_LOGO_FOLDER, 'config');
 
     this.defaultSignedUrlTtlSeconds =
       config.defaultSignedUrlTtlSeconds ?? DEFAULT_SIGNED_URL_TTL_SECONDS;
@@ -209,6 +228,35 @@ export class CloudinaryStorage implements FileStorage {
       );
     }
     return ttl;
+  }
+
+  private resolveLogoFolder(meta: UploadPublicMeta): string {
+    const segments = [this.logoFolder];
+
+    if (meta.companyId !== undefined) {
+      const companyId = meta.companyId.trim();
+      if (
+        !companyId ||
+        companyId === '.' ||
+        companyId === '..' ||
+        !SAFE_PATH_SEGMENT.test(companyId)
+      ) {
+        throw new StorageError('upload', 'companyId tidak valid untuk folder logo', {
+          code: 'INVALID_STORAGE_FOLDER',
+        });
+      }
+      segments.push(companyId);
+    }
+
+    if (meta.folder !== undefined) {
+      segments.push(validateFolderPath(meta.folder, 'upload'));
+    }
+
+    if (meta.companyId === undefined && meta.folder === undefined) {
+      segments.push(randomUUID());
+    }
+
+    return segments.join('/');
   }
 
   private normalizeFormat(format: string | undefined, fallback: CvFileFormat): CvFileFormat {
@@ -300,6 +348,82 @@ export class CloudinaryStorage implements FileStorage {
     };
   }
 
+  async uploadPublic(
+    buffer: Buffer,
+    meta: UploadPublicMeta = {},
+  ): Promise<UploadedPublicFile> {
+    const validation = validateCompanyLogoUpload({
+      buffer,
+      originalName: meta.originalName,
+      mimeType: meta.mimeType,
+      extension: meta.extension,
+      maxSizeBytes: MAX_COMPANY_LOGO_SIZE_BYTES,
+    });
+
+    if (this.scanBuffer) {
+      try {
+        await this.scanBuffer(buffer, meta);
+      } catch (err) {
+        if (err instanceof AppError || err instanceof StorageError) {
+          throw err;
+        }
+        throw new StorageError('scan', 'Berkas ditolak oleh pemindaian malware', {
+          code: 'MALWARE_SCAN_FAILED',
+          cause: err,
+        });
+      }
+    }
+
+    const folder = this.resolveLogoFolder(meta);
+    const randomName = randomBytes(16).toString('hex');
+    const filename = `${randomName}.${validation.extension}`;
+
+    let response: CloudinaryUploadResult;
+    try {
+      response = await this.client.upload(buffer, {
+        ...this.baseOptions,
+        resource_type: 'image',
+        type: 'upload',
+        folder,
+        public_id: randomName,
+        filename,
+        use_filename: false,
+        unique_filename: false,
+        overwrite: false,
+      });
+    } catch (err) {
+      if (err instanceof AppError || err instanceof StorageError) {
+        throw err;
+      }
+      throw new StorageError('upload', 'Gagal mengunggah logo ke Cloudinary', {
+        code: 'STORAGE_UPLOAD_FAILED',
+        cause: err,
+      });
+    }
+
+    if (!response || typeof response.public_id !== 'string' || response.public_id.trim() === '') {
+      throw new StorageError('upload', 'Respons Cloudinary tidak memuat public_id', {
+        code: 'STORAGE_UPLOAD_FAILED',
+      });
+    }
+
+    const url = response.secure_url ?? response.url;
+    if (!url) {
+      throw new StorageError('upload', 'Respons Cloudinary tidak memuat URL logo', {
+        code: 'STORAGE_UPLOAD_FAILED',
+      });
+    }
+
+    const format: CompanyLogoFormat = validation.extension;
+    return {
+      key: response.public_id.trim(),
+      url,
+      format,
+      bytes:
+        typeof response.bytes === 'number' && response.bytes >= 0 ? response.bytes : buffer.length,
+    };
+  }
+
   async getSignedUrl(key: string, ttlSec?: number): Promise<string> {
     const parsed = parseStorageKey(key);
     const ttl = this.resolveTtl(ttlSec);
@@ -388,6 +512,7 @@ export interface CloudinaryStorageEnv {
   CLOUDINARY_API_KEY?: string;
   CLOUDINARY_API_SECRET?: string;
   CLOUDINARY_CV_FOLDER?: string;
+  CLOUDINARY_COMPANY_LOGO_FOLDER?: string;
   SIGNED_URL_TTL_SECONDS?: number;
 }
 
@@ -417,6 +542,7 @@ export function createCloudinaryStorageFromEnv(
     apiKey,
     apiSecret,
     baseFolder: env.CLOUDINARY_CV_FOLDER,
+    logoFolder: env.CLOUDINARY_COMPANY_LOGO_FOLDER,
     defaultSignedUrlTtlSeconds: env.SIGNED_URL_TTL_SECONDS,
     ...extras,
   });

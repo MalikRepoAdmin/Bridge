@@ -60,6 +60,8 @@ export interface CvRecord {
   source: CvSource;
   /** Key storage privat opaque; tidak pernah dikirim langsung ke frontend. */
   fileUrl: string | null;
+  /** Nama berkas tampilan (sudah disanitasi) untuk ditampilkan ke pemilik/HR. */
+  fileName: string | null;
   parsedData: unknown | null;
   parseStatus: ParseStatus;
   embeddingModelVersion: string | null;
@@ -71,6 +73,7 @@ export interface CvCreateInput {
   seekerId: string;
   source: CvSource;
   parseStatus?: ParseStatus;
+  fileName?: string | null;
   createdAt?: Date;
 }
 

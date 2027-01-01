@@ -71,7 +71,11 @@ import {
   createMatchingRankingService,
   type MatchingRankingService,
 } from '@bridge/core/matching';
-import { createProfilesService, type ProfilesService } from '@bridge/core/profiles';
+import {
+  createProfilesService,
+  type CompanyLogoStorage,
+  type ProfilesService,
+} from '@bridge/core/profiles';
 import {
   createRiskModerationService,
   type RiskModerationService,
@@ -410,6 +414,26 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
     ));
   };
 
+  let cvStorage = deps.cvStorage;
+  const getCvStorage = (): FileStorage => {
+    cvStorage ??= createCloudinaryStorageFromEnv(env);
+    return cvStorage;
+  };
+  const lazyLogoStorage: CompanyLogoStorage = {
+    async uploadLogo(input) {
+      const storage = getCvStorage();
+      if (typeof storage.uploadPublic !== 'function') {
+        throw new Error('Storage aktif tidak mendukung unggah logo publik');
+      }
+      const uploaded = await storage.uploadPublic(input.buffer, {
+        companyId: input.companyId,
+        originalName: input.originalName,
+        mimeType: input.mimeType,
+      });
+      return { url: uploaded.url };
+    },
+  };
+
   const profilesService: ProfilesService =
     deps.profilesService ??
     createProfilesService(createPrismaProfilesRepository(getPrisma), {
@@ -420,6 +444,7 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
         getNotificationService,
         createNotificationLogger(logger),
       ),
+      logoStorage: lazyLogoStorage,
       frontendUrl: env.FRONTEND_URL,
     });
 
@@ -562,11 +587,6 @@ export function createApp(env: AppEnv, deps: CreateAppDependencies = {}): Expres
             );
           },
         }));
-  let cvStorage = deps.cvStorage;
-  const getCvStorage = (): FileStorage => {
-    cvStorage ??= createCloudinaryStorageFromEnv(env);
-    return cvStorage;
-  };
   const lazyCvStorage: FileStorage = {
     uploadPrivate: (buffer, meta) => getCvStorage().uploadPrivate(buffer, meta),
     getSignedUrl: (key, ttlSec) => getCvStorage().getSignedUrl(key, ttlSec),

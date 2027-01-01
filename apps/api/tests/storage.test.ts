@@ -5,11 +5,13 @@ import {
   CV_MIME_TYPES,
   CloudinaryStorage,
   InvalidStorageKeyError,
+  MAX_COMPANY_LOGO_SIZE_BYTES,
   MAX_CV_FILE_SIZE_BYTES,
   StorageError,
   createCloudinaryStorageFromEnv,
   encodeStorageKey,
   parseStorageKey,
+  validateCompanyLogoUpload,
   validateCvUpload,
   type CloudinaryClient,
   type CloudinaryDestroyResult,
@@ -670,7 +672,113 @@ describe('T-ARC-08 CloudinaryStorage (fake client)', () => {
       JWT_SECRET: 'secret-yang-panjangnya-minimal-32-karakter',
     });
     expect(env.CLOUDINARY_CV_FOLDER).toBe('bridge/cvs');
+    expect(env.CLOUDINARY_COMPANY_LOGO_FOLDER).toBe('bridge/companies');
     expect(env.SIGNED_URL_TTL_SECONDS).toBe(300);
     expect(env.CLOUDINARY_CLOUD_NAME).toBeUndefined();
+  });
+});
+
+describe('FE-BE-API-GAPS: validasi & unggah logo perusahaan (uploadPublic)', () => {
+  const PNG_BUFFER = Buffer.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00,
+  ]);
+  const SVG_BUFFER = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+
+  it('validateCompanyLogoUpload menerima PNG/SVG dan menolak ukuran/format/konten salah', () => {
+    expect(
+      validateCompanyLogoUpload({
+        buffer: PNG_BUFFER,
+        originalName: 'logo.png',
+        mimeType: 'image/png',
+      }),
+    ).toEqual({
+      extension: 'png',
+      mimeType: 'image/png',
+      sizeBytes: PNG_BUFFER.length,
+    });
+    expect(
+      validateCompanyLogoUpload({
+        buffer: SVG_BUFFER,
+        originalName: 'logo.svg',
+        mimeType: 'image/svg+xml',
+      }).extension,
+    ).toBe('svg');
+
+    expectAppError(
+      () =>
+        validateCompanyLogoUpload({
+          buffer: Buffer.alloc(MAX_COMPANY_LOGO_SIZE_BYTES + 1),
+          originalName: 'logo.png',
+          mimeType: 'image/png',
+        }),
+      413,
+      'PAYLOAD_TOO_LARGE',
+    );
+    expectAppError(
+      () =>
+        validateCompanyLogoUpload({
+          buffer: Buffer.from('x'),
+          originalName: 'logo.gif',
+          mimeType: 'image/gif',
+        }),
+      415,
+      'UNSUPPORTED_MEDIA_TYPE',
+    );
+    expectAppError(
+      () =>
+        validateCompanyLogoUpload({
+          buffer: PNG_BUFFER,
+          originalName: 'logo.png',
+          mimeType: 'image/jpeg',
+        }),
+      415,
+      'UNSUPPORTED_MEDIA_TYPE',
+    );
+    expectAppError(
+      () =>
+        validateCompanyLogoUpload({
+          buffer: Buffer.from('bukan-gambar'),
+          originalName: 'logo.png',
+          mimeType: 'image/png',
+        }),
+      422,
+      'VALIDATION_ERROR',
+    );
+    expectAppError(
+      () =>
+        validateCompanyLogoUpload({
+          buffer: Buffer.from('<svg><script>alert(1)</script></svg>'),
+          originalName: 'logo.svg',
+          mimeType: 'image/svg+xml',
+        }),
+      422,
+      'VALIDATION_ERROR',
+    );
+  });
+
+  it('CloudinaryStorage.uploadPublic mengunggah ke folder publik image dan mengembalikan URL', async () => {
+    const fake = createFakeClient();
+    const storage = new CloudinaryStorage({
+      cloudName: 'demo',
+      apiKey: 'key',
+      apiSecret: 'secret',
+      client: fake.client,
+    });
+
+    const uploaded = await storage.uploadPublic(PNG_BUFFER, {
+      companyId: 'company-123',
+      originalName: 'logo.png',
+      mimeType: 'image/png',
+    });
+    expect(uploaded.url).toContain('https://res.cloudinary.com/demo');
+    expect(uploaded.format).toBe('png');
+    expect(uploaded.bytes).toBe(PNG_BUFFER.length);
+    expect(fake.calls.upload[0]?.options).toMatchObject({
+      resource_type: 'image',
+      type: 'upload',
+      folder: 'bridge/companies/company-123',
+      use_filename: false,
+      unique_filename: false,
+    });
   });
 });

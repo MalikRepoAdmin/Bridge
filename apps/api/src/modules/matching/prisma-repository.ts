@@ -93,6 +93,11 @@ function toMatchJobSummary(row: { id: string; status: string }): MatchJobSummary
 interface PrismaRankingJobShape {
   id: string;
   companyId: string;
+  company: {
+    name: string;
+    verificationStatus: string;
+    logoUrl: string | null;
+  };
   title: string;
   responsibilities: string | null;
   qualifications: string | null;
@@ -142,6 +147,7 @@ interface PrismaRankingResultShape {
 }
 
 const rankingJobInclude = {
+  company: { select: { name: true, verificationStatus: true, logoUrl: true } },
   skills: { include: { skill: { select: { name: true } } } },
   criteria: true,
 } satisfies Prisma.JobInclude;
@@ -155,6 +161,9 @@ function toRankingJob(row: PrismaRankingJobShape): MatchingRankingJobRecord {
   return {
     id: row.id,
     companyId: row.companyId,
+    companyName: row.company.name,
+    companyVerificationStatus: row.company.verificationStatus,
+    companyLogoUrl: row.company.logoUrl ?? null,
     title: row.title,
     responsibilities: row.responsibilities,
     qualifications: row.qualifications,
@@ -455,6 +464,48 @@ export function createPrismaMatchingRepository(
           (row as unknown as { job: PrismaRankingJobShape }).job,
         ),
       }));
+    },
+
+    async listJobActions(seekerId: string) {
+      const prisma = getPrisma();
+      const [savedRows, dismissedRows] = await Promise.all([
+        prisma.savedJob.findMany({
+          where: { seekerId },
+          select: { jobId: true },
+        }),
+        prisma.dismissedJob.findMany({
+          where: { seekerId },
+          select: { jobId: true },
+        }),
+      ]);
+      return {
+        savedJobIds: savedRows.map((row) => row.jobId),
+        dismissedJobIds: dismissedRows.map((row) => row.jobId),
+      };
+    },
+
+    async saveJob(seekerId: string, jobId: string): Promise<void> {
+      await getPrisma().savedJob.upsert({
+        where: { seekerId_jobId: { seekerId, jobId } },
+        create: { seekerId, jobId },
+        update: {},
+      });
+    },
+
+    async unsaveJob(seekerId: string, jobId: string): Promise<void> {
+      await getPrisma().savedJob.deleteMany({ where: { seekerId, jobId } });
+    },
+
+    async dismissJob(seekerId: string, jobId: string): Promise<void> {
+      await getPrisma().dismissedJob.upsert({
+        where: { seekerId_jobId: { seekerId, jobId } },
+        create: { seekerId, jobId },
+        update: {},
+      });
+    },
+
+    async undismissJob(seekerId: string, jobId: string): Promise<void> {
+      await getPrisma().dismissedJob.deleteMany({ where: { seekerId, jobId } });
     },
 
     async listJobResults(jobId: string): Promise<MatchingRankingResultRecord[]> {

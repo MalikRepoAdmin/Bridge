@@ -1,5 +1,6 @@
 import { AppError } from '@bridge/shared';
 import { AUDIT_ACTIONS, type AuditRecorder } from '@bridge/core/audit';
+import type { AdminUsersQuery } from './schemas.js';
 import type { UserRecord } from './types.js';
 
 export interface AdminUserRecord extends UserRecord {
@@ -17,11 +18,49 @@ export interface AdminUserResponse {
   disabled_at: string | null;
 }
 
+export interface AdminUserListRecord {
+  id: string;
+  email: string;
+  fullName: string;
+  role: 'seeker' | 'employer';
+  status: 'active' | 'disabled';
+  disabledReason: string | null;
+  reportsCount: number;
+  lastActivitySummary: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AdminUserListItemResponse {
+  id: string;
+  email: string;
+  full_name: string;
+  role: 'seeker' | 'employer';
+  status: 'active' | 'disabled';
+  disabled_reason: string | null;
+  reports_count: number;
+  last_activity_summary: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminUserListResponse {
+  data: AdminUserListItemResponse[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+  };
+}
+
 export interface AdminUserRepository {
   findUserById(id: string): Promise<AdminUserRecord | null>;
   /** Set disabled_at dan cabut seluruh refresh token aktif. */
-  disableUser(id: string, disabledAt: Date): Promise<AdminUserRecord | null>;
+  disableUser(id: string, disabledAt: Date, reason?: string): Promise<AdminUserRecord | null>;
   enableUser(id: string): Promise<AdminUserRecord | null>;
+  listUsers(
+    query: AdminUsersQuery,
+  ): Promise<{ data: AdminUserListRecord[]; total: number }>;
 }
 
 export interface AdminUserNotifier {
@@ -43,6 +82,7 @@ export interface AdminUserContext {
 }
 
 export interface AdminUserService {
+  listUsers(query: AdminUsersQuery): Promise<AdminUserListResponse>;
   disableUser(
     adminUserId: string,
     targetUserId: string,
@@ -64,6 +104,21 @@ function toAdminUserResponse(user: AdminUserRecord): AdminUserResponse {
   };
 }
 
+function toAdminUserListItemResponse(user: AdminUserListRecord): AdminUserListItemResponse {
+  return {
+    id: user.id,
+    email: user.email,
+    full_name: user.fullName,
+    role: user.role,
+    status: user.status,
+    disabled_reason: user.disabledReason,
+    reports_count: user.reportsCount,
+    last_activity_summary: user.lastActivitySummary,
+    created_at: user.createdAt.toISOString(),
+    updated_at: user.updatedAt.toISOString(),
+  };
+}
+
 /**
  * Aksi admin nonaktifkan/aktifkan akun (T-ADM-02, TRD-09 §3.1).
  * Admin tidak dapat menonaktifkan dirinya sendiri (400).
@@ -75,6 +130,18 @@ export function createAdminUserService(
   const now = config.now ?? (() => new Date());
 
   return {
+    async listUsers(query) {
+      const result = await repository.listUsers(query);
+      return {
+        data: result.data.map(toAdminUserListItemResponse),
+        meta: {
+          page: query.page,
+          limit: query.limit,
+          total: result.total,
+        },
+      };
+    },
+
     async disableUser(adminUserId, targetUserId, input, context = {}) {
       if (adminUserId === targetUserId) {
         throw new AppError('VALIDATION_ERROR', 'Admin tidak dapat menonaktifkan akunnya sendiri', {
@@ -104,7 +171,7 @@ export function createAdminUserService(
         throw AppError.conflict('Akun sudah dinonaktifkan');
       }
 
-      const updated = await repository.disableUser(targetUserId, now());
+      const updated = await repository.disableUser(targetUserId, now(), reason);
       if (!updated) {
         throw AppError.notFound('Pengguna tidak ditemukan');
       }

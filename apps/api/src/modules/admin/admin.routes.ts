@@ -1,5 +1,10 @@
 import { Router, type Request } from 'express';
-import type { AdminUserService, AuthService } from '@bridge/auth';
+import {
+  AdminUsersQuerySchema,
+  type AdminUserService,
+  type AdminUsersQuery,
+  type AuthService,
+} from '@bridge/auth';
 import type { JobModerationService } from '@bridge/core/jobs';
 import { AppError } from '@bridge/shared';
 import { validate } from '../../http/middleware/validate.js';
@@ -51,6 +56,23 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
   const router = Router();
   const authenticate = createAuthenticate(deps.authService);
   const admin = requireRole('admin');
+
+  // Daftar akun pengguna untuk tab Moderasi Akun (admin).
+  router.get(
+    '/admin/users',
+    authenticate,
+    admin,
+    validate({ query: AdminUsersQuerySchema }),
+    async (req, res, next) => {
+      try {
+        const query = getQuery<AdminUsersQuery>(req);
+        const result = await deps.adminUserService.listUsers(query);
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   // T-ADM-02: nonaktifkan akun pengguna (admin).
   router.post(

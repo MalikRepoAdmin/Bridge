@@ -34,6 +34,7 @@ import {
 import { validate } from '../../http/middleware/validate.js';
 import { createAuthenticate } from '../../http/middleware/authenticate.js';
 import { requireRole } from '../../http/middleware/require-role.js';
+import { uploadCompanyLogoSingle } from './logo-upload.middleware.js';
 
 type BodyValidated<T> = { validated?: { body?: T } };
 type QueryValidated<T> = { validated?: { query?: T } };
@@ -447,6 +448,37 @@ export function createProfilesRouter(
       try {
         const body = getBody<CompanyInput>(req);
         const result = await profilesService.updateMyCompany(requireUserId(req), body);
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/company/logo',
+    authenticate,
+    employer,
+    uploadCompanyLogoSingle,
+    async (req, res, next) => {
+      try {
+        const file = (req as Request & {
+          file?: { buffer: Buffer; originalname: string; mimetype: string };
+        }).file;
+        if (!file) {
+          throw AppError.validation('Berkas logo wajib diunggah', [
+            {
+              field: 'file',
+              code: 'required',
+              message: 'Unggah satu berkas logo (PNG, JPG, WEBP, atau SVG) pada field "file"',
+            },
+          ]);
+        }
+        const result = await profilesService.uploadCompanyLogo(requireUserId(req), {
+          buffer: file.buffer,
+          originalName: file.originalname,
+          mimeType: file.mimetype,
+        });
         res.status(200).json(result);
       } catch (err) {
         next(err);

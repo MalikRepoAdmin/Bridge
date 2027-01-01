@@ -108,6 +108,17 @@ function zodValidationError(
   );
 }
 
+function sanitizeCvFileName(originalName?: string): string | null {
+  if (!originalName) return null;
+  const base = originalName
+    .split(/[\\/]/)
+    .pop()
+    ?.replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim();
+  if (!base) return null;
+  return base.slice(0, 255);
+}
+
 function toCvResponse(record: CvRecord): CvResponse {
   return {
     id: record.id,
@@ -216,6 +227,7 @@ export function createCvService(repository: CvRepository, config: CvServiceConfi
         seekerId,
         source: 'upload',
         parseStatus: 'pending',
+        fileName: sanitizeCvFileName(input.originalName),
         createdAt: now(),
       });
 

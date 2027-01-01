@@ -121,8 +121,10 @@ export interface JobCriterionRecord {
 export interface JobRecord {
   id: string;
   companyId: string;
+  companyName: string;
   companyOwnerUserId: string;
   companyVerificationStatus: CompanyVerificationStatus;
+  companyLogoUrl: string | null;
   title: string;
   responsibilities: string | null;
   qualifications: string | null;
@@ -181,6 +183,9 @@ export interface JobCriterionResponse {
 export interface JobResponse {
   id: string;
   company_id: string;
+  company_name: string;
+  company_verified: boolean;
+  company_logo_url: string | null;
   title: string;
   responsibilities: string | null;
   qualifications: string | null;

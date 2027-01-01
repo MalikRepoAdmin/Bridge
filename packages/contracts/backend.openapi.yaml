@@ -1144,6 +1144,57 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CompanyInput'
+  /company/logo:
+    post:
+      operationId: uploadCompanyLogo
+      summary: Unggah logo perusahaan
+      tags:
+      - Perusahaan
+      responses:
+        '200':
+          description: Logo perusahaan diperbarui.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyLogoResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Berkas logo PNG/JPG/WEBP/SVG maksimal 2 MB.
   /company/verification:
     post:
       operationId: submitCompanyVerification
@@ -2328,6 +2379,168 @@ paths:
       parameters:
       - $ref: '#/components/parameters/RequestIdHeader'
       - $ref: '#/components/parameters/CsrfHeader'
+  /me/saved-jobs/{jobId}:
+    post:
+      operationId: saveMyJob
+      summary: Simpan lowongan ke daftar Disimpan
+      tags:
+      - Matching
+      responses:
+        '200':
+          description: Lowongan disimpan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedJobResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ID lowongan.
+    delete:
+      operationId: unsaveMyJob
+      summary: Hapus lowongan dari daftar Disimpan
+      tags:
+      - Matching
+      responses:
+        '200':
+          description: Lowongan dihapus dari daftar Disimpan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedJobResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ID lowongan.
+  /me/dismissed-jobs/{jobId}:
+    post:
+      operationId: dismissMyJob
+      summary: Tandai lowongan Dilewati
+      tags:
+      - Matching
+      responses:
+        '200':
+          description: Lowongan ditandai dilewati.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DismissedJobResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ID lowongan.
+    delete:
+      operationId: undismissMyJob
+      summary: Batalkan tanda Dilewati pada lowongan
+      tags:
+      - Matching
+      responses:
+        '200':
+          description: Tanda dilewati dibatalkan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DismissedJobResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - $ref: '#/components/parameters/CsrfHeader'
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ID lowongan.
   /jobs/{id}/candidates:
     get:
       operationId: listJobCandidates
@@ -2761,6 +2974,7 @@ paths:
     get:
       operationId: listMyApplications
       summary: Daftar lamaran pencari kerja
+      description: Daftar lamaran beserta ringkasan lowongan, perusahaan, CV, skor kecocokan, dan riwayat status terbaru lebih dulu.
       tags:
       - Lamaran
       responses:
@@ -3218,6 +3432,65 @@ paths:
           type: string
           format: date-time
         description: Akhir rentang waktu.
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+  /admin/users:
+    get:
+      operationId: adminListUsers
+      summary: Daftar akun pengguna (admin)
+      tags:
+      - Admin
+      responses:
+        '200':
+          description: Daftar akun pelamar dan perusahaan.
+          headers:
+            X-Request-ID:
+              description: ID permintaan untuk korelasi log.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Mendukung filter pencarian nama/email, peran, status, dan paginasi.
+      security:
+      - cookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 255
+        description: Pencarian nama atau email.
+      - name: role
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - seeker
+          - employer
+        description: Filter peran akun.
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - active
+          - disabled
+        description: Filter status akun.
       - $ref: '#/components/parameters/PageParam'
       - $ref: '#/components/parameters/LimitParam'
   /admin/users/{id}/disable:
@@ -4348,6 +4621,60 @@ components:
           - string
           - 'null'
           format: date-time
+    AdminUserListItem:
+      type: object
+      required:
+      - id
+      - email
+      - full_name
+      - role
+      - status
+      - disabled_reason
+      - reports_count
+      - last_activity_summary
+      - created_at
+      - updated_at
+      properties:
+        id: *id002
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+        role:
+          type: string
+          enum:
+          - seeker
+          - employer
+        status:
+          type: string
+          enum:
+          - active
+          - disabled
+        disabled_reason:
+          type:
+          - string
+          - 'null'
+        reports_count:
+          type: integer
+          minimum: 0
+        last_activity_summary:
+          type:
+          - string
+          - 'null'
+        created_at: *id003
+        updated_at: *id003
+    AdminUserList:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserListItem'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
     TaskAccepted:
       type: object
       required:
@@ -4839,7 +5166,10 @@ components:
       - id
       - owner_user_id
       - name
+      - logo_url
       - verification_status
+      - created_at
+      - updated_at
       properties:
         id: *id002
         owner_user_id: *id002
@@ -4848,10 +5178,24 @@ components:
         industry: *id004
         location: *id004
         description: *id004
+        logo_url: *id004
         verification_status:
           $ref: '#/components/schemas/VerificationStatus'
         verification_reason: *id004
         created_at: *id003
+        updated_at: *id003
+    CompanyLogoResponse:
+      type: object
+      required:
+      - id
+      - logo_url
+      - updated_at
+      properties:
+        id: *id002
+        logo_url:
+          type: string
+          format: uri
+        updated_at: *id003
     CompanyInput:
       type: object
       additionalProperties: false
@@ -5295,6 +5639,9 @@ components:
       required:
       - id
       - company_id
+      - company_name
+      - company_verified
+      - company_logo_url
       - title
       - is_remote
       - job_type
@@ -5303,6 +5650,11 @@ components:
       properties:
         id: *id002
         company_id: *id002
+        company_name:
+          type: string
+        company_verified:
+          type: boolean
+        company_logo_url: *id004
         title:
           type: string
         responsibilities: *id004
@@ -5570,6 +5922,8 @@ components:
       - coverage
       - mandatory_status
       - computed_at
+      - is_saved
+      - is_dismissed
       properties:
         job:
           $ref: '#/components/schemas/Job'
@@ -5587,6 +5941,10 @@ components:
         computed_at: *id003
         ai_disclaimer:
           type: string
+        is_saved:
+          type: boolean
+        is_dismissed:
+          type: boolean
     RecommendationList:
       type: object
       required:
@@ -5598,6 +5956,24 @@ components:
             $ref: '#/components/schemas/RecommendationItem'
         meta:
           $ref: '#/components/schemas/PageMeta'
+    SavedJobResponse:
+      type: object
+      required:
+      - job_id
+      - is_saved
+      properties:
+        job_id: *id002
+        is_saved:
+          type: boolean
+    DismissedJobResponse:
+      type: object
+      required:
+      - job_id
+      - is_dismissed
+      properties:
+        job_id: *id002
+        is_dismissed:
+          type: boolean
     CompareResponse:
       type: object
       required:
@@ -5624,6 +6000,7 @@ components:
       - job_id
       - seeker_id
       - cv_id
+      - expected_salary
       - status
       - applied_at
       properties:
@@ -5632,6 +6009,11 @@ components:
         seeker_id: *id002
         cv_id: *id002
         cover_letter: *id004
+        expected_salary:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
         status:
           $ref: '#/components/schemas/ApplicationStatus'
         applied_at: *id003
@@ -5663,6 +6045,11 @@ components:
       properties:
         cv_id: *id002
         cover_letter: *id004
+        expected_salary:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
         draft_id:
           type:
           - string
@@ -5686,6 +6073,35 @@ components:
             type: array
             items:
               type: string
+    ApplicationListItem:
+      allOf:
+      - $ref: '#/components/schemas/Application'
+      - type: object
+        required:
+        - job_title
+        - company_name
+        - location
+        - cv_file_name
+        - fit_score
+        - history
+        properties:
+          job_title:
+            type: string
+          company_name:
+            type: string
+          location: *id004
+          cv_file_name: *id004
+          fit_score:
+            type:
+            - number
+            - 'null'
+            minimum: 0
+            maximum: 100
+          history:
+            type: array
+            description: Riwayat status lamaran diurutkan dari yang terbaru.
+            items:
+              $ref: '#/components/schemas/ApplicationStatusHistory'
     ApplicationList:
       type: object
       required:
@@ -5694,7 +6110,7 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/Application'
+            $ref: '#/components/schemas/ApplicationListItem'
         meta:
           $ref: '#/components/schemas/PageMeta'
     ApplicantItem:

@@ -37,6 +37,8 @@ export class InMemoryMatchingRankingRepository implements MatchingRankingReposit
   profiles = new Map<string, RankingProfile>();
   results = new Map<string, MatchingRankingResultRecord>();
   failures = new Map<string, MatchingRankingFailureRecord>();
+  savedJobs = new Map<string, Set<string>>();
+  dismissedJobs = new Map<string, Set<string>>();
 
   seedJob(
     ownerUserId: string,
@@ -48,6 +50,9 @@ export class InMemoryMatchingRankingRepository implements MatchingRankingReposit
       id,
       ownerUserId,
       companyId: overrides.companyId ?? randomUUID(),
+      companyName: overrides.companyName ?? 'PT Uji',
+      companyVerificationStatus: overrides.companyVerificationStatus ?? 'verified',
+      companyLogoUrl: overrides.companyLogoUrl ?? null,
       title: overrides.title ?? 'Backend Engineer',
       responsibilities: overrides.responsibilities ?? 'Membangun REST API',
       qualifications: overrides.qualifications ?? 'Menguasai TypeScript',
@@ -126,6 +131,11 @@ export class InMemoryMatchingRankingRepository implements MatchingRankingReposit
     return found?.id ?? null;
   }
 
+  async findJobById(jobId: string): Promise<{ id: string; status: string } | null> {
+    const job = this.jobs.get(jobId);
+    return job ? { id: job.id, status: job.status } : null;
+  }
+
   async findJobOwnership(
     jobId: string,
   ): Promise<{ id: string; companyOwnerUserId: string; status: string } | null> {
@@ -142,6 +152,35 @@ export class InMemoryMatchingRankingRepository implements MatchingRankingReposit
       .filter((result) => result.seekerId === seekerId)
       .map((result) => ({ result, job: this.jobs.get(result.jobId)! }))
       .filter((item) => Boolean(item.job));
+  }
+
+  async listJobActions(
+    seekerId: string,
+  ): Promise<{ savedJobIds: string[]; dismissedJobIds: string[] }> {
+    return {
+      savedJobIds: [...(this.savedJobs.get(seekerId) ?? [])],
+      dismissedJobIds: [...(this.dismissedJobs.get(seekerId) ?? [])],
+    };
+  }
+
+  async saveJob(seekerId: string, jobId: string): Promise<void> {
+    const set = this.savedJobs.get(seekerId) ?? new Set<string>();
+    set.add(jobId);
+    this.savedJobs.set(seekerId, set);
+  }
+
+  async unsaveJob(seekerId: string, jobId: string): Promise<void> {
+    this.savedJobs.get(seekerId)?.delete(jobId);
+  }
+
+  async dismissJob(seekerId: string, jobId: string): Promise<void> {
+    const set = this.dismissedJobs.get(seekerId) ?? new Set<string>();
+    set.add(jobId);
+    this.dismissedJobs.set(seekerId, set);
+  }
+
+  async undismissJob(seekerId: string, jobId: string): Promise<void> {
+    this.dismissedJobs.get(seekerId)?.delete(jobId);
   }
 
   async listJobResults(jobId: string): Promise<MatchingRankingResultRecord[]> {

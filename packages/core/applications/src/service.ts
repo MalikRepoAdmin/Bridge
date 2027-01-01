@@ -25,6 +25,8 @@ import {
   type ApplicationDraftRecord,
   type ApplicationDraftResponse,
   type ApplicationHistoryResponse,
+  type ApplicationListItemResponse,
+  type ApplicationListRecord,
   type ApplicationListResponse,
   type ApplicationRecord,
   type ApplicationResponse,
@@ -51,6 +53,7 @@ function toApplicationResponse(record: ApplicationRecord): ApplicationResponse {
     seeker_id: record.seekerId,
     cv_id: record.cvId,
     cover_letter: record.coverLetter,
+    expected_salary: record.expectedSalary ?? null,
     status: record.status,
     applied_at: iso(record.appliedAt),
   };
@@ -95,6 +98,21 @@ function toDetailResponse(record: ApplicationWithRelations): ApplicationDetailRe
     ...toApplicationResponse(record.application),
     history: history.map(toHistoryResponse),
     follow_up_suggestions: getFollowUpSuggestions(record.application.status),
+  };
+}
+
+function toListApplicationItemResponse(record: ApplicationListRecord): ApplicationListItemResponse {
+  const history = [...record.history].sort(
+    (a, b) => b.changedAt.getTime() - a.changedAt.getTime() || b.id.localeCompare(a.id),
+  );
+  return {
+    ...toApplicationResponse(record.application),
+    job_title: record.jobTitle,
+    company_name: record.companyName,
+    location: record.location,
+    cv_file_name: record.cvFileName,
+    fit_score: record.fitScore,
+    history: history.map(toHistoryResponse),
   };
 }
 
@@ -456,6 +474,7 @@ export function createApplicationsService(
         seekerId: identity.seekerId,
         cvId: cv.id,
         coverLetter,
+        expectedSalary: input.expected_salary ?? null,
         appliedAt,
       });
 
@@ -528,7 +547,7 @@ export function createApplicationsService(
       }
       const result = await repository.listApplicationsBySeeker(identity.seekerId, query);
       return {
-        data: result.data.map(toApplicationResponse),
+        data: result.data.map(toListApplicationItemResponse),
         meta: { page: query.page, limit: query.limit, total: result.total },
       };
     },

@@ -55,7 +55,9 @@ interface PrismaJobShape {
   updatedAt: Date;
   company: {
     ownerUserId: string;
+    name: string;
     verificationStatus: string;
+    logoUrl: string | null;
   };
   skills: PrismaJobSkillShape[];
   criteria: PrismaJobCriterionShape[];
@@ -65,7 +67,9 @@ const jobInclude = {
   company: {
     select: {
       ownerUserId: true,
+      name: true,
       verificationStatus: true,
+      logoUrl: true,
     },
   },
   skills: {
@@ -105,8 +109,10 @@ function toJobRecord(row: PrismaJobShape): JobRecord {
   return {
     id: row.id,
     companyId: row.companyId,
+    companyName: row.company.name,
     companyOwnerUserId: row.company.ownerUserId,
     companyVerificationStatus: row.company.verificationStatus as CompanyVerificationStatus,
+    companyLogoUrl: row.company.logoUrl ?? null,
     title: row.title,
     responsibilities: row.responsibilities,
     qualifications: row.qualifications,
