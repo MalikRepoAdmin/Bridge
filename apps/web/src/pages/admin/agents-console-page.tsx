@@ -34,6 +34,7 @@ import {
   AuditLogsTable,
 } from "@/components/admin/audit-logs-table";
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
+import { IS_MOCK_MODE } from "@/lib/env";
 import {
   cancelAgentSessionApi,
   escalateAgentSessionApi,
@@ -47,7 +48,7 @@ import {
 } from "@/mocks/mockStore";
 
 type ConsoleTab = "hitl" | "all" | "fallback";
-type AuditFilter = "ALL" | "PENDING" | "APPROVED" | "FAILED";
+type AuditFilter = "ALL" | "PENDING" | "APPROVED" | "FAILED" | "RECORDED";
 
 const NODE_DOT_COLOR: Record<MockTraceToolNode["status"], string> = {
   success: "bg-emerald-500",
@@ -150,11 +151,8 @@ export function AdminAgentsConsolePage() {
     queryFn: fetchAdminConsoleApi,
   });
 
-  const traces = useMemo(() => storeTraces ?? data?.traces ?? [], [storeTraces, data?.traces]);
-  const auditLogs = useMemo(
-    () => storeAuditLogs ?? data?.auditLogs ?? [],
-    [storeAuditLogs, data?.auditLogs],
-  );
+  const traces = IS_MOCK_MODE ? storeTraces : (data?.traces ?? []);
+  const auditLogs = IS_MOCK_MODE ? storeAuditLogs : (data?.auditLogs ?? []);
 
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>("hitl");
   const [auditFilter, setAuditFilter] = useState<AuditFilter>("ALL");
@@ -201,6 +199,7 @@ export function AdminAgentsConsolePage() {
       if (auditFilter === "FAILED") {
         return entry.state === "FAILED" || entry.state === "REJECTED";
       }
+      if (auditFilter === "RECORDED") return entry.state === "RECORDED";
       return true;
     });
   }, [auditLogs, auditFilter]);
@@ -702,6 +701,7 @@ export function AdminAgentsConsolePage() {
                       { key: "PENDING", label: "PENDING" },
                       { key: "APPROVED", label: "APPROVED" },
                       { key: "FAILED", label: "FAILED" },
+                      { key: "RECORDED", label: "AUDIT" },
                     ] as const
                   ).map((item) => {
                     const isActive = auditFilter === item.key;

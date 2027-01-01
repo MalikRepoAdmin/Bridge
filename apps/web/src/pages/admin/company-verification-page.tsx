@@ -16,6 +16,7 @@ import {
   decideCompanyVerificationApi,
   fetchCompanyVerificationsApi,
 } from "@/lib/api/admin-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import {
   useMockStore,
   type MockCompanyVerificationItem,
@@ -61,10 +62,7 @@ export function AdminCompanyVerificationPage() {
     queryFn: fetchCompanyVerificationsApi,
   });
 
-  const verifications = useMemo(
-    () => storeVerifications ?? data ?? [],
-    [storeVerifications, data],
-  );
+  const verifications = IS_MOCK_MODE ? storeVerifications : (data ?? []);
 
   const [activeTab, setActiveTab] = useState<VerificationTab>("pending");
   const [selectedId, setSelectedId] = useState<string>("cmp_fintech_01");
@@ -132,7 +130,7 @@ export function AdminCompanyVerificationPage() {
     });
   };
 
-  const verifiedTotalCount = verifiedCompanyBaseCount + verifiedItems.length;
+  const verifiedTotalCount = (IS_MOCK_MODE ? verifiedCompanyBaseCount : 0) + verifiedItems.length;
 
   const leftSlot = useMemo(
     () => (
@@ -291,9 +289,7 @@ export function AdminCompanyVerificationPage() {
                         <VerificationStatusBadge status={selectedCompany.status} detailed />
                       </div>
                       <p className="text-xs text-text-secondary">
-                        {selectedCompany.location} •{" "}
-                        <span className="font-mono text-foreground">{selectedCompany.website}</span>{" "}
-                        • {selectedCompany.industry}
+                        {[selectedCompany.location, selectedCompany.industry].filter(Boolean).join(" • ")}
                       </p>
                     </div>
                     <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
@@ -307,24 +303,21 @@ export function AdminCompanyVerificationPage() {
                   <div className="flex flex-col gap-3">
                     <h3 className="text-sm font-semibold text-foreground">Ringkasan Profil</h3>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-xs text-muted-foreground">Email Korporat</span>
-                        <span className="font-mono text-sm font-medium text-foreground">
-                          {selectedCompany.corporateEmail}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-xs text-muted-foreground">Situs Web</span>
-                        <a
-                          href={`https://${selectedCompany.website}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex w-fit items-center gap-1 font-mono text-sm font-medium text-primary hover:underline"
-                        >
-                          {selectedCompany.website}
-                          <ExternalLink className="size-3.5" strokeWidth={1.5} />
-                        </a>
-                      </div>
+                      {selectedCompany.corporateEmail ? (
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-xs text-muted-foreground">Email Korporat</span>
+                          <span className="font-mono text-sm font-medium text-foreground">{selectedCompany.corporateEmail}</span>
+                        </div>
+                      ) : null}
+                      {selectedCompany.website ? (
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-xs text-muted-foreground">Situs Web</span>
+                          <a href={`https://${selectedCompany.website}`} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 font-mono text-sm font-medium text-primary hover:underline">
+                            {selectedCompany.website}
+                            <ExternalLink className="size-3.5" strokeWidth={1.5} />
+                          </a>
+                        </div>
+                      ) : null}
                     </div>
                     <p className="text-sm leading-relaxed text-text-secondary">
                       {selectedCompany.description}
@@ -333,8 +326,8 @@ export function AdminCompanyVerificationPage() {
 
                   <Separator />
 
-                  {/* Seksi Pemeriksaan Dasar */}
-                  <div className="flex flex-col gap-3">
+                  {/* Pemeriksaan berbasis domain atau registri belum tersedia pada kontrak API. */}
+                  {selectedCompany.checks.length > 0 ? <div className="flex flex-col gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-semibold text-foreground">Pemeriksaan Dasar</h3>
                       <Badge
@@ -376,7 +369,7 @@ export function AdminCompanyVerificationPage() {
                         </div>
                       ))}
                     </div>
-                  </div>
+                  </div> : null}
 
                   <Separator />
 

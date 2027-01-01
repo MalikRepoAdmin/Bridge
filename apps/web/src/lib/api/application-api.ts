@@ -1,7 +1,7 @@
 import { apiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/openapi";
 import { IS_MOCK_MODE } from "@/lib/env";
-import { useMockStore, type MockApplication } from "@/mocks/mockStore";
+import { useMockStore } from "@/mocks/mockStore";
 
 type ApplicationCreateRequest = components["schemas"]["ApplicationCreateRequest"];
 
@@ -13,22 +13,22 @@ export async function submitJobApplication(params: {
   includedClaims: string[];
   heldClaims: string[];
   approvalMode: "APPROVED" | "EDIT_AND_APPROVED";
-}): Promise<MockApplication> {
-  if (!IS_MOCK_MODE) {
-    const payload: ApplicationCreateRequest = {
-      cv_id: params.cvId,
-      cover_letter: params.coverLetter,
-      confirmed: true,
-    };
-    await apiClient.post(`/jobs/${encodeURIComponent(params.jobId)}/applications`, payload);
+}): Promise<void> {
+  if (IS_MOCK_MODE) {
+    useMockStore.getState().submitApplication({
+      jobId: params.jobId,
+      coverLetter: params.coverLetter,
+      expectedSalary: params.expectedSalary,
+      includedClaims: params.includedClaims,
+      heldClaims: params.heldClaims,
+      approvalMode: params.approvalMode,
+    });
+    return;
   }
-
-  return useMockStore.getState().submitApplication({
-    jobId: params.jobId,
-    coverLetter: params.coverLetter,
-    expectedSalary: params.expectedSalary,
-    includedClaims: params.includedClaims,
-    heldClaims: params.heldClaims,
-    approvalMode: params.approvalMode,
-  });
+  const payload: ApplicationCreateRequest = {
+    cv_id: params.cvId,
+    cover_letter: params.coverLetter,
+    confirmed: true,
+  };
+  await apiClient.post(`/jobs/${encodeURIComponent(params.jobId)}/applications`, payload);
 }

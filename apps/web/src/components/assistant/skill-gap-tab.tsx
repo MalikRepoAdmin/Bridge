@@ -36,7 +36,9 @@ import {
   type SkillGapRow,
   type SkillGapStatus,
 } from "@/lib/api/assistant-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore } from "@/mocks/mockStore";
+import { useJobsDiscovery } from "@/features/jobs/use-jobs-discovery";
 
 function GapStatusBadge({ status }: { status: SkillGapStatus }) {
   if (status === "matched") {
@@ -45,6 +47,9 @@ function GapStatusBadge({ status }: { status: SkillGapStatus }) {
         <CheckCircle2 /> Terpenuhi
       </Badge>
     );
+  }
+  if (status === "unknown") {
+    return <Badge variant="warning" size="sm">Belum diketahui</Badge>;
   }
   if (status === "level_below_min") {
     return (
@@ -62,7 +67,9 @@ function GapStatusBadge({ status }: { status: SkillGapStatus }) {
 
 export function SkillGapTab() {
   const queryClient = useQueryClient();
-  const jobs = useMockStore((s) => s.jobs);
+  const mockJobs = useMockStore((s) => s.jobs);
+  const { jobs: liveJobs } = useJobsDiscovery();
+  const jobs = IS_MOCK_MODE ? mockJobs : liveJobs;
   const seekerSkillLevels = useMockStore((s) => s.seekerSkillLevels);
   const addSkillToProfile = useMockStore((s) => s.addSkillToProfile);
 
@@ -88,7 +95,7 @@ export function SkillGapTab() {
 
   const chartData = (result?.rows ?? []).map((row) => ({
     name: row.name,
-    "Level Kamu": row.userLevel,
+    "Level Kamu": row.userLevel ?? 0,
     "Syarat Minimal": row.minLevel,
   }));
 
@@ -285,7 +292,7 @@ export function SkillGapTab() {
                 <div className="flex shrink-0 flex-row items-center justify-between gap-3 sm:flex-col sm:items-end">
                   <span className="font-mono text-xs text-text-secondary tabular-nums">
                     Kamu{" "}
-                    <strong className="text-foreground">{row.userLevel}/5</strong> • Target{" "}
+                    <strong className="text-foreground">{row.userLevel === null ? "—" : `${row.userLevel}/5`}</strong> • Target{" "}
                     <strong className="text-foreground">{row.minLevel}/5</strong>
                   </span>
                   {row.status === "missing" ? (

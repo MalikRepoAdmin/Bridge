@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AlertTriangle, ShieldCheck } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+
 import { toast } from "sonner";
 import {
   Badge,
@@ -39,7 +39,7 @@ interface EvidenceRequestModalProps {
 }
 
 export function EvidenceRequestModal({ open, onOpenChange, claim }: EvidenceRequestModalProps) {
-  const navigate = useNavigate();
+
   const [recipient, setRecipient] = useState(DEFAULT_RECIPIENT);
   const [message, setMessage] = useState(DEFAULT_MESSAGE);
   const [recipientError, setRecipientError] = useState<string | null>(null);
@@ -79,7 +79,7 @@ export function EvidenceRequestModal({ open, onOpenChange, claim }: EvidenceRequ
     setSubmitting(true);
 
     try {
-      const created = await approveEvidenceRequest({
+      await approveEvidenceRequest({
         claimId: claim.id,
         referenceLabel: recipient.trim(),
         referenceName,
@@ -88,16 +88,12 @@ export function EvidenceRequestModal({ open, onOpenChange, claim }: EvidenceRequ
       });
 
       onOpenChange(false);
-      toast.success("Permintaan bukti disetujui & dikirim", {
-        description: `Tautan sekali pakai untuk ${referenceName} berlaku 7 hari.`,
-        action: {
-          label: "Buka /evidence",
-          onClick: () => navigate(`/evidence/${created.token}`),
-        },
+      toast.success("Permintaan bukti disetujui", {
+        description: `Notifikasi email untuk ${referenceName} telah masuk antrean pengiriman.`,
       });
-    } catch {
+    } catch (error) {
       toast.error("Gagal mengirim permintaan bukti", {
-        description: "Silakan coba kembali beberapa saat lagi.",
+        description: error instanceof Error ? error.message : "Kesalahan tidak diketahui.",
       });
     } finally {
       setSubmitting(false);

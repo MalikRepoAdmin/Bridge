@@ -43,6 +43,7 @@
         "dev:api": "pnpm --filter @bridge/api dev",
         "dev:worker": "pnpm --filter @bridge/worker dev",
         "seed:admin": "pnpm --filter @bridge/database seed:admin",
+        "seed:demo": "pnpm --filter @bridge/database seed:demo",
         "db:backup": "bash scripts/backend/backup-db.sh",
         "db:restore": "bash scripts/backend/restore-db.sh",
         "db:verify-restore": "bash scripts/backend/verify-restore.sh",

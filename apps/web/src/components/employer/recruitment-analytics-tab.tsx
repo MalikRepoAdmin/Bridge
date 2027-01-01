@@ -203,10 +203,12 @@ export function RecruitmentAnalyticsTab() {
           </div>
           <p className="text-xs text-slate-600">
             {data.averageFitScore === null
-              ? "Belum ada pelamar yang dinilai (null ≠ 0)"
-              : data.unscoredApplicants > 0
-                ? `${data.unscoredApplicants} pelamar belum dinilai (dikecualikan)`
-                : "Seluruh pelamar sudah memiliki skor"}
+              ? "Belum ada skor kecocokan yang tersedia"
+              : data.unscoredApplicants === null
+                ? "Jumlah pelamar tanpa skor belum tersedia"
+                : data.unscoredApplicants > 0
+                  ? `${data.unscoredApplicants} pelamar belum dinilai (dikecualikan)`
+                  : "Seluruh pelamar sudah memiliki skor"}
           </p>
         </section>
 

@@ -5,13 +5,13 @@ import { useMockStore } from "@/mocks/mockStore";
 export const AI_DISCLAIMER_TEXT =
   "Hasil Asisten AI dapat keliru dan tidak menjamin hasil seleksi. Riwayat chat & latihan wawancara tidak disimpan permanen.";
 
-export type SkillGapStatus = "matched" | "level_below_min" | "missing";
+export type SkillGapStatus = "matched" | "level_below_min" | "missing" | "unknown";
 
 export interface SkillGapRow {
   skillId: string;
   name: string;
   isRequired: boolean;
-  userLevel: number;
+  userLevel: number | null;
   minLevel: number;
   status: SkillGapStatus;
   learningSuggestion: string;
@@ -56,7 +56,7 @@ export interface InterviewQuestionItem {
 }
 
 export interface InterviewFeedbackResult {
-  score: number;
+  score: number | null;
   feedback: string;
   strengths: string[];
   improvements: string[];
@@ -233,6 +233,32 @@ function assertAndConsumeQuota(): void {
  */
 export async function analyzeSkillGapApi(jobId: string): Promise<SkillGapAnalysisResult> {
   if (!IS_MOCK_MODE) {
+    const response = await apiClient.post<{
+      job_id: string;
+      gaps: Array<{ skill_id: string; name: string; gap_type: "missing" | "level_below_min" | "level_unknown"; is_required: boolean; min_level?: number | null; user_level?: number | null; learning_suggestions?: Array<{ title: string; url?: string; type?: string }> }>;
+      summary: { total_required: number; missing_required: number; matched: number };
+      note?: string | null;
+    }>("/assistant/skill-gap", { job_id: jobId });
+    const rows = response.gaps.map((gap): SkillGapRow => ({
+      skillId: gap.skill_id,
+      name: gap.name,
+      isRequired: gap.is_required,
+      userLevel: gap.user_level ?? null,
+      minLevel: gap.min_level ?? 0,
+      status: gap.gap_type === "level_unknown" ? "unknown" : gap.gap_type,
+      learningSuggestion: gap.learning_suggestions?.map((item) => item.title).join("; ") || response.note || "Belum ada saran belajar untuk keterampilan ini.",
+    }));
+    return {
+      jobId: response.job_id,
+      jobTitle: jobId,
+      companyName: "",
+      readinessPercent: response.summary.total_required ? Math.round((response.summary.matched / response.summary.total_required) * 100) : 0,
+      matchedCount: response.summary.matched,
+      gapCount: response.summary.missing_required,
+      rows,
+    };
+  }
+  if (!IS_MOCK_MODE) {
     try {
       await apiClient.post("/assistant/skill-gap", { job_id: jobId });
     } catch {
@@ -284,7 +310,7 @@ export async function analyzeSkillGapApi(jobId: string): Promise<SkillGapAnalysi
   const matchedCount = rows.filter((r) => r.status === "matched").length;
   const gapCount = rows.length - matchedCount;
   const totalTarget = rows.reduce((sum, r) => sum + r.minLevel, 0);
-  const totalAchieved = rows.reduce((sum, r) => sum + Math.min(r.userLevel, r.minLevel), 0);
+  const totalAchieved = rows.reduce((sum, r) => sum + Math.min(r.userLevel ?? 0, r.minLevel), 0);
   const readinessPercent = totalTarget > 0 ? Math.round((totalAchieved / totalTarget) * 100) : 0;
 
   return {
@@ -322,7 +348,7 @@ export async function requestCvAnalysisApi(params: {
         useMockStore.getState().setAssistantQuotaRemaining(0);
         throw err;
       }
-      // Fallback ke mock async pipeline
+      throw err;
     }
   }
 
@@ -442,8 +468,8 @@ export async function generateInterviewQuestionsApi(params: {
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         useMockStore.getState().setAssistantQuotaRemaining(0);
-        throw err;
       }
+      throw err;
     }
   }
 
@@ -519,19 +545,18 @@ export async function getInterviewFeedbackApi(params: {
         answer: params.answer,
       });
       return {
-        score: 82,
+        score: null,
         feedback: res.feedback,
         strengths: res.strengths,
         improvements: res.improvements,
-        strongerExample:
-          "Mulai dengan konteks singkat (Situation), jelaskan keputusan teknis spesifik (Action), lalu tutup dengan dampak terukur yang bisa diverifikasi (Result).",
+        strongerExample: "",
         disclaimer: res.disclaimer,
       };
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         useMockStore.getState().setAssistantQuotaRemaining(0);
-        throw err;
       }
+      throw err;
     }
   }
 
@@ -605,8 +630,8 @@ export async function careerChatApi(message: string): Promise<CareerChatReply> {
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         useMockStore.getState().setAssistantQuotaRemaining(0);
-        throw err;
       }
+      throw err;
     }
   }
 

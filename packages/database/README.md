@@ -25,6 +25,9 @@ pnpm --filter @bridge/database prisma:deploy
 # Seed akun admin awal (idempoten, memakai argon2id)
 pnpm --filter @bridge/database seed:admin
 
+# Seed dataset demo lokal (wajib set DEMO_SEED_ENABLED=true dan DEMO_PASSWORD)
+pnpm --filter @bridge/database seed:demo
+
 # Uji seed admin (unit; tambahkan TEST_DATABASE_URL untuk uji integrasi PostgreSQL)
 pnpm --filter @bridge/database test
 
@@ -50,4 +53,5 @@ pnpm --filter @bridge/database build
 - `CREATE EXTENSION IF NOT EXISTS vector;` ditulis manual di migrasi karena Prisma tidak menghasilkan ekstensi otomatis.
 - Kolom `cvs.embedding` dan `jobs.embedding` bertipe `Unsupported("vector(1536)")?` di Prisma; akses vektor dilakukan lewat query SQL mentah (`$queryRaw`).
 - `seed:admin` membuat akun admin lewat perintah internal (bukan registrasi publik, FR-AUT-12) dengan hash `argon2id` (FR-AUT-05). Perintah ini idempoten: bila admin sudah ada dengan sandi cocok dan aktif tidak ada perubahan; bila sandi berbeda atau akun soft-deleted, hash/`deleted_at` diperbarui; bila email terdaftar sebagai peran non-admin, seed ditolak tanpa mengubah pengguna. Sandi tidak pernah dicetak ke log.
+- `seed:demo` mengisi dataset lokal yang idempoten: 30 seeker, 8 employer, 2 admin, 8 lowongan, skill, profil pendidikan, CV builder, dan lamaran dengan variasi status. Seed meminta `DEMO_SEED_ENABLED=true` dan `DEMO_PASSWORD`; ia berhenti jika `APP_ENV` atau `NODE_ENV` production. Seluruh akun demo memakai sandi `DEMO_PASSWORD`; kredensial ini hanya untuk lokal dan jangan dipakai di deployment.
 - Untuk operasi database, gunakan `createDatabaseClient()` / `getDatabaseClient()` / `disconnectDatabase()` dari `@bridge/database`.

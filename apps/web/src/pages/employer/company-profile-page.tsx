@@ -1,9 +1,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Archive, BadgeCheck, Clock, ShieldCheck, Upload } from "lucide-react";
+import { Archive, BadgeCheck, Building2, Clock, ShieldCheck, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import {
@@ -38,20 +38,6 @@ const companySchema = z.object({
 
 type CompanyFormValues = z.infer<typeof companySchema>;
 
-const verificationSchema = z.object({
-  domain: z
-    .string()
-    .trim()
-    .min(3, "Masukkan domain resmi perusahaan (contoh: google.com).")
-    .regex(/^[a-z0-9.-]+\.[a-z]{2,}$/i, "Format domain tidak valid (contoh: perusahaan.co.id)."),
-  nib: z
-    .string()
-    .trim()
-    .min(8, "Masukkan nomor NIB atau NPWP perusahaan minimal 8 karakter."),
-  note: z.string().trim().optional(),
-});
-
-type VerificationFormValues = z.infer<typeof verificationSchema>;
 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_LOGO_TYPES = new Set([
@@ -61,33 +47,11 @@ const ALLOWED_LOGO_TYPES = new Set([
   "image/svg+xml",
 ]);
 
-function GoogleLogoSvg() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" aria-hidden>
-      <path
-        fill="#4285F4"
-        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-      />
-    </svg>
-  );
-}
 
 export function EmployerCompanyProfilePage() {
   const mockCompany = useMockStore((s) => s.companyProfile);
   const updateCompanyProfile = useMockStore((s) => s.updateCompanyProfile);
-  const setCompanyVerificationStatus = useMockStore((s) => s.setCompanyVerificationStatus);
+
 
   const { data: remoteCompany } = useQuery({
     queryKey: ["employer-company-profile"],
@@ -95,7 +59,18 @@ export function EmployerCompanyProfilePage() {
     enabled: !IS_MOCK_MODE,
   });
 
-  const company = IS_MOCK_MODE ? mockCompany : (remoteCompany ?? mockCompany);
+  const company = IS_MOCK_MODE ? mockCompany : (remoteCompany ?? {
+    id: "",
+    name: "",
+    domain: "",
+    industry: "",
+    location: "",
+    description: "",
+    logoDataUrl: null,
+    verificationStatus: "unverified" as const,
+    verifiedAtLabel: "",
+    activeJobsCount: null,
+  });
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
@@ -104,6 +79,7 @@ export function EmployerCompanyProfilePage() {
     register,
     handleSubmit,
     formState: { errors },
+    reset,
   } = useForm<CompanyFormValues>({
     resolver: zodResolver(companySchema),
     defaultValues: {
@@ -114,14 +90,16 @@ export function EmployerCompanyProfilePage() {
     },
   });
 
-  const verificationForm = useForm<VerificationFormValues>({
-    resolver: zodResolver(verificationSchema),
-    defaultValues: {
-      domain: company.domain,
-      nib: "",
-      note: "",
-    },
-  });
+  useEffect(() => {
+    if (!remoteCompany) return;
+    reset({
+      name: remoteCompany.name,
+      industry: remoteCompany.industry,
+      location: remoteCompany.location,
+      description: remoteCompany.description,
+    });
+  }, [remoteCompany, reset]);
+
 
   const saveCompanyMutation = useMutation({
     mutationFn: updateCompanyProfileApi,
@@ -130,8 +108,8 @@ export function EmployerCompanyProfilePage() {
         description: "Perubahan organisasi langsung tampil pada halaman lowongan dan evaluasi.",
       });
     },
-    onError: () => {
-      toast.error("Gagal menyimpan profil perusahaan");
+    onError: (error) => {
+      toast.error("Gagal menyimpan profil perusahaan", { description: error instanceof Error ? error.message : "Kesalahan tidak diketahui." });
     },
   });
 
@@ -139,13 +117,13 @@ export function EmployerCompanyProfilePage() {
     mutationFn: submitCompanyVerificationApi,
     onSuccess: () => {
       setVerifyDialogOpen(false);
-      verificationForm.reset({ domain: company.domain, nib: "", note: "" });
+
       toast.success("Pengajuan verifikasi perusahaan dikirim", {
         description: "Status diperbarui menjadi Menunggu Verifikasi di antrean Admin Bridge.",
       });
     },
-    onError: () => {
-      toast.error("Gagal mengirim pengajuan verifikasi");
+    onError: (error) => {
+      toast.error("Gagal mengirim pengajuan verifikasi", { description: error instanceof Error ? error.message : "Kesalahan tidak diketahui." });
     },
   });
 
@@ -199,12 +177,8 @@ export function EmployerCompanyProfilePage() {
     saveCompanyMutation.mutate(values);
   }
 
-  function onSubmitVerification(values: VerificationFormValues) {
-    submitVerificationMutation.mutate({
-      domain: values.domain.toLowerCase(),
-      nib: values.nib,
-      note: values.note,
-    });
+  function onSubmitVerification() {
+    submitVerificationMutation.mutate();
   }
 
   const isVerified = company.verificationStatus === "verified";
@@ -243,7 +217,7 @@ export function EmployerCompanyProfilePage() {
                       className="size-full object-cover"
                     />
                   ) : (
-                    <GoogleLogoSvg />
+                    <Building2 className="size-6 text-slate-400" strokeWidth={1.5} aria-hidden />
                   )}
                 </div>
                 <div className="flex min-w-0 flex-col gap-0.5">
@@ -251,7 +225,6 @@ export function EmployerCompanyProfilePage() {
                     {company.name}
                   </span>
                   <span className="truncate text-xs text-text-secondary">
-                    {company.domain} •{" "}
                     {isVerified
                       ? "Identitas organisasi terverifikasi"
                       : isPending
@@ -261,25 +234,15 @@ export function EmployerCompanyProfilePage() {
                 </div>
               </div>
 
-              <div>
-                <input
-                  ref={logoInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                  className="hidden"
-                  onChange={(e) => handleLogoFileChange(e.target.files?.[0])}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="h-8 text-xs"
-                  onClick={() => logoInputRef.current?.click()}
-                >
-                  <Upload data-icon="inline-start" strokeWidth={1.5} />
-                  Ganti Logo
-                </Button>
-              </div>
+              {IS_MOCK_MODE ? (
+                <div>
+                  <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" onChange={(e) => handleLogoFileChange(e.target.files?.[0])} />
+                  <Button type="button" variant="secondary" size="sm" className="h-8 text-xs" onClick={() => logoInputRef.current?.click()}>
+                    <Upload data-icon="inline-start" strokeWidth={1.5} />
+                    Ganti Logo
+                  </Button>
+                </div>
+              ) : null}
             </div>
 
             {/* Form Profil Perusahaan */}
@@ -375,7 +338,7 @@ export function EmployerCompanyProfilePage() {
 
               <p className="text-xs font-medium text-foreground">
                 {isVerified
-                  ? company.verifiedAtLabel
+                  ? company.verifiedAtLabel || "Waktu verifikasi tidak tersedia"
                   : isPending
                     ? "Pengajuan sedang ditinjau oleh Admin Bridge"
                     : "Verifikasi organisasi diperlukan sebelum publikasi lowongan"}
@@ -408,7 +371,7 @@ export function EmployerCompanyProfilePage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-0.5">
                 <span className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                  {company.activeJobsCount}
+                  {company.activeJobsCount ?? "—"}
                 </span>
                 <span className="text-xs text-text-secondary">Lowongan Aktif</span>
               </div>
@@ -430,26 +393,7 @@ export function EmployerCompanyProfilePage() {
                   : "Lowongan dari perusahaan belum terverifikasi akan ditandai secara transparan pada audit risiko pelamar."}
             </p>
 
-            {/* Tombol simulasi kecil untuk testing & demo */}
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  if (isVerified || isPending) {
-                    setCompanyVerificationStatus("unverified");
-                    toast("Simulasi: status diubah ke Belum Terverifikasi");
-                  } else {
-                    setCompanyVerificationStatus("verified");
-                    toast.success("Simulasi: status dikembalikan ke Terverifikasi");
-                  }
-                }}
-                className="text-[11px] font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
-              >
-                {isVerified || isPending
-                  ? "Simulasi status belum terverifikasi"
-                  : "Kembalikan Terverifikasi"}
-              </button>
-            </div>
+
           </aside>
         </motion.div>
       </div>
@@ -460,58 +404,13 @@ export function EmployerCompanyProfilePage() {
           <DialogHeader>
             <DialogTitle>Ajukan Verifikasi Perusahaan</DialogTitle>
             <DialogDescription>
-              Lengkapi domain resmi dan nomor legalitas usaha untuk verifikasi oleh Admin Bridge.
+              Admin Bridge akan meninjau data profil perusahaan yang sudah Anda simpan.
             </DialogDescription>
           </DialogHeader>
 
-          <form
-            id="company-verification-form"
-            onSubmit={verificationForm.handleSubmit(onSubmitVerification)}
-            noValidate
-            className="flex flex-col gap-4"
-          >
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="ver-domain">Domain Resmi Perusahaan</Label>
-              <Input
-                id="ver-domain"
-                placeholder="google.com"
-                className="font-mono text-sm"
-                aria-invalid={Boolean(verificationForm.formState.errors.domain)}
-                {...verificationForm.register("domain")}
-              />
-              {verificationForm.formState.errors.domain ? (
-                <p className="text-xs text-destructive-text">
-                  {verificationForm.formState.errors.domain.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="ver-nib">Nomor NIB / NPWP (Simulasi)</Label>
-              <Input
-                id="ver-nib"
-                placeholder="Contoh: 1234567890123"
-                className="font-mono text-sm tabular-nums"
-                aria-invalid={Boolean(verificationForm.formState.errors.nib)}
-                {...verificationForm.register("nib")}
-              />
-              {verificationForm.formState.errors.nib ? (
-                <p className="text-xs text-destructive-text">
-                  {verificationForm.formState.errors.nib.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="ver-note">Catatan Verifikasi (Opsional)</Label>
-              <Textarea
-                id="ver-note"
-                rows={3}
-                placeholder="Tautan profil resmi atau keterangan tambahan untuk Admin Bridge…"
-                {...verificationForm.register("note")}
-              />
-            </div>
-          </form>
+          <p className="text-sm text-muted-foreground">
+            Pastikan nama, industri, lokasi, dan deskripsi perusahaan sudah benar sebelum mengirim pengajuan.
+          </p>
 
           <DialogFooter>
             <Button
@@ -523,10 +422,10 @@ export function EmployerCompanyProfilePage() {
               Batal
             </Button>
             <Button
-              type="submit"
-              form="company-verification-form"
+              type="button"
               variant="ai"
               disabled={submitVerificationMutation.isPending}
+              onClick={onSubmitVerification}
             >
               {submitVerificationMutation.isPending ? "Mengirim…" : "Kirim Pengajuan"}
             </Button>

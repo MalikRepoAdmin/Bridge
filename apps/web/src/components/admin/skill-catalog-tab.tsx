@@ -6,7 +6,7 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import {
-  CheckCircle2,
+
   Cloud,
   Code2,
   Database,
@@ -16,9 +16,9 @@ import {
   Palette,
   Pencil,
   Plus,
-  Power,
+
   Search,
-  XCircle,
+
 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -47,7 +47,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Switch,
+
   Table,
   TableBody,
   TableCell,
@@ -61,6 +61,7 @@ import {
   fetchCatalogSkillsApi,
   updateCatalogSkillApi,
 } from "@/lib/api/admin-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import {
   useMockStore,
   type CatalogSkillCategory,
@@ -89,9 +90,7 @@ const quickAddSchema = z.object({
   ]),
 });
 
-const editSkillSchema = quickAddSchema.extend({
-  active: z.boolean(),
-});
+const editSkillSchema = quickAddSchema;
 
 type QuickAddValues = z.infer<typeof quickAddSchema>;
 type EditSkillValues = z.infer<typeof editSkillSchema>;
@@ -152,7 +151,7 @@ export function SkillCatalogTab() {
     queryFn: fetchCatalogSkillsApi,
   });
 
-  const skills = useMemo(() => storeSkills ?? data ?? [], [storeSkills, data]);
+  const skills = IS_MOCK_MODE ? storeSkills : (data ?? []);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
@@ -165,12 +164,12 @@ export function SkillCatalogTab() {
 
   const editForm = useForm<EditSkillValues>({
     resolver: zodResolver(editSkillSchema),
-    defaultValues: { name: "", category: "Backend", active: true },
+    defaultValues: { name: "", category: "Backend" },
   });
 
   const quickCategory = useWatch({ control: quickAddForm.control, name: "category" });
   const editCategory = useWatch({ control: editForm.control, name: "category" });
-  const editActive = useWatch({ control: editForm.control, name: "active" });
+
 
   const createMutation = useMutation({
     mutationFn: createCatalogSkillApi,
@@ -216,23 +215,11 @@ export function SkillCatalogTab() {
   const openEditModal = useCallback(
     (skill: MockCatalogSkill) => {
       setEditingSkill(skill);
-      editForm.reset({ name: skill.name, category: skill.category, active: skill.active });
+      editForm.reset({ name: skill.name, category: skill.category });
     },
     [editForm],
   );
 
-  const handleToggleActive = useCallback(
-    (skill: MockCatalogSkill) => {
-      updateMutation.mutate({
-        skillId: skill.id,
-        name: skill.name,
-        category: skill.category,
-        active: !skill.active,
-        actor: actorName,
-      });
-    },
-    [actorName, updateMutation],
-  );
 
   const handleQuickAddSubmit = quickAddForm.handleSubmit((values) => {
     const normalized = values.name.trim().toLowerCase();
@@ -268,7 +255,7 @@ export function SkillCatalogTab() {
       skillId: editingSkill.id,
       name: values.name,
       category: values.category,
-      active: values.active,
+
       actor: actorName,
     });
   });
@@ -286,19 +273,7 @@ export function SkillCatalogTab() {
           header: "Kategori",
           cell: (info) => <SkillCategoryBadge category={info.getValue()} />,
         }),
-        columnHelper.accessor("active", {
-          header: "Status",
-          cell: (info) =>
-            info.getValue() ? (
-              <Badge variant="success" size="sm">
-                <CheckCircle2 /> Aktif
-              </Badge>
-            ) : (
-              <Badge variant="neutral" size="sm">
-                <XCircle /> Nonaktif
-              </Badge>
-            ),
-        }),
+
         columnHelper.accessor("updatedLabel", {
           header: "Diperbarui",
           cell: (info) => (
@@ -329,10 +304,7 @@ export function SkillCatalogTab() {
                       <Pencil className="size-3.5" strokeWidth={1.5} />
                       Edit Skill
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => handleToggleActive(row)}>
-                      <Power className="size-3.5" strokeWidth={1.5} />
-                      {row.active ? "Nonaktifkan" : "Aktifkan"}
-                    </DropdownMenuItem>
+
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -340,7 +312,7 @@ export function SkillCatalogTab() {
           },
         }),
       ]),
-    [handleToggleActive, openEditModal],
+    [openEditModal],
   );
 
   const table = useTable({
@@ -572,21 +544,6 @@ export function SkillCatalogTab() {
               </Select>
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5">
-              <div className="flex flex-col">
-                <Label htmlFor="edit-skill-active" className="text-xs font-semibold">
-                  Status Aktif
-                </Label>
-                <span className="text-[11px] text-slate-600">
-                  Skill nonaktif tidak ditampilkan pada pilihan baru.
-                </span>
-              </div>
-              <Switch
-                id="edit-skill-active"
-                checked={editActive}
-                onCheckedChange={(checked) => editForm.setValue("active", checked)}
-              />
-            </div>
 
             <DialogFooter>
               <DialogClose asChild>

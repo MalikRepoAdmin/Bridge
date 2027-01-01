@@ -64,7 +64,7 @@ export function useJobsDiscovery() {
           }
 
           const days = daysSince(item.job.created_at);
-          const skills = (item.job.skills ?? []).map((s) => s.name ?? s.skill_id);
+
           const signals: JobRiskSignalItem[] = (risk?.signals ?? []).map((sig) => ({
             ...sig,
             label: mapRiskSignalLabel(sig.key),
@@ -75,9 +75,9 @@ export function useJobsDiscovery() {
             id: item.job.id,
             company_id: item.job.company_id,
             title: item.job.title,
-            company: "Perusahaan",
+            company: "Nama perusahaan tidak tersedia",
             companyBrand: "generic",
-            verifiedCompany: true,
+            verifiedCompany: null,
             location: item.job.is_remote
               ? item.job.location || "Remote (Indonesia)"
               : item.job.location || "Indonesia",
@@ -96,7 +96,7 @@ export function useJobsDiscovery() {
             riskLevel: risk?.risk_level ?? "insufficient_data",
             riskSignals: signals,
             riskDisclaimer: risk?.disclaimer || DEFAULT_DISCLAIMER,
-            skillsMatched: skills,
+            skillsMatched: [],
             skillsMissing: [],
             recommendation:
               item.summary || "Tinjau rincian sinyal risiko dan kecocokan sebelum mengirim lamaran.",

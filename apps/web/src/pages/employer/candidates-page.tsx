@@ -35,6 +35,7 @@ import { CandidateCriteriaTable } from "@/components/employer/candidate-criteria
 import { CandidateCvModal } from "@/components/employer/candidate-cv-modal";
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
 import {
+  fetchEmployerJobOptionsApi,
   fetchJobCandidatesApi,
   rematchCandidateApi,
   updateApplicantStatusApi,
@@ -108,7 +109,7 @@ export function EmployerCandidatesPage() {
   const employerJobDraft = useMockStore((s) => s.employerJobDraft);
   const cvClaims = useMockStore((s) => s.cvClaims);
 
-  const [selectedJobId, setSelectedJobId] = useState("job_ggl_101");
+  const [selectedJobId, setSelectedJobId] = useState(IS_MOCK_MODE ? "job_ggl_101" : "");
   const [pipelineTab, setPipelineTab] = useState<PipelineFilter>("all");
   const [sortDesc, setSortDesc] = useState(true);
   const [selectedCandidateId, setSelectedCandidateId] = useState("usr_deco_01");
@@ -120,16 +121,18 @@ export function EmployerCandidatesPage() {
   const [decisionStageMap, setDecisionStageMap] = useState<Record<string, ApplicationStage>>({});
   const [decisionNoteMap, setDecisionNoteMap] = useState<Record<string, string>>({});
 
-  const { data: remoteCandidates } = useQuery({
-    queryKey: ["employer-candidates", selectedJobId],
-    queryFn: () => fetchJobCandidatesApi(selectedJobId),
+  const employerJobsQuery = useQuery({
+    queryKey: ["employer-job-options"],
+    queryFn: fetchEmployerJobOptionsApi,
     enabled: !IS_MOCK_MODE,
   });
+  const candidatesQuery = useQuery({
+    queryKey: ["employer-candidates", selectedJobId],
+    queryFn: () => fetchJobCandidatesApi(selectedJobId),
+    enabled: !IS_MOCK_MODE && Boolean(selectedJobId),
+  });
 
-  const candidates = useMemo(
-    () => (IS_MOCK_MODE ? mockCandidates : (remoteCandidates ?? mockCandidates)),
-    [mockCandidates, remoteCandidates],
-  );
+  const candidates = mockCandidates;
 
   const checkoutClaimVerified = useMemo(
     () =>
@@ -173,8 +176,8 @@ export function EmployerCandidatesPage() {
             : `Status ${cand?.name} diperbarui dan tercatat di riwayat audit.`,
       });
     },
-    onError: () => {
-      toast.error("Gagal menyimpan keputusan HR");
+    onError: (error) => {
+      toast.error("Gagal menyimpan keputusan HR", { description: error instanceof Error ? error.message : "Kesalahan tidak diketahui." });
     },
   });
 
@@ -186,8 +189,8 @@ export function EmployerCandidatesPage() {
         description: "Skor kriteria dan cakupan bukti terbaru telah diperbarui.",
       });
     },
-    onError: () => {
-      toast.error("Gagal menjalankan rematch kandidat");
+    onError: (error) => {
+      toast.error("Gagal menjalankan rematch kandidat", { description: error instanceof Error ? error.message : "Kesalahan tidak diketahui." });
     },
   });
 
@@ -320,6 +323,54 @@ export function EmployerCandidatesPage() {
     selectedCandidate?.id === "usr_deco_01" && checkoutClaimVerified
       ? 0
       : (selectedCandidate?.missingInfoCount ?? 0);
+
+  if (!IS_MOCK_MODE) {
+    const rankedCandidates = candidatesQuery.data ?? [];
+    return (
+      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
+        <header className="flex flex-col gap-2">
+          <h1 className="text-2xl font-bold">Peringkat Kandidat</h1>
+          <p className="text-sm text-muted-foreground">
+            Data berikut berasal dari hasil evaluasi backend. Detail lamaran, CV, riwayat status, dan keputusan HR belum tersedia pada response endpoint peringkat kandidat.
+          </p>
+        </header>
+        {employerJobsQuery.isError ? (
+          <p role="alert" className="text-sm text-destructive">Gagal memuat lowongan: {employerJobsQuery.error instanceof Error ? employerJobsQuery.error.message : "Kesalahan tidak diketahui."}</p>
+        ) : employerJobsQuery.isLoading ? (
+          <p className="text-sm text-muted-foreground">Memuat lowongan…</p>
+        ) : (
+          <label className="flex max-w-xl flex-col gap-2 text-sm font-medium">
+            Lowongan
+            <select className="rounded-md border bg-background px-3 py-2" value={selectedJobId} onChange={(event) => setSelectedJobId(event.target.value)}>
+              <option value="">Pilih lowongan</option>
+              {(employerJobsQuery.data ?? []).map((job) => <option key={job.id} value={job.id}>{job.title} ({job.status})</option>)}
+            </select>
+          </label>
+        )}
+        {!selectedJobId ? <p className="text-sm text-muted-foreground">Pilih lowongan untuk memuat peringkat.</p> : candidatesQuery.isLoading ? <p className="text-sm text-muted-foreground">Memuat peringkat kandidat…</p> : candidatesQuery.isError ? <p role="alert" className="text-sm text-destructive">Gagal memuat peringkat: {candidatesQuery.error instanceof Error ? candidatesQuery.error.message : "Kesalahan tidak diketahui."}</p> : rankedCandidates.length === 0 ? <p className="rounded-lg border p-4 text-sm text-muted-foreground">Belum ada kandidat yang dapat ditampilkan untuk lowongan ini.</p> : (
+          <ol className="flex flex-col gap-3">
+            {rankedCandidates.map((candidate, index) => (
+              <li key={candidate.seeker_id} className="rounded-xl border bg-card p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-semibold">{candidate.full_name || "Nama tidak tersedia"}</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">Peringkat {index + 1} · Syarat wajib: {candidate.mandatory_status ?? "belum diketahui"}</p>
+                  </div>
+                  <div className="text-right text-sm tabular-nums">
+                    <p>Skor: {candidate.scored && typeof candidate.total_score === "number" ? `${candidate.total_score}/100` : "belum tersedia"}</p>
+                    <p>Cakupan: {typeof candidate.coverage !== "number" ? "belum tersedia" : `${candidate.coverage}%`}</p>
+                  </div>
+                </div>
+                {candidate.summary ? <p className="mt-3 text-sm">{candidate.summary}</p> : null}
+                {candidate.failure_reason ? <p className="mt-2 text-sm text-destructive">Evaluasi gagal: {candidate.failure_reason}</p> : null}
+                {candidate.computed_at ? <p className="mt-3 text-xs text-muted-foreground">Dievaluasi {new Date(candidate.computed_at).toLocaleString("id-ID")}</p> : null}
+              </li>
+            ))}
+          </ol>
+        )}
+      </main>
+    );
+  }
 
   return (
     <div className="w-full pt-1 pr-6 pb-6 pl-5 xl:pr-9">

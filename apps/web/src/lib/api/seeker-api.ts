@@ -56,8 +56,10 @@ export async function updateMyProfile(input: {
   preferredJobType: JobType;
   expectedSalary: number | null;
 }): Promise<void> {
-  useMockStore.getState().updateProfile(input);
-  if (IS_MOCK_MODE) return;
+  if (IS_MOCK_MODE) {
+    useMockStore.getState().updateProfile(input);
+    return;
+  }
 
   const payload: SeekerProfileInput = {
     full_name: input.name,
@@ -70,10 +72,11 @@ export async function updateMyProfile(input: {
 }
 
 export async function deleteMyCv(cvId: string): Promise<void> {
-  if (!IS_MOCK_MODE) {
-    await apiClient.delete(`/cvs/${encodeURIComponent(cvId)}`);
+  if (IS_MOCK_MODE) {
+    useMockStore.getState().deleteCvDocument(cvId);
+    return;
   }
-  useMockStore.getState().deleteCvDocument(cvId);
+  await apiClient.delete(`/cvs/${encodeURIComponent(cvId)}`);
 }
 
 export async function exportMyPersonalData(): Promise<Record<string, unknown>> {
@@ -97,8 +100,9 @@ export async function exportMyPersonalData(): Promise<Record<string, unknown>> {
 }
 
 export async function deleteMyAccount(): Promise<void> {
-  if (!IS_MOCK_MODE) {
-    await apiClient.delete("/me");
+  if (IS_MOCK_MODE) {
+    useMockStore.getState().deleteAccountAndReset();
+    return;
   }
-  useMockStore.getState().deleteAccountAndReset();
+  await apiClient.delete("/me");
 }

@@ -42,6 +42,7 @@ import {
   fetchModeratedJobsApi,
   markJobRiskReviewedApi,
 } from "@/lib/api/admin-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import {
   useMockStore,
   type MockModeratedJob,
@@ -88,7 +89,10 @@ function ReviewStatusBadge({ status }: { status: ModeratedJobReviewStatus }) {
   );
 }
 
-function getRiskTone(score: number) {
+function getRiskTone(score: number | null) {
+  if (score === null) {
+    return { fill: "#64748B", pillClass: "border-slate-200 bg-slate-50 text-slate-700", label: "Skor tidak tersedia" };
+  }
   if (score >= 70) {
     return {
       fill: "#EF4444",
@@ -110,9 +114,9 @@ function getRiskTone(score: number) {
   };
 }
 
-function RiskRadialGauge({ score }: { score: number }) {
+function RiskRadialGauge({ score }: { score: number | null }) {
   const tone = getRiskTone(score);
-  const data = [{ name: "risk", value: Math.max(0, Math.min(100, score)), fill: tone.fill }];
+  const data = [{ name: "risk", value: score === null ? 0 : Math.max(0, Math.min(100, score)), fill: tone.fill }];
 
   return (
     <div className="h-[128px] w-[128px] shrink-0">
@@ -173,19 +177,8 @@ function formatFriendlyReportTag(tag: string | null): string | null {
 }
 
 function getJobDisplayMeta(job: MockModeratedJob) {
-  if (job.jobId === "job_kd_204") {
-    return { ageLabel: "68 hari (Repost 3x)", applicantsLabel: "19 pelamar" };
-  }
-  if (job.jobId === "job_disc_301") {
-    return { ageLabel: "11 hari", applicantsLabel: "8 pelamar" };
-  }
-  if (job.jobId === "job_nlm_104") {
-    return { ageLabel: "19 hari (Repost 1x)", applicantsLabel: "14 pelamar" };
-  }
-  if (job.jobId === "job_ghost_309") {
-    return { ageLabel: "92 hari (Repost 4x)", applicantsLabel: "42 pelamar" };
-  }
-  return { ageLabel: "24 hari", applicantsLabel: "12 pelamar" };
+  const ageDays = job.createdAt ? Math.max(0, Math.floor((Date.now() - new Date(job.createdAt).getTime()) / 86_400_000)) : null;
+  return { ageLabel: ageDays === null ? "Tidak tersedia" : `${ageDays} hari`, applicantsLabel: "Tidak tersedia" };
 }
 
 export function ModerationJobsTab() {
@@ -199,7 +192,7 @@ export function ModerationJobsTab() {
     queryFn: fetchModeratedJobsApi,
   });
 
-  const jobs = useMemo(() => storeJobs ?? data ?? [], [storeJobs, data]);
+  const jobs = IS_MOCK_MODE ? storeJobs : (data ?? []);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -394,7 +387,7 @@ export function ModerationJobsTab() {
                         )}
                         aria-label={`Skor risiko ${job.riskScore}`}
                       >
-                        {job.riskScore}
+                        {job.riskScore ?? "—"}
                       </div>
 
                       <div className="flex min-w-0 flex-1 flex-col gap-1.5">

@@ -1,4 +1,4 @@
-import { apiClient } from "@/lib/api/client";
+import { ApiError, apiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/openapi";
 import { IS_MOCK_MODE } from "@/lib/env";
 import {
@@ -11,8 +11,10 @@ type EvidencePublic = components["schemas"]["EvidencePublic"];
 type EvidenceRespondResponse = components["schemas"]["EvidenceRespondResponse"];
 
 export async function updateProfileVisibility(isSearchable: boolean): Promise<void> {
-  useMockStore.getState().toggleSearchable(isSearchable);
-  if (IS_MOCK_MODE) return;
+  if (IS_MOCK_MODE) {
+    useMockStore.getState().toggleSearchable(isSearchable);
+    return;
+  }
   await apiClient.patch("/me/visibility", { is_searchable: isSearchable });
 }
 
@@ -35,7 +37,6 @@ export async function approveAndSyncCv(cvId: string): Promise<void> {
     return;
   }
   await apiClient.post(`/cvs/${encodeURIComponent(cvId)}/approve`);
-  useMockStore.getState().setCvSynced(nowIso);
 }
 
 export async function submitProofLink(claimId: string, proofUrl: string, title: string): Promise<void> {
@@ -44,7 +45,6 @@ export async function submitProofLink(claimId: string, proofUrl: string, title: 
     return;
   }
   await apiClient.put(`/claims/${encodeURIComponent(claimId)}/proof`, { proof_url: proofUrl });
-  useMockStore.getState().addProofLinkClaim(title, proofUrl);
 }
 
 export async function approveEvidenceRequest(params: {
@@ -53,9 +53,10 @@ export async function approveEvidenceRequest(params: {
   referenceName: string;
   referenceEmail: string;
   message: string;
-}): Promise<MockEvidenceRequest> {
+}): Promise<{ task_id: string }> {
   if (IS_MOCK_MODE) {
-    return useMockStore.getState().createAndApproveEvidenceRequest(params);
+    const created = useMockStore.getState().createAndApproveEvidenceRequest(params);
+    return { task_id: created.id };
   }
   const created = await apiClient.post<{ id: string }>(
     `/claims/${encodeURIComponent(params.claimId)}/evidence-requests`,
@@ -65,8 +66,7 @@ export async function approveEvidenceRequest(params: {
       message: params.message,
     },
   );
-  await apiClient.post(`/evidence-requests/${encodeURIComponent(created.id)}/approve`);
-  return useMockStore.getState().createAndApproveEvidenceRequest(params);
+  return apiClient.post<{ task_id: string }>(`/evidence-requests/${encodeURIComponent(created.id)}/approve`);
 }
 
 export async function fetchPublicEvidence(token: string): Promise<MockEvidenceRequest | null> {
@@ -81,18 +81,19 @@ export async function fetchPublicEvidence(token: string): Promise<MockEvidenceRe
       id: token,
       token,
       claimId: "",
-      requesterName: data.requester_name ?? "Pelamar Bridge",
-      referenceLabel: "Referensi",
-      referenceName: "Referensi",
+      requesterName: data.requester_name ?? "",
+      referenceLabel: "",
+      referenceName: "",
       referenceEmail: "",
-      claimQuote: data.message ?? "",
+      claimQuote: "",
       message: data.message ?? "",
       status: data.status,
-      expiresAt: data.expires_at ?? new Date().toISOString(),
-      sentAt: new Date().toISOString(),
+      expiresAt: data.expires_at ?? "",
+      sentAt: "",
     };
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
   }
 }
 

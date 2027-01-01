@@ -15,8 +15,10 @@ import {
 } from "@bridge/ui";
 import type { AgentActionState, MockAgentAuditEntry } from "@/mocks/mockStore";
 
-export function AgentStateEnumBadge({ state }: { state: AgentActionState }) {
+export function AgentStateEnumBadge({ state }: { state: AgentActionState | "RECORDED" }) {
   switch (state) {
+    case "RECORDED":
+      return <Badge variant="neutral" mono>RECORDED</Badge>;
     case "PENDING_APPROVAL":
       return (
         <Badge variant="warning" mono>

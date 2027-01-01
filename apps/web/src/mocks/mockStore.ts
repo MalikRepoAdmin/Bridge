@@ -31,7 +31,7 @@ export interface DiscoveryJob {
   title: string;
   company: string;
   companyBrand: "google" | "aws" | "nusantara" | "goto" | "generic";
-  verifiedCompany: boolean;
+  verifiedCompany: boolean | null;
   location: string;
   is_remote: boolean;
   job_type: JobType;
@@ -205,7 +205,7 @@ export interface MockAgentAuditEntry {
   entityType?: string;
   entityId: string;
   summary: string;
-  state: AgentActionState;
+  state: AgentActionState | "RECORDED";
   fallbackNote?: string;
 }
 
@@ -328,7 +328,8 @@ export interface MockModeratedJob {
   jobId: string;
   title: string;
   companyName: string;
-  riskScore: number;
+  riskScore: number | null;
+  createdAt?: string;
   reportTag: string | null;
   primarySignal: string;
   signals: string[];
@@ -641,7 +642,7 @@ export interface MockCompanyProfile {
   logoDataUrl: string | null;
   verificationStatus: CompanyVerificationUiStatus;
   verifiedAtLabel: string;
-  activeJobsCount: number;
+  activeJobsCount: number | null;
   totalApplicantsCount: number;
   verificationSubmission?: {
     domain: string;

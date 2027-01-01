@@ -220,8 +220,8 @@ export function EmployerJobBuilderPage() {
         description: "Anda dapat melanjutkan penyuntingan kapan saja sebelum publikasi.",
       });
     },
-    onError: () => {
-      toast.error("Gagal menyimpan draft lowongan");
+    onError: (error) => {
+      toast.error("Gagal menyimpan draft lowongan", { description: error instanceof Error ? error.message : "Kesalahan tidak diketahui." });
     },
   });
 
@@ -233,8 +233,8 @@ export function EmployerJobBuilderPage() {
         description: "Lowongan kini berstatus Terbit dan siap menerima lamaran kandidat.",
       });
     },
-    onError: () => {
-      toast.error("Gagal mempublikasikan lowongan");
+    onError: (error) => {
+      toast.error("Gagal mempublikasikan lowongan", { description: error instanceof Error ? error.message : "Kesalahan tidak diketahui." });
     },
   });
 
