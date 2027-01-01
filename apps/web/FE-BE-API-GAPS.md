@@ -187,3 +187,94 @@
       "updated_at": "2027-01-01T14:00:00Z"
     }
     ```
+
+---
+
+## 3. Gap Integrasi Backend + AI Orchestrator (`/seeker/assistant` & `/internal/v1/*`)
+
+> Catatan arsitektur: Frontend tidak memanggil AI Orchestrator (`orchestrator.openapi.yaml`) secara langsung—seluruh fitur AI dipanggil lewat Backend API (`backend.openapi.yaml`). Penyesuaian berikut perlu disepakati bersama antara tim Backend dan tim AI.
+
+### 3.1 Endpoint Kuota AI Awal (`GET /assistant/quota`) & Sinkronisasi `quota` (Prioritas Sedang)
+- **Kondisi Saat Ini:** Field `quota` hanya dikembalikan oleh `ChatResponse` (`POST /assistant/chat`). Belum ada endpoint untuk membaca sisa kuota harian saat pengguna baru membuka `/seeker/assistant`, dan `InterviewQuestionsResponse` / `InterviewFeedbackResponse` belum mengembalikan field `quota`.
+- **Kebutuhan Frontend:** Tambahkan `GET /assistant/quota` serta sertakan objek `quota` yang sama pada respons `POST /assistant/interview/questions` dan `POST /assistant/interview/feedback`.
+- **Contoh JSON Response yang Diharapkan (`200 OK`):**
+  ```json
+  {
+    "limit": 20,
+    "remaining": 12,
+    "reset_at": "2027-01-01T17:00:00Z"
+  }
+  ```
+
+### 3.2 Skor & Contoh Jawaban pada `POST /assistant/interview/feedback` (Prioritas Sedang)
+- **Kondisi Saat Ini (`InterviewFeedbackResponse`):** Hanya mengembalikan `feedback`, `strengths`, `improvements`, `model_version`, dan `disclaimer`.
+- **Kebutuhan Frontend:** Tab **Latihan Wawancara** menampilkan skor numerik `0–100` (`score`) dan contoh perbaikan jawaban (`stronger_example`).
+- **Contoh JSON Response yang Diharapkan (`200 OK`):**
+  ```json
+  {
+    "score": 78,
+    "feedback": "Jawaban sudah menjelaskan peran teknis dengan baik, namun belum mencantumkan metrik dampak yang terukur.",
+    "strengths": [
+      "Menyebutkan teknologi spesifik yang digunakan secara relevan.",
+      "Alur penjelasan sistematis dan mudah diikuti."
+    ],
+    "improvements": [
+      "Tambahkan angka dampak (mis. penurunan latensi atau jumlah pengguna).",
+      "Perjelas kontribusi pribadi dibanding kontribusi tim."
+    ],
+    "stronger_example": "Saat magang di TokoKita, saya merancang ulang query indeks PostgreSQL pada layanan checkout sehingga waktu respons turun 35% untuk 12.000 transaksi harian.",
+    "model_version": "gemini-2.5-flash",
+    "disclaimer": "Hasil Asisten AI dapat keliru dan tidak menjamin hasil seleksi.",
+    "quota": {
+      "limit": 20,
+      "remaining": 11,
+      "reset_at": "2027-01-01T17:00:00Z"
+    }
+  }
+  ```
+
+### 3.3 Skema Baku `result` Tugas Asinkron `POST /assistant/cv-analysis` → `GET /tasks/{id}` (Prioritas Sedang)
+- **Kondisi Saat Ini (`TaskStatus.result`):** Masih bertipe `object` generik tanpa skema baku di `backend.openapi.yaml`.
+- **Kebutuhan Frontend:** Tab **Analisis CV** (Split 2-Kolom + Radial Gauge + Filter Dimensi) membutuhkan struktur skor keseluruhan, 3 skor dimensi (`structure_score`, `completeness_score`, `relevance_score`), ringkasan, dan daftar saran terstruktur.
+- **Contoh JSON `TaskStatus.result` yang Diharapkan (`status: "success"`):**
+  ```json
+  {
+    "overall_score": 82,
+    "structure_score": 85,
+    "completeness_score": 78,
+    "relevance_score": 84,
+    "summary": "Struktur CV sudah rapi dan ramah ATS, namun beberapa pencapaian masih perlu bukti terukur.",
+    "suggestions": [
+      {
+        "id": "sug_1",
+        "category": "Relevansi",
+        "priority": "high",
+        "title": "Tambahkan metrik terukur pada pengalaman utama",
+        "issue": "Deskripsi tugas masih bersifat umum tanpa indikator hasil.",
+        "concrete_example": "Mengoptimalkan query PostgreSQL sehingga waktu muat laporan berkurang 40%."
+      }
+    ],
+    "model_version": "gemini-2.5-flash",
+    "disclaimer": "Hasil Asisten AI dapat keliru dan tidak menjamin hasil seleksi."
+  }
+  ```
+
+### 3.4 Saran Pertanyaan Lanjutan (`follow_ups`) pada `POST /assistant/chat` (Prioritas Rendah / Opsional)
+- **Kondisi Saat Ini (`ChatResponse`):** Mengembalikan `answer`, `model_version`, `disclaimer`, dan `quota`.
+- **Kebutuhan Frontend (Opsional):** Jika ingin menampilkan chip pertanyaan lanjutan dinamis di bawah balasan AI pada Tab **Chat Karier**, tambahkan field opsional `follow_ups?: string[]`:
+  ```json
+  {
+    "answer": "Untuk meningkatkan kesiapan posisi Backend Engineer, fokuskan 2 minggu pertama pada optimasi query PostgreSQL dan containerisasi Docker.",
+    "follow_ups": [
+      "Buatkan rencana belajar Docker 7 hari",
+      "Contoh proyek mini PostgreSQL untuk portofolio"
+    ],
+    "model_version": "gemini-2.5-flash",
+    "disclaimer": "Hasil Asisten AI dapat keliru dan tidak menjamin hasil seleksi.",
+    "quota": {
+      "limit": 20,
+      "remaining": 10,
+      "reset_at": "2027-01-01T17:00:00Z"
+    }
+  }
+  ```
