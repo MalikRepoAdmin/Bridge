@@ -187,6 +187,9 @@ describe('T-LOW-06 pencarian lowongan publik (FTS + filter) & detail (FR-LOW-12)
     expect(detail.status).toBe(200);
     expect(detail.body).toMatchObject({
       id: openBackendId,
+      company_name: 'PT Maju Jaya',
+      company_verified: true,
+      company_logo_url: null,
       title: 'Backend Engineer',
       location: 'Jakarta',
       is_remote: false,

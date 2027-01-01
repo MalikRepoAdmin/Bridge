@@ -61,6 +61,7 @@ function clone<T>(value: T): T {
 
 export class InMemoryApplicationsRepository implements ApplicationsRepository {
   jobs = new Map<string, ApplicationJobRecord>();
+  jobLocations = new Map<string, string | null>();
   identitiesByUserId = new Map<string, SeekerIdentityRecord>();
   identitiesBySeekerId = new Map<string, SeekerIdentityRecord>();
   profiles = new Map<string, ApplicationProfileRecord>();
@@ -82,7 +83,10 @@ export class InMemoryApplicationsRepository implements ApplicationsRepository {
   matchResults = new Map<string, ApplicantMatchResultRecord>();
   drafts = new Map<string, ApplicationDraftRecord>();
 
-  seedJob(ownerUserId: string, overrides: Partial<ApplicationJobRecord> = {}): ApplicationJobRecord {
+  seedJob(
+    ownerUserId: string,
+    overrides: Partial<ApplicationJobRecord> & { location?: string | null } = {},
+  ): ApplicationJobRecord {
     const id = overrides.id ?? randomUUID();
     const job: ApplicationJobRecord = {
       id,
@@ -93,6 +97,7 @@ export class InMemoryApplicationsRepository implements ApplicationsRepository {
       status: overrides.status ?? 'open',
     };
     this.jobs.set(id, job);
+    this.jobLocations.set(id, overrides.location === undefined ? 'Jakarta' : overrides.location);
     return { ...job };
   }
 
@@ -188,6 +193,7 @@ export class InMemoryApplicationsRepository implements ApplicationsRepository {
       source: overrides.source ?? 'upload',
       parseStatus: overrides.parseStatus ?? 'success',
       fileUrl: overrides.fileUrl === undefined ? `bridge/cvs/${id}/file` : overrides.fileUrl,
+      fileName: overrides.fileName === undefined ? 'CV_Test.pdf' : overrides.fileName,
       parsedData:
         overrides.parsedData === undefined
           ? {
@@ -264,6 +270,7 @@ export class InMemoryApplicationsRepository implements ApplicationsRepository {
     seekerId: string;
     cvId: string;
     coverLetter?: string | null;
+    expectedSalary?: number | null;
     status?: ApplicationStatus;
     appliedAt?: Date;
     id?: string;
@@ -276,6 +283,7 @@ export class InMemoryApplicationsRepository implements ApplicationsRepository {
       seekerId: input.seekerId,
       cvId: input.cvId,
       coverLetter: input.coverLetter ?? null,
+      expectedSalary: input.expectedSalary ?? null,
       status: input.status ?? 'submitted',
       appliedAt,
     };
@@ -349,6 +357,7 @@ export class InMemoryApplicationsRepository implements ApplicationsRepository {
     seekerId: string;
     cvId: string;
     coverLetter: string | null;
+    expectedSalary: number | null;
     appliedAt: Date;
   }): Promise<ApplicationRecord> {
     if (this.applicationKeys.has(`${input.jobId}:${input.seekerId}`)) {
@@ -399,8 +408,26 @@ export class InMemoryApplicationsRepository implements ApplicationsRepository {
           b.appliedAt.getTime() - a.appliedAt.getTime() || a.id.localeCompare(b.id),
       );
     const start = (query.page - 1) * query.limit;
+    const data = filtered.slice(start, start + query.limit).map((app) => {
+      const job = this.jobs.get(app.jobId);
+      const cv = this.cvs.get(app.cvId);
+      const match = this.matchResults.get(`${app.jobId}:${app.seekerId}`);
+      const history = (this.history.get(app.id) ?? [])
+        .slice()
+        .sort((a, b) => b.changedAt.getTime() - a.changedAt.getTime() || b.id.localeCompare(a.id))
+        .map((entry) => ({ ...entry }));
+      return {
+        application: { ...app },
+        jobTitle: job?.title ?? '',
+        companyName: job?.companyName ?? '',
+        location: this.jobLocations.get(app.jobId) ?? null,
+        cvFileName: cv?.fileName ?? null,
+        fitScore: match ? match.totalScore : null,
+        history,
+      };
+    });
     return {
-      data: filtered.slice(start, start + query.limit).map((app) => ({ ...app })),
+      data,
       total: filtered.length,
     };
   }

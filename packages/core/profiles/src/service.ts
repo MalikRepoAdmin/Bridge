@@ -1,4 +1,4 @@
-import { AppError } from '@bridge/shared';
+import { AppError, validateCompanyLogoUpload } from '@bridge/shared';
 import { AUDIT_ACTIONS, type AuditRecorder } from '@bridge/core/audit';
 import type {
   CertificationInput,
@@ -19,6 +19,9 @@ import type {
   CertificationResponse,
   CertificationWriteData,
   CompanyListResponse,
+  CompanyLogoResponse,
+  CompanyLogoStorage,
+  CompanyLogoUploadInput,
   CompanyRecord,
   CompanyResponse,
   CompanyVerificationNotifier,
@@ -55,6 +58,7 @@ export const DEFAULT_FRONTEND_URL = 'http://localhost:5173';
 export interface ProfilesServiceConfig {
   audit: AuditRecorder;
   notifications?: CompanyVerificationNotifier;
+  logoStorage?: CompanyLogoStorage;
   frontendUrl?: string;
   now?: () => Date;
 }
@@ -122,6 +126,7 @@ export interface ProfilesService {
 
   getMyCompany(userId: string): Promise<CompanyResponse>;
   updateMyCompany(userId: string, input: CompanyInput): Promise<CompanyResponse>;
+  uploadCompanyLogo(userId: string, input: CompanyLogoUploadInput): Promise<CompanyLogoResponse>;
   submitCompanyVerification(userId: string): Promise<CompanyResponse>;
   listVerifications(query: ListVerificationsQuery): Promise<CompanyListResponse>;
   decideCompanyVerification(
@@ -276,9 +281,11 @@ function toCompanyResponse(record: CompanyRecord): CompanyResponse {
     industry: record.industry,
     location: record.location,
     description: record.description,
+    logo_url: record.logoUrl ?? null,
     verification_status: record.verificationStatus,
     verification_reason: record.verificationReason,
     created_at: record.createdAt.toISOString(),
+    updated_at: (record.updatedAt ?? record.createdAt).toISOString(),
   };
 }
 
@@ -767,6 +774,68 @@ export function createProfilesService(
       };
       const updated = await repository.upsertCompany(userId, data, now());
       return toCompanyResponse(updated);
+    },
+
+    async uploadCompanyLogo(userId, input): Promise<CompanyLogoResponse> {
+      if (!config.logoStorage) {
+        throw AppError.internal('Penyimpanan logo perusahaan belum dikonfigurasi');
+      }
+      const validation = validateCompanyLogoUpload({
+        buffer: input.buffer,
+        originalName: input.originalName,
+        mimeType: input.mimeType,
+      });
+      const company = await repository.findCompanyByOwnerUserId(userId);
+      if (!company) {
+        throw AppError.notFound('Profil perusahaan tidak ditemukan');
+      }
+
+      let uploaded: { url: string };
+      try {
+        uploaded = await config.logoStorage.uploadLogo({
+          buffer: input.buffer,
+          companyId: company.id,
+          originalName: input.originalName,
+          mimeType: validation.mimeType,
+        });
+      } catch (error) {
+        if (error instanceof AppError) throw error;
+        throw new AppError(
+          'INTERNAL_ERROR',
+          'Gagal mengunggah logo perusahaan. Silakan coba lagi.',
+          {
+            status: 503,
+            details: [
+              {
+                field: 'file',
+                code: 'storage_unavailable',
+                message: 'Gagal mengunggah logo perusahaan',
+              },
+            ],
+            cause: error,
+          },
+        );
+      }
+
+      const updatedAt = now();
+      const updated = await repository.updateCompanyLogo(userId, uploaded.url, updatedAt);
+      if (!updated) {
+        throw AppError.notFound('Profil perusahaan tidak ditemukan');
+      }
+
+      await config.audit.record({
+        userId,
+        action: AUDIT_ACTIONS.COMPANY_LOGO_UPDATED,
+        entity: 'companies',
+        entityId: updated.id,
+        metadata: { company_id: updated.id, has_logo_url: true },
+      });
+
+      return {
+        id: updated.id,
+        logo_url: uploaded.url,
+        updated_at: (updated.updatedAt ?? updatedAt).toISOString(),
+      };
     },
 
     async submitCompanyVerification(userId): Promise<CompanyResponse> {

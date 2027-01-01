@@ -44,6 +44,9 @@ describe('T-LOW-02 API CRUD lowongan draf + PUT /skills + PUT /criteria (FR-LOW-
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({
       company_id: ctx.jobsRepo.companies.find((c) => c.ownerUserId === employer.id)?.id,
+      company_name: 'PT Maju Jaya',
+      company_verified: true,
+      company_logo_url: null,
       title: 'Backend Engineer',
       responsibilities: 'Membangun API',
       qualifications: 'Menguasai Node.js & PostgreSQL',

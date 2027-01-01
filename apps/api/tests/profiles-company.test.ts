@@ -398,3 +398,124 @@ describe('T-PRF-05 profil perusahaan, verifikasi, notifikasi, dan akses HR (FR-P
     expect(seekerForbidden.status).toBe(403);
   });
 });
+
+describe('FE-BE-API-GAPS: POST /company/logo unggah logo perusahaan', () => {
+  let ctx: ProfilesTestContext;
+
+  beforeEach(() => {
+    ctx = createProfilesTestContext();
+  });
+
+  it('mengunggah PNG/SVG valid, menyimpan logo_url, mencatat audit, serta menolak format/ukuran/RBAC salah', async () => {
+    const employer = await seedProfilesTestUser(ctx, 'logo.emp@example.com', 'employer');
+    const seeker = await seedProfilesTestUser(ctx, 'logo.seeker@example.com', 'seeker');
+    const employerAuth = await loginTestUser(ctx.app, employer.email);
+    const seekerAuth = await loginTestUser(ctx.app, seeker.email);
+    const company = ctx.profilesRepo.companies.find((item) => item.ownerUserId === employer.id)!;
+
+    const pngBuffer = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x00,
+    ]);
+    const uploaded = await request(ctx.app)
+      .post('/api/v1/company/logo')
+      .set('Cookie', employerAuth.authedCookie)
+      .set('X-CSRF-Token', employerAuth.csrf)
+      .attach('file', pngBuffer, {
+        filename: 'logo-perusahaan.png',
+        contentType: 'image/png',
+      });
+    expect(uploaded.status).toBe(200);
+    expect(uploaded.body).toEqual({
+      id: company.id,
+      logo_url: `https://cdn.bridge.id/companies/${company.id}/logo.webp`,
+      updated_at: ctx.clock.toISOString(),
+    });
+    expect(ctx.logoStorage.uploads).toEqual([
+      { companyId: company.id, originalName: 'logo-perusahaan.png', mimeType: 'image/png' },
+    ]);
+    expect(ctx.profilesRepo.companies.find((item) => item.id === company.id)?.logoUrl).toBe(
+      uploaded.body.logo_url,
+    );
+    expect(ctx.auditRepo.entries.at(-1)).toMatchObject({
+      userId: employer.id,
+      action: 'company.logo_updated',
+      entity: 'companies',
+      entityId: company.id,
+      metadata: { company_id: company.id, has_logo_url: true },
+    });
+
+    const companyRes = await request(ctx.app)
+      .get('/api/v1/company')
+      .set('Cookie', employerAuth.accessCookie);
+    expect(companyRes.status).toBe(200);
+    expect(companyRes.body).toMatchObject({
+      id: company.id,
+      logo_url: uploaded.body.logo_url,
+      updated_at: ctx.clock.toISOString(),
+    });
+
+    const svgBuffer = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>',
+    );
+    const svgRes = await request(ctx.app)
+      .post('/api/v1/company/logo')
+      .set('Cookie', employerAuth.authedCookie)
+      .set('X-CSRF-Token', employerAuth.csrf)
+      .attach('file', svgBuffer, { filename: 'logo.svg', contentType: 'image/svg+xml' });
+    expect(svgRes.status).toBe(200);
+
+    const unsafeSvg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+    );
+    const unsafe = await request(ctx.app)
+      .post('/api/v1/company/logo')
+      .set('Cookie', employerAuth.authedCookie)
+      .set('X-CSRF-Token', employerAuth.csrf)
+      .attach('file', unsafeSvg, { filename: 'logo.svg', contentType: 'image/svg+xml' });
+    expect(unsafe.status).toBe(422);
+
+    const fakePng = Buffer.from('bukan-png');
+    const invalidMagic = await request(ctx.app)
+      .post('/api/v1/company/logo')
+      .set('Cookie', employerAuth.authedCookie)
+      .set('X-CSRF-Token', employerAuth.csrf)
+      .attach('file', fakePng, { filename: 'logo.png', contentType: 'image/png' });
+    expect(invalidMagic.status).toBe(422);
+
+    const wrongType = await request(ctx.app)
+      .post('/api/v1/company/logo')
+      .set('Cookie', employerAuth.authedCookie)
+      .set('X-CSRF-Token', employerAuth.csrf)
+      .attach('file', Buffer.from('teks'), { filename: 'logo.txt', contentType: 'text/plain' });
+    expect(wrongType.status).toBe(415);
+
+    const tooLarge = await request(ctx.app)
+      .post('/api/v1/company/logo')
+      .set('Cookie', employerAuth.authedCookie)
+      .set('X-CSRF-Token', employerAuth.csrf)
+      .attach('file', Buffer.alloc(2 * 1024 * 1024 + 1, 0x41), {
+        filename: 'logo.png',
+        contentType: 'image/png',
+      });
+    expect(tooLarge.status).toBe(413);
+
+    const missing = await request(ctx.app)
+      .post('/api/v1/company/logo')
+      .set('Cookie', employerAuth.authedCookie)
+      .set('X-CSRF-Token', employerAuth.csrf);
+    expect(missing.status).toBe(422);
+
+    const seekerForbidden = await request(ctx.app)
+      .post('/api/v1/company/logo')
+      .set('Cookie', seekerAuth.authedCookie)
+      .set('X-CSRF-Token', seekerAuth.csrf)
+      .attach('file', pngBuffer, { filename: 'logo.png', contentType: 'image/png' });
+    expect(seekerForbidden.status).toBe(403);
+
+    const unauth = await request(ctx.app)
+      .post('/api/v1/company/logo')
+      .set('Cookie', 'bridge_csrf=csrf-test')
+      .set('X-CSRF-Token', 'csrf-test');
+    expect(unauth.status).toBe(401);
+  });
+});

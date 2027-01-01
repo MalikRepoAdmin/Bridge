@@ -15,6 +15,10 @@ const MatchingJobIdParamsSchema = z.object({
   id: z.string().regex(UUID_PATTERN, 'ID harus berupa UUID yang valid'),
 });
 
+const JobActionParamsSchema = z.object({
+  jobId: z.string().regex(UUID_PATTERN, 'jobId harus berupa UUID yang valid'),
+});
+
 const MatchingCandidateDetailParamsSchema = z.object({
   id: z.string().regex(UUID_PATTERN, 'ID harus berupa UUID yang valid'),
   seekerId: z.string().regex(UUID_PATTERN, 'seekerId harus berupa UUID yang valid'),
@@ -103,6 +107,76 @@ export function createMatchingRouter(
           role: user.role,
         });
         res.status(202).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // ---------- Bookmark (Simpan) & Dismiss (Lewati) lowongan ----------
+
+  router.post(
+    '/me/saved-jobs/:jobId',
+    authenticate,
+    seeker,
+    validate({ params: JobActionParamsSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams<{ jobId: string }>(req);
+        const result = await matchingService.saveJob(user.id, params.jobId);
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.delete(
+    '/me/saved-jobs/:jobId',
+    authenticate,
+    seeker,
+    validate({ params: JobActionParamsSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams<{ jobId: string }>(req);
+        const result = await matchingService.unsaveJob(user.id, params.jobId);
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/me/dismissed-jobs/:jobId',
+    authenticate,
+    seeker,
+    validate({ params: JobActionParamsSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams<{ jobId: string }>(req);
+        const result = await matchingService.dismissJob(user.id, params.jobId);
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.delete(
+    '/me/dismissed-jobs/:jobId',
+    authenticate,
+    seeker,
+    validate({ params: JobActionParamsSchema }),
+    async (req, res, next) => {
+      try {
+        const user = requireUser(req);
+        const params = getParams<{ jobId: string }>(req);
+        const result = await matchingService.undismissJob(user.id, params.jobId);
+        res.status(200).json(result);
       } catch (err) {
         next(err);
       }

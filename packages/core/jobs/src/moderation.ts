@@ -99,6 +99,9 @@ function toJobResponse(record: JobRecord): JobResponse {
   return {
     id: record.id,
     company_id: record.companyId,
+    company_name: record.companyName,
+    company_verified: record.companyVerificationStatus === 'verified',
+    company_logo_url: record.companyLogoUrl ?? null,
     title: record.title,
     responsibilities: record.responsibilities,
     qualifications: record.qualifications,

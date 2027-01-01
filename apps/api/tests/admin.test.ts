@@ -5,9 +5,11 @@ import { loadConfig } from '@bridge/config';
 import {
   createAdminUserService,
   createAuthService,
+  type AdminUserListRecord,
   type AdminUserNotifier,
   type AdminUserRecord,
   type AdminUserRepository,
+  type AdminUsersQuery,
   type UserRecord,
 } from '@bridge/auth';
 import { createAuditService } from '@bridge/core/audit';
@@ -36,6 +38,11 @@ const TEST_ENV = loadConfig({
 });
 
 class InMemoryAdminUserRepository implements AdminUserRepository {
+  disabledReasonByUser = new Map<string, string>();
+  fullNameByUser = new Map<string, string>();
+  reportsByUser = new Map<string, number>();
+  lastActivityByUser = new Map<string, string | null>();
+
   constructor(private readonly authRepo: InMemoryAuthRepository) {}
 
   private record(user: UserRecord): AdminUserRecord {
@@ -51,10 +58,15 @@ class InMemoryAdminUserRepository implements AdminUserRepository {
     return user ? this.record(user) : null;
   }
 
-  async disableUser(id: string, disabledAt: Date): Promise<AdminUserRecord | null> {
+  async disableUser(
+    id: string,
+    disabledAt: Date,
+    reason?: string,
+  ): Promise<AdminUserRecord | null> {
     const user = this.authRepo.users.find((candidate) => candidate.id === id);
     if (!user || user.deletedAt !== null) return null;
     user.disabledAt = disabledAt;
+    if (reason) this.disabledReasonByUser.set(id, reason);
     for (const token of this.authRepo.tokens) {
       if (token.userId === id && token.revokedAt === null) {
         token.revokedAt = disabledAt;
@@ -67,7 +79,50 @@ class InMemoryAdminUserRepository implements AdminUserRepository {
     const user = this.authRepo.users.find((candidate) => candidate.id === id);
     if (!user || user.deletedAt !== null) return null;
     user.disabledAt = null;
+    this.disabledReasonByUser.delete(id);
     return this.record(user);
+  }
+
+  async listUsers(
+    query: AdminUsersQuery,
+  ): Promise<{ data: AdminUserListRecord[]; total: number }> {
+    const q = query.q?.trim().toLowerCase();
+    const filtered = this.authRepo.users
+      .filter((user) => user.deletedAt === null)
+      .filter((user) => user.role === 'seeker' || user.role === 'employer')
+      .filter((user) => !query.role || user.role === query.role)
+      .filter((user) => {
+        if (query.status === 'active') return user.disabledAt === null || user.disabledAt === undefined;
+        if (query.status === 'disabled') return Boolean(user.disabledAt);
+        return true;
+      })
+      .filter((user) => {
+        if (!q) return true;
+        const fullName = (this.fullNameByUser.get(user.id) ?? user.email).toLowerCase();
+        return user.email.toLowerCase().includes(q) || fullName.includes(q);
+      })
+      .sort((a, b) => a.email.localeCompare(b.email));
+    const start = (query.page - 1) * query.limit;
+    const data: AdminUserListRecord[] = filtered
+      .slice(start, start + query.limit)
+      .map((user) => {
+        const record = this.record(user);
+        const fullName = this.fullNameByUser.get(user.id) ?? user.email;
+        const disabled = Boolean(user.disabledAt);
+        return {
+          id: user.id,
+          email: user.email,
+          fullName,
+          role: user.role as 'seeker' | 'employer',
+          status: disabled ? 'disabled' : 'active',
+          disabledReason: disabled ? (this.disabledReasonByUser.get(user.id) ?? null) : null,
+          reportsCount: this.reportsByUser.get(user.id) ?? 0,
+          lastActivitySummary: this.lastActivityByUser.get(user.id) ?? null,
+          createdAt: record.createdAt!,
+          updatedAt: record.disabledAt ?? record.createdAt!,
+        };
+      });
+    return { data, total: filtered.length };
   }
 }
 
@@ -91,8 +146,10 @@ class InMemoryJobModerationRepository implements JobModerationRepository {
     const record: JobModerationJobRecord = {
       id: randomUUID(),
       companyId: randomUUID(),
+      companyName: 'PT Uji',
       companyOwnerUserId: input.companyOwnerUserId,
       companyVerificationStatus: 'verified',
+      companyLogoUrl: null,
       title: input.title,
       responsibilities: null,
       qualifications: null,
@@ -492,5 +549,130 @@ describe('T-ADM-01/02/03 administrasi platform (TRD-09)', () => {
       },
     });
     expect(port.inApp).toHaveLength(2);
+  });
+});
+
+describe('FE-BE-API-GAPS: GET /admin/users daftar akun moderasi', () => {
+  it('menampilkan pelamar & perusahaan, mendukung filter q/role/status/paginasi, serta status disabled + alasan', async () => {
+    const clock = new Date('2026-12-30T03:00:00.000Z');
+    const authRepo = new InMemoryAuthRepository();
+    const auditRepo = new InMemoryAuditRepository(() => clock);
+    const adminUserRepo = new InMemoryAdminUserRepository(authRepo);
+    const auditService = createAuditService(auditRepo);
+    const authService = createAuthService(authRepo, {
+      jwtSecret: TEST_ENV.JWT_SECRET,
+      accessTokenTtlSeconds: TEST_ENV.ACCESS_TOKEN_TTL_SECONDS,
+      refreshTokenTtlSeconds: TEST_ENV.REFRESH_TOKEN_TTL_SECONDS,
+      audit: auditService,
+      now: () => clock,
+    });
+    const adminUserService = createAdminUserService(adminUserRepo, {
+      audit: auditService,
+      now: () => clock,
+    });
+    const jobRepo = new InMemoryJobModerationRepository();
+    const jobModerationService = createJobModerationService(jobRepo, {
+      audit: auditService,
+      now: () => clock,
+    });
+    const app = createApp(TEST_ENV, {
+      authService,
+      auditService,
+      adminUserService,
+      jobModerationService,
+      notificationService: createRecordingNotificationPort(),
+    });
+
+    const admin = await seedTestUser(authRepo, 'gaps.admin@example.com', 'admin');
+    const seeker = await seedTestUser(authRepo, 'budi@example.com', 'seeker');
+    const employer = await seedTestUser(authRepo, 'hr.karyadigital@example.com', 'employer');
+    adminUserRepo.fullNameByUser.set(seeker.id, 'Budi Santoso');
+    adminUserRepo.fullNameByUser.set(employer.id, 'CV Karya Digital');
+    adminUserRepo.reportsByUser.set(employer.id, 3);
+    adminUserRepo.lastActivityByUser.set(
+      employer.id,
+      '3 lowongan dilaporkan indikasi ghost-job (skor risiko 76/100)',
+    );
+    adminUserRepo.lastActivityByUser.set(seeker.id, 'Belum ada lamaran terkirim');
+    const adminAuth = await loginTestUser(app, admin.email);
+
+    const list = await request(app)
+      .get('/api/v1/admin/users')
+      .set('Cookie', adminAuth.accessCookie);
+    expect(list.status).toBe(200);
+    expect(list.body.meta).toEqual({ page: 1, limit: 20, total: 2 });
+    expect(list.body.data.map((user: { id: string }) => user.id).sort()).toEqual(
+      [seeker.id, employer.id].sort(),
+    );
+    const employerRow = list.body.data.find((user: { id: string }) => user.id === employer.id);
+    expect(employerRow).toMatchObject({
+      id: employer.id,
+      email: employer.email,
+      full_name: 'CV Karya Digital',
+      role: 'employer',
+      status: 'active',
+      disabled_reason: null,
+      reports_count: 3,
+      last_activity_summary: '3 lowongan dilaporkan indikasi ghost-job (skor risiko 76/100)',
+      created_at: '2026-12-29T10:00:00.000Z',
+      updated_at: '2026-12-29T10:00:00.000Z',
+    });
+
+    const byRole = await request(app)
+      .get('/api/v1/admin/users?role=employer')
+      .set('Cookie', adminAuth.accessCookie);
+    expect(byRole.status).toBe(200);
+    expect(byRole.body.meta.total).toBe(1);
+    expect(byRole.body.data[0].id).toBe(employer.id);
+
+    const byQ = await request(app)
+      .get('/api/v1/admin/users?q=Budi')
+      .set('Cookie', adminAuth.accessCookie);
+    expect(byQ.status).toBe(200);
+    expect(byQ.body.meta.total).toBe(1);
+    expect(byQ.body.data[0].id).toBe(seeker.id);
+
+    const disable = await request(app)
+      .post(`/api/v1/admin/users/${seeker.id}/disable`)
+      .set('Cookie', adminAuth.authedCookie)
+      .set('X-CSRF-Token', adminAuth.csrf)
+      .send({ reason: 'Spam berulang di lamaran' });
+    expect(disable.status).toBe(200);
+
+    const disabledList = await request(app)
+      .get('/api/v1/admin/users?status=disabled')
+      .set('Cookie', adminAuth.accessCookie);
+    expect(disabledList.status).toBe(200);
+    expect(disabledList.body.meta.total).toBe(1);
+    expect(disabledList.body.data[0]).toMatchObject({
+      id: seeker.id,
+      status: 'disabled',
+      disabled_reason: 'Spam berulang di lamaran',
+    });
+
+    const paged = await request(app)
+      .get('/api/v1/admin/users?page=2&limit=1')
+      .set('Cookie', adminAuth.accessCookie);
+    expect(paged.status).toBe(200);
+    expect(paged.body.data).toHaveLength(1);
+    expect(paged.body.meta).toEqual({ page: 2, limit: 1, total: 2 });
+
+    const otherSeeker = await seedTestUser(authRepo, 'gaps.seeker2@example.com', 'seeker');
+    const otherAuth = await loginTestUser(app, otherSeeker.email);
+    const forbidden = await request(app)
+      .get('/api/v1/admin/users')
+      .set('Cookie', otherAuth.accessCookie);
+    expect(forbidden.status).toBe(403);
+
+    const invalidRole = await request(app)
+      .get('/api/v1/admin/users?role=admin')
+      .set('Cookie', adminAuth.accessCookie);
+    expect(invalidRole.status).toBe(422);
+    const invalidStatus = await request(app)
+      .get('/api/v1/admin/users?status=banned')
+      .set('Cookie', adminAuth.accessCookie);
+    expect(invalidStatus.status).toBe(422);
+    const unauth = await request(app).get('/api/v1/admin/users');
+    expect(unauth.status).toBe(401);
   });
 });

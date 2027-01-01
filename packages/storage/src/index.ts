@@ -1,7 +1,10 @@
 export type {
+  CompanyLogoFormat,
   CvFileFormat,
   FileStorage,
+  UploadPublicMeta,
   UploadedPrivateFile,
+  UploadedPublicFile,
   UploadPrivateMeta,
 } from '@bridge/shared';
 

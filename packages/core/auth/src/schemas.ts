@@ -32,7 +32,20 @@ export const ResetPasswordSchema = z.object({
   new_password: passwordSchema,
 });
 
+export const AdminUsersQuerySchema = z.object({
+  q: z.string().trim().max(255, 'Kata kunci maksimal 255 karakter').optional(),
+  role: z.enum(['seeker', 'employer'], {
+    message: 'Peran harus seeker atau employer',
+  }).optional(),
+  status: z.enum(['active', 'disabled'], {
+    message: 'Status harus active atau disabled',
+  }).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 export type LoginInput = z.infer<typeof LoginSchema>;
 export type ForgotPasswordInput = z.infer<typeof ForgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof ResetPasswordSchema>;
+export type AdminUsersQuery = z.infer<typeof AdminUsersQuerySchema>;

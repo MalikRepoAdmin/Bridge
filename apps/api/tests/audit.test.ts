@@ -261,7 +261,7 @@ describe('T-ANA-02 core/audit record()', () => {
     );
   });
 
-  it('katalog event memuat seluruh 23 event minimum FR-ANA-06 & modul risk/agent (TRD-08 §3.1)', () => {
+  it('katalog event memuat seluruh 24 event minimum FR-ANA-06 & modul risk/agent (TRD-08 §3.1)', () => {
     const expectedActions = [
       'auth.login',
       'auth.account_delete',
@@ -270,6 +270,7 @@ describe('T-ANA-02 core/audit record()', () => {
       'profile.consent_updated',
       'company.verification_submitted',
       'company.verification_decided',
+      'company.logo_updated',
       'job.published',
       'job.closed',
       'job.criteria_changed',

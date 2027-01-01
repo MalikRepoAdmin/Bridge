@@ -158,9 +158,11 @@ export class InMemoryProfilesRepository implements ProfilesRepository {
         industry: null,
         location: null,
         description: null,
+        logoUrl: null,
         verificationStatus: 'pending',
         verificationReason: null,
         createdAt: input.createdAt,
+        updatedAt: input.createdAt,
       }),
     );
   }
@@ -477,6 +479,7 @@ export class InMemoryProfilesRepository implements ProfilesRepository {
         industry: input.industry,
         location: input.location,
         description: input.description,
+        updatedAt: createdAt,
       };
       this.companies[index] = updated;
       return this.companyWithOwner(updated);
@@ -488,12 +491,26 @@ export class InMemoryProfilesRepository implements ProfilesRepository {
       industry: input.industry,
       location: input.location,
       description: input.description,
+      logoUrl: null,
       verificationStatus: 'pending',
       verificationReason: null,
       createdAt,
+      updatedAt: createdAt,
     });
     this.companies.push(created);
     return { ...created };
+  }
+
+  async updateCompanyLogo(ownerUserId: string, logoUrl: string, updatedAt: Date) {
+    const index = this.companies.findIndex((company) => company.ownerUserId === ownerUserId);
+    if (index < 0) return null;
+    const updated = {
+      ...this.companies[index],
+      logoUrl,
+      updatedAt,
+    };
+    this.companies[index] = updated;
+    return this.companyWithOwner(updated);
   }
 
   async updateCompanyVerification(
@@ -541,12 +558,38 @@ export class InMemoryProfilesRepository implements ProfilesRepository {
   }
 }
 
+export class RecordingCompanyLogoStorage {
+  uploads: Array<{ companyId: string; originalName?: string; mimeType?: string }> = [];
+  failNext = false;
+
+  async uploadLogo(input: {
+    buffer: Buffer;
+    companyId: string;
+    originalName?: string;
+    mimeType?: string;
+  }): Promise<{ url: string }> {
+    if (this.failNext) {
+      this.failNext = false;
+      throw new Error('storage down');
+    }
+    this.uploads.push({
+      companyId: input.companyId,
+      originalName: input.originalName,
+      mimeType: input.mimeType,
+    });
+    return {
+      url: `https://cdn.bridge.id/companies/${input.companyId}/logo.webp`,
+    };
+  }
+}
+
 export interface ProfilesTestContext {
   authRepo: InMemoryAuthRepository;
   profilesRepo: InMemoryProfilesRepository;
   auditRepo: InMemoryAuditRepository;
   auditService: AuditRecorder;
   notifier: RecordingCompanyVerificationNotifier;
+  logoStorage: RecordingCompanyLogoStorage;
   authService: AuthService;
   profilesService: ProfilesService;
   app: Express;
@@ -571,9 +614,11 @@ export function createProfilesTestContext(options: {
       }
     : realAudit;
   const notifier = new RecordingCompanyVerificationNotifier();
+  const logoStorage = new RecordingCompanyLogoStorage();
   const profilesService = createProfilesService(profilesRepo, {
     audit: auditService,
     notifications: notifier,
+    logoStorage,
     frontendUrl: 'https://app.bridge.id',
     now: () => clock,
   });
@@ -595,6 +640,7 @@ export function createProfilesTestContext(options: {
     auditRepo,
     auditService,
     notifier,
+    logoStorage,
     authService,
     profilesService,
     app,

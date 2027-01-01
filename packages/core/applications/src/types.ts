@@ -101,6 +101,7 @@ export interface ApplicationCvRecord {
   source: string;
   parseStatus: string;
   fileUrl: string | null;
+  fileName: string | null;
   parsedData: unknown | null;
   deletedAt: Date | null;
   createdAt: Date;
@@ -123,6 +124,7 @@ export interface ApplicationRecord {
   seekerId: string;
   cvId: string;
   coverLetter: string | null;
+  expectedSalary: number | null;
   status: ApplicationStatus;
   appliedAt: Date;
 }
@@ -140,6 +142,16 @@ export interface ApplicationWithRelations {
   application: ApplicationRecord;
   job: ApplicationJobRecord;
   seeker: SeekerIdentityRecord;
+  history: ApplicationHistoryRecord[];
+}
+
+export interface ApplicationListRecord {
+  application: ApplicationRecord;
+  jobTitle: string;
+  companyName: string;
+  location: string | null;
+  cvFileName: string | null;
+  fitScore: number | null;
   history: ApplicationHistoryRecord[];
 }
 
@@ -209,6 +221,7 @@ export interface CreateApplicationInput {
   seekerId: string;
   cvId: string;
   coverLetter: string | null;
+  expectedSalary: number | null;
   appliedAt: Date;
 }
 
@@ -252,7 +265,7 @@ export interface ApplicationsRepository {
   listApplicationsBySeeker(
     seekerId: string,
     query: PaginationQuery,
-  ): Promise<{ data: ApplicationRecord[]; total: number }>;
+  ): Promise<{ data: ApplicationListRecord[]; total: number }>;
   updateApplicationStatus(
     input: UpdateApplicationStatusInput,
   ): Promise<ApplicationWithRelations>;
@@ -334,6 +347,7 @@ export interface ApplicationResponse {
   seeker_id: string;
   cv_id: string;
   cover_letter: string | null;
+  expected_salary: number | null;
   status: ApplicationStatus;
   applied_at: string;
 }
@@ -352,8 +366,17 @@ export interface ApplicationDetailResponse extends ApplicationResponse {
   follow_up_suggestions: string[];
 }
 
+export interface ApplicationListItemResponse extends ApplicationResponse {
+  job_title: string;
+  company_name: string;
+  location: string | null;
+  cv_file_name: string | null;
+  fit_score: number | null;
+  history: ApplicationHistoryResponse[];
+}
+
 export interface ApplicationListResponse {
-  data: ApplicationResponse[];
+  data: ApplicationListItemResponse[];
   meta: {
     page: number;
     limit: number;

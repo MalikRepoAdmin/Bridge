@@ -89,6 +89,7 @@ export class InMemoryJobsRepository implements JobsRepository {
     id: string;
     ownerUserId: string;
     name: string;
+    logoUrl: string | null;
     verificationStatus: CompanyVerificationStatus;
   }> = [];
   skills: SkillSummary[] = [];
@@ -108,7 +109,7 @@ export class InMemoryJobsRepository implements JobsRepository {
       return existing.id;
     }
     const id = randomUUID();
-    this.companies.push({ id, ownerUserId, name, verificationStatus });
+    this.companies.push({ id, ownerUserId, name, logoUrl: null, verificationStatus });
     return id;
   }
 
@@ -139,8 +140,10 @@ export class InMemoryJobsRepository implements JobsRepository {
     return {
       id: job.id,
       companyId: job.companyId,
+      companyName: company.name,
       companyOwnerUserId: company.ownerUserId,
       companyVerificationStatus: company.verificationStatus,
+      companyLogoUrl: company.logoUrl ?? null,
       title: job.title,
       responsibilities: job.responsibilities,
       qualifications: job.qualifications,
