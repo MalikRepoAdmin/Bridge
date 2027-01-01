@@ -660,6 +660,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/criteria-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templat bobot awal indikator seleksi (FR-LOW-05) */
+        get: operations["getJobCriteriaTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs/{id}": {
         parameters: {
             query?: never;
@@ -1970,6 +1987,17 @@ export interface components {
             total_weight: number;
             is_valid: boolean;
         };
+        CriteriaTemplateResponse: {
+            weights: {
+                skill: number;
+                experience: number;
+                technical: number;
+                education: number;
+                certification: number;
+                special: number;
+            };
+            criteria: components["schemas"]["JobCriterionInput"][];
+        };
         Job: {
             /** Format: uuid */
             id: string;
@@ -1984,6 +2012,8 @@ export interface components {
             salary_min?: number | null;
             salary_max?: number | null;
             status: components["schemas"]["JobStatus"];
+            /** Format: date-time */
+            published_at?: string | null;
             skills?: components["schemas"]["JobSkill"][];
             criteria?: components["schemas"]["JobCriterion"][];
             /** Format: date-time */
@@ -2471,10 +2501,10 @@ export interface components {
         "error.schema": {
             error: {
                 /**
-                 * @description Kode galat standar: VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TASK_FAILED, AI_UNAVAILABLE, INTERNAL_ERROR. Kode domain tambahan: AI_OUTPUT_INVALID, DRAFT_NOT_APPROVED, INVALID_STATUS_TRANSITION, APPROVAL_EXPIRED, ACCOUNT_DISABLED.
+                 * @description Kode galat standar: VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TASK_FAILED, AI_UNAVAILABLE, INTERNAL_ERROR. Kode domain tambahan: AI_OUTPUT_INVALID, DRAFT_NOT_APPROVED, INVALID_STATUS_TRANSITION, APPROVAL_EXPIRED, ACCOUNT_DISABLED, GONE.
                  * @enum {string}
                  */
-                code: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TASK_FAILED" | "AI_UNAVAILABLE" | "INTERNAL_ERROR" | "AI_OUTPUT_INVALID" | "DRAFT_NOT_APPROVED" | "INVALID_STATUS_TRANSITION" | "APPROVAL_EXPIRED" | "ACCOUNT_DISABLED";
+                code: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TASK_FAILED" | "AI_UNAVAILABLE" | "INTERNAL_ERROR" | "AI_OUTPUT_INVALID" | "DRAFT_NOT_APPROVED" | "INVALID_STATUS_TRANSITION" | "APPROVAL_EXPIRED" | "ACCOUNT_DISABLED" | "GONE";
                 /** @description Pesan kesalahan yang dapat ditampilkan kepada pengguna (Bahasa Indonesia). */
                 message: string;
                 /**
@@ -2485,6 +2515,11 @@ export interface components {
                     field?: string;
                     code?: string;
                     message?: string;
+                    /**
+                     * Format: date-time
+                     * @description Waktu reset (ISO 8601) untuk galat RATE_LIMITED.
+                     */
+                    reset_at?: string;
                 } & {
                     [key: string]: unknown;
                 })[];
@@ -2582,6 +2617,8 @@ export interface components {
             headers: {
                 /** @description ID permintaan untuk korelasi log. */
                 "X-Request-ID"?: string;
+                /** @description Sisa waktu (detik) sebelum batas percobaan/kuota dapat dicoba lagi. */
+                "Retry-After"?: number;
                 [name: string]: unknown;
             };
             content: {
@@ -3864,6 +3901,17 @@ export interface operations {
             422: components["responses"]["ValidationError"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            /** @description INTERNAL_ERROR — layanan penyimpanan atau antrean sedang tidak tersedia (coba lagi). */
+            503: {
+                headers: {
+                    /** @description ID permintaan untuk korelasi log. */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["error.schema"];
+                };
+            };
         };
     };
     requestCvBuilder: {
@@ -4233,6 +4281,34 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getJobCriteriaTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ID permintaan untuk korelasi log; server menghasilkan dan mengembalikan X-Request-ID bila tidak dikirim. */
+                "X-Request-ID"?: components["parameters"]["RequestIdHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Templat bobot awal yang dapat diubah HR. */
+            200: {
+                headers: {
+                    /** @description ID permintaan untuk korelasi log. */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriteriaTemplateResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getJob: {
         parameters: {
             query?: never;
@@ -4521,6 +4597,7 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+            429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -4550,6 +4627,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
     };

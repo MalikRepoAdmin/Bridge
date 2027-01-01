@@ -511,26 +511,28 @@ export function EmployerCompanyProfilePage() {
                   : "Lowongan dari perusahaan belum terverifikasi akan ditandai secara transparan pada audit risiko pelamar."}
             </p>
 
-            {/* Tombol simulasi kecil untuk testing & demo */}
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  if (isVerified || isPending) {
-                    setCompanyVerificationStatus("unverified");
-                    toast("Simulasi: status diubah ke Belum Terverifikasi");
-                  } else {
-                    setCompanyVerificationStatus("verified");
-                    toast.success("Simulasi: status dikembalikan ke Terverifikasi");
-                  }
-                }}
-                className="text-[11px] font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
-              >
-                {isVerified || isPending
-                  ? "Simulasi status belum terverifikasi"
-                  : "Kembalikan Terverifikasi"}
-              </button>
-            </div>
+            {/* Tombol simulasi khusus mode mock (disembunyikan saat VITE_USE_MOCK=false) */}
+            {IS_MOCK_MODE ? (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isVerified || isPending) {
+                      setCompanyVerificationStatus("unverified");
+                      toast("Simulasi: status diubah ke Belum Terverifikasi");
+                    } else {
+                      setCompanyVerificationStatus("verified");
+                      toast.success("Simulasi: status dikembalikan ke Terverifikasi");
+                    }
+                  }}
+                  className="text-[11px] font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                >
+                  {isVerified || isPending
+                    ? "Simulasi status belum terverifikasi"
+                    : "Kembalikan Terverifikasi"}
+                </button>
+              </div>
+            ) : null}
           </aside>
         </motion.div>
       </div>
@@ -568,7 +570,9 @@ export function EmployerCompanyProfilePage() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="ver-nib">Nomor NIB / NPWP (Simulasi)</Label>
+              <Label htmlFor="ver-nib">
+                Nomor NIB / NPWP{IS_MOCK_MODE ? " (Simulasi)" : ""}
+              </Label>
               <Input
                 id="ver-nib"
                 placeholder="Contoh: 1234567890123"

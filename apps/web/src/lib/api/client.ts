@@ -95,14 +95,32 @@ async function parseError(res: Response): Promise<ApiError> {
   }
 
   const errObj = payload?.error;
-  const code = errObj?.code ?? (res.status === 503 ? "AI_UNAVAILABLE" : res.status === 429 ? "RATE_LIMITED" : "INTERNAL_ERROR");
+  const fallbackCodeByStatus: Record<number, string> = {
+    400: "VALIDATION_ERROR",
+    401: "UNAUTHORIZED",
+    403: "FORBIDDEN",
+    404: "NOT_FOUND",
+    409: "CONFLICT",
+    422: "VALIDATION_ERROR",
+    429: "RATE_LIMITED",
+    503: "AI_UNAVAILABLE",
+  };
+  const fallbackMessageByStatus: Record<number, string> = {
+    400: "Data yang dikirim belum valid. Periksa kembali isian formulir Anda.",
+    401: "Sesi Anda telah berakhir. Silakan masuk kembali.",
+    403: "Anda tidak memiliki izin untuk melakukan tindakan ini.",
+    404: "Data yang diminta tidak ditemukan.",
+    409: "Terjadi konflik data. Muat ulang halaman lalu coba kembali.",
+    422: "Data belum memenuhi ketentuan. Periksa kembali isian Anda.",
+    429: "Kuota permintaan Anda sementara habis. Mohon tunggu sejenak sebelum mencoba lagi.",
+    503: "Layanan AI sedang tidak tersedia. Silakan coba beberapa saat lagi.",
+  };
+
+  const code = errObj?.code ?? fallbackCodeByStatus[res.status] ?? "INTERNAL_ERROR";
   const message =
     errObj?.message ??
-    (res.status === 503
-      ? "Layanan AI sedang tidak tersedia. Silakan coba beberapa saat lagi."
-      : res.status === 429
-        ? "Kuota permintaan Anda sementara habis. Mohon tunggu sejenak sebelum mencoba lagi."
-        : "Terjadi kesalahan pada server. Silakan coba lagi.");
+    fallbackMessageByStatus[res.status] ??
+    "Terjadi kesalahan pada server. Silakan coba lagi.";
 
   return new ApiError({
     status: res.status,

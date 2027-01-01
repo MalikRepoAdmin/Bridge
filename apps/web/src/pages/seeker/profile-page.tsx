@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import {
   AlertTriangle,
@@ -46,8 +46,11 @@ import {
   deleteMyAccount,
   deleteMyCv,
   exportMyPersonalData,
+  fetchMyCvs,
+  fetchMyProfile,
   updateMyProfile,
 } from "@/lib/api/seeker-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore, type JobType } from "@/mocks/mockStore";
 import { useAuthStore } from "@/stores/auth-store";
 
@@ -66,9 +69,26 @@ export function SeekerProfilePage() {
   const clearSession = useAuthStore((s) => s.clearSession);
 
   const candidate = useMockStore((s) => s.candidate);
-  const cvDocuments = useMockStore((s) => s.cvDocuments);
+  const mockCvDocuments = useMockStore((s) => s.cvDocuments);
   const applications = useMockStore((s) => s.applications);
-  const isDiscoverable = useMockStore((s) => s.isDiscoverable);
+  const mockIsDiscoverable = useMockStore((s) => s.isDiscoverable);
+
+  const { data: remoteProfile } = useQuery({
+    queryKey: ["me", "profile"],
+    queryFn: fetchMyProfile,
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const { data: remoteCvs } = useQuery({
+    queryKey: ["me", "cvs"],
+    queryFn: fetchMyCvs,
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const cvDocuments = IS_MOCK_MODE ? mockCvDocuments : (remoteCvs ?? []);
+  const isDiscoverable = IS_MOCK_MODE
+    ? mockIsDiscoverable
+    : (remoteProfile?.isSearchable ?? false);
 
   const [cvToDeleteId, setCvToDeleteId] = useState<string | null>(null);
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
@@ -78,17 +98,30 @@ export function SeekerProfilePage() {
     register,
     control,
     handleSubmit,
+    reset,
     formState: { errors },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
-      name: candidate.name,
-      location: candidate.location,
-      headline: candidate.headline,
-      preferredJobType: candidate.preferredJobType,
-      expectedSalary: candidate.expectedSalary,
+      name: IS_MOCK_MODE ? candidate.name : "",
+      location: IS_MOCK_MODE ? candidate.location : "",
+      headline: IS_MOCK_MODE ? candidate.headline : "",
+      preferredJobType: IS_MOCK_MODE ? candidate.preferredJobType : "full_time",
+      expectedSalary: IS_MOCK_MODE ? candidate.expectedSalary : null,
     },
   });
+
+  useEffect(() => {
+    if (!IS_MOCK_MODE && remoteProfile) {
+      reset({
+        name: remoteProfile.name,
+        location: remoteProfile.location,
+        headline: remoteProfile.headline,
+        preferredJobType: remoteProfile.preferredJobType,
+        expectedSalary: remoteProfile.expectedSalary,
+      });
+    }
+  }, [remoteProfile, reset]);
 
   const watchedValues = useWatch({ control });
   const completenessPct = useMemo(() => {

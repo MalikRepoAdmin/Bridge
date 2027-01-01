@@ -46,6 +46,7 @@ import { useAppShellHeader } from "@/components/layout/app-shell-header-context"
 import { DecimalInput } from "@/components/ui/formatted-inputs";
 import {
   approveAndSyncCv,
+  saveManualCvBuilderApi,
   submitProofLink,
   updateProfileVisibility,
 } from "@/lib/api/cv-api";
@@ -541,10 +542,23 @@ export function SeekerCvPage() {
     }
   }
 
-  function handleSaveDraft() {
-    toast.success("Draf ekstraksi CV disimpan", {
-      description: "Data belum disinkronkan ke profil utama hingga Anda menyetujuinya.",
-    });
+  async function handleSaveDraft() {
+    try {
+      if (isManualMode) {
+        await saveManualCvBuilderApi({
+          full_name: cvData.fullName,
+          headline: cvData.headline,
+          summary: cvData.summary,
+          location: cvData.location,
+          skills: cvData.skills,
+        });
+      }
+      toast.success("Draf CV disimpan", {
+        description: "Data belum disinkronkan ke profil utama hingga Anda menyetujuinya.",
+      });
+    } catch {
+      toast.error("Gagal menyimpan draf CV");
+    }
   }
 
   async function handleApproveAndSync() {

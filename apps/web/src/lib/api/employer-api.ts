@@ -12,6 +12,9 @@ import {
 type Company = components["schemas"]["Company"];
 type CompanyInput = components["schemas"]["CompanyInput"];
 type JobInput = components["schemas"]["JobInput"];
+type CandidateRankList = components["schemas"]["CandidateRankList"];
+type RecruitmentAnalytics = components["schemas"]["RecruitmentAnalytics"];
+type MarketSkillsAnalytics = components["schemas"]["MarketSkillsAnalytics"];
 
 function parseSalaryNum(raw: string): number | null {
   const digits = raw.replace(/[^\d]/g, "");
@@ -127,8 +130,36 @@ export async function fetchJobCandidatesApi(jobId: string): Promise<MockHrCandid
   if (IS_MOCK_MODE) {
     return useMockStore.getState().hrCandidates;
   }
-  await apiClient.get(`/jobs/${encodeURIComponent(jobId)}/candidates`);
-  return useMockStore.getState().hrCandidates;
+  const res = await apiClient.get<CandidateRankList>(
+    `/jobs/${encodeURIComponent(jobId)}/candidates`,
+  );
+  return (res.data ?? []).map((item) => ({
+    id: item.seeker_id,
+    applicationId: item.seeker_id,
+    name: item.full_name ?? "Kandidat Bridge",
+    education: "Kandidat Bridge",
+    cvFileName: "CV_Kandidat.pdf",
+    appliedDateLabel: item.computed_at
+      ? new Date(item.computed_at).toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+      : "Baru saja",
+    fitScore: Math.round(item.total_score ?? 0),
+    coveragePercent: Math.round((item.coverage ?? 0) * (item.coverage && item.coverage <= 1 ? 100 : 1)),
+    missingInfoCount: 0,
+    mandatoryStatus: item.mandatory_status === "not_met" ? "not_met" : "all_met",
+    stage: "submitted",
+    defaultHrNote: item.summary ?? "",
+    evaluatedAtLabel: item.computed_at
+      ? `Dievaluasi • ${new Date(item.computed_at).toLocaleDateString("id-ID")}`
+      : "Dievaluasi otomatis",
+    coverLetter: item.summary ?? "",
+    criteriaScores: [],
+    interviewRecommendations: item.failure_reason ? [item.failure_reason] : [],
+    history: [],
+  }));
 }
 
 export async function updateApplicantStatusApi(params: {
@@ -222,11 +253,67 @@ export async function fetchRecruitmentAnalyticsApi(params: {
   status: AnalyticsJobStatusFilter;
 }): Promise<RecruitmentAnalyticsView> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.get("/analytics/recruitment");
-    } catch {
-      // Fallback ke store lokal bila endpoint belum hidup
-    }
+    const data = await apiClient.get<RecruitmentAnalytics>("/analytics/recruitment");
+    const jbs = data.jobs_by_status ?? {};
+    const abs = data.applications_by_status ?? {};
+    const open = jbs.open ?? 0;
+    const draft = jbs.draft ?? 0;
+    const closed = jbs.closed ?? 0;
+    const submitted = abs.submitted ?? 0;
+    const screening = abs.screening ?? 0;
+    const interview = abs.interview ?? 0;
+    const accepted = abs.accepted ?? 0;
+    const rejected = abs.rejected ?? 0;
+    const totalApplicants = submitted + screening + interview + accepted + rejected;
+    const totalJobs = open + draft + closed;
+
+    const stageMap = data.avg_days_per_stage ?? {};
+    const avgDaysPerStage = Object.entries(stageMap).map(([stage, days]) => ({
+      stage,
+      days: Number(days ?? 0),
+    }));
+
+    return {
+      companyName: useMockStore.getState().companyProfile.name,
+      jobsByStatus: { open, draft, closed, total: totalJobs },
+      totalApplicants,
+      avgApplicantsPerJob:
+        totalJobs > 0 ? Number((totalApplicants / totalJobs).toFixed(1)) : 0,
+      averageFitScore:
+        data.average_applicant_score !== undefined && data.average_applicant_score !== null
+          ? Number(data.average_applicant_score)
+          : null,
+      unscoredApplicants: 0,
+      avgTotalSelectionDays:
+        avgDaysPerStage.length > 0
+          ? Number(avgDaysPerStage.reduce((s, x) => s + x.days, 0).toFixed(1))
+          : null,
+      applicationsByStatus: [
+        { key: "submitted", label: "Diajukan", count: submitted, fill: "#64748B" },
+        { key: "screening", label: "Screening", count: screening, fill: "#3B82F6" },
+        { key: "interview", label: "Wawancara", count: interview, fill: "#1D4ED8" },
+        { key: "accepted", label: "Diterima", count: accepted, fill: "#10B981" },
+        { key: "rejected", label: "Ditolak", count: rejected, fill: "#94A3B8" },
+      ],
+      avgDaysPerStage:
+        avgDaysPerStage.length > 0
+          ? avgDaysPerStage
+          : [
+              { stage: "Diajukan → Screening", days: 0 },
+              { stage: "Screening → Wawancara", days: 0 },
+              { stage: "Wawancara → Diterima", days: 0 },
+            ],
+      jobRows: (data.applications_per_job ?? []).map((row) => ({
+        jobId: row.job_id,
+        title: row.title,
+        location: "Indonesia",
+        jobTypeLabel: "Full-time",
+        status: "open",
+        applicantsCount: row.count,
+        averageScore: null,
+        avgProcessDays: null,
+      })),
+    };
   }
 
   const state = useMockStore.getState();
@@ -350,11 +437,23 @@ const MIN_MARKET_SKILL_GROUP_THRESHOLD = 5;
 
 export async function fetchMarketSkillsAnalyticsApi(): Promise<MarketSkillsAnalyticsView> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.get("/analytics/market-skills");
-    } catch {
-      // Fallback ke store lokal
-    }
+    const data = await apiClient.get<MarketSkillsAnalytics>("/analytics/market-skills");
+    const threshold = data.min_group_threshold ?? MIN_MARKET_SKILL_GROUP_THRESHOLD;
+    const rawItems = data.skills ?? [];
+    const totalDemand = rawItems.reduce((sum, item) => sum + item.job_count, 0);
+    return {
+      minGroupThreshold: threshold,
+      hiddenBelowThresholdCount: 0,
+      totalDemand,
+      skills: rawItems.map((item) => ({
+        skillId: item.skill_id,
+        name: item.name,
+        category: "Backend",
+        demandCount: item.job_count,
+        sharePercent:
+          totalDemand > 0 ? Number(((item.job_count / totalDemand) * 100).toFixed(1)) : 0,
+      })),
+    };
   }
 
   const raw = useMockStore.getState().marketSkillsRaw;

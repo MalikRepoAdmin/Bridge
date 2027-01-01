@@ -1,10 +1,66 @@
 import { apiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/openapi";
 import { IS_MOCK_MODE } from "@/lib/env";
-import { useMockStore, type JobType, type MockApplication } from "@/mocks/mockStore";
+import {
+  useMockStore,
+  type JobType,
+  type MockApplication,
+  type MockCvDocument,
+} from "@/mocks/mockStore";
 
 type ApplicationList = components["schemas"]["ApplicationList"];
+type CvList = components["schemas"]["CvList"];
+type SeekerProfile = components["schemas"]["SeekerProfile"];
 type SeekerProfileInput = components["schemas"]["SeekerProfileInput"];
+
+export async function fetchMyProfile(): Promise<{
+  name: string;
+  location: string;
+  headline: string;
+  preferredJobType: JobType;
+  expectedSalary: number | null;
+  isSearchable: boolean;
+}> {
+  if (IS_MOCK_MODE) {
+    const state = useMockStore.getState();
+    return {
+      name: state.candidate.name,
+      location: state.candidate.location,
+      headline: state.candidate.headline,
+      preferredJobType: state.candidate.preferredJobType,
+      expectedSalary: state.candidate.expectedSalary,
+      isSearchable: state.isDiscoverable,
+    };
+  }
+  const data = await apiClient.get<SeekerProfile>("/me/profile");
+  return {
+    name: data.full_name ?? "",
+    location: data.location ?? "",
+    headline: data.headline ?? "",
+    preferredJobType: (data.preferred_job_type as JobType) ?? "full_time",
+    expectedSalary: data.expected_salary ?? null,
+    isSearchable: Boolean(data.is_searchable),
+  };
+}
+
+export async function fetchMyCvs(): Promise<MockCvDocument[]> {
+  if (IS_MOCK_MODE) {
+    return useMockStore.getState().cvDocuments;
+  }
+  const res = await apiClient.get<CvList>("/cvs");
+  return (res.data ?? []).map((cv) => ({
+    id: cv.id,
+    fileName:
+      cv.source === "builder" ? "Draf CV Manual" : `CV_${cv.id.slice(0, 6)}.pdf`,
+    status: cv.parse_status === "success" ? "verified" : "draft",
+    updatedLabel: new Date(cv.created_at).toLocaleDateString("id-ID", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }),
+    protectedByActiveApps: false,
+  }));
+}
 
 export async function fetchMyApplications(): Promise<MockApplication[]> {
   if (IS_MOCK_MODE) {
