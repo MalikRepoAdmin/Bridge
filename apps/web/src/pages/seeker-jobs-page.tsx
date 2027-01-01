@@ -21,6 +21,7 @@ import { useAppShellHeader } from "@/components/layout/app-shell-header-context"
 import { JobCard } from "@/features/jobs/job-card";
 import { RiskAuditPanel } from "@/features/jobs/risk-audit-panel";
 import { useJobsDiscovery } from "@/features/jobs/use-jobs-discovery";
+import { setDismissedJobApi, setSavedJobApi } from "@/lib/api/seeker-api";
 import { useMockStore, type DiscoveryJob } from "@/mocks/mockStore";
 
 type JobTab = "recommended" | "saved" | "dismissed";
@@ -174,6 +175,7 @@ export function SeekerJobsPage() {
 
   function handleDismiss(job: DiscoveryJob) {
     setJobDismissed(job.id, true);
+    void setDismissedJobApi(job.id, true).catch(() => {});
     setMobileAuditOpen(false);
     toast.warning(`${job.company} ditandai & dilewati`, {
       description: "Lowongan dipindahkan ke tab Dilewati.",
@@ -181,6 +183,7 @@ export function SeekerJobsPage() {
         label: "Urungkan",
         onClick: () => {
           setJobDismissed(job.id, false);
+          void setDismissedJobApi(job.id, false).catch(() => {});
           setSelectedJobId(job.id);
         },
       },
@@ -189,6 +192,7 @@ export function SeekerJobsPage() {
 
   function handleRestore(job: DiscoveryJob) {
     setJobDismissed(job.id, false);
+    void setDismissedJobApi(job.id, false).catch(() => {});
     setActiveTab("recommended");
     setSelectedJobId(job.id);
     toast.success(`${job.company} dipulihkan ke Rekomendasi`);
@@ -196,6 +200,7 @@ export function SeekerJobsPage() {
 
   function handleToggleSave(job: DiscoveryJob) {
     const isNowSaved = toggleSaveJob(job.id);
+    void setSavedJobApi(job.id, isNowSaved).catch(() => {});
     if (isNowSaved) {
       toast.success(`${job.title} disimpan`, {
         description: "Lihat kapan saja di tab Disimpan.",

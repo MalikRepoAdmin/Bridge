@@ -14,6 +14,7 @@ import {
 
 type AuditLogList = components["schemas"]["AuditLogList"];
 type AgentActionList = components["schemas"]["AgentActionList"];
+type AdminUserList = components["schemas"]["AdminUserList"];
 type CompanyList = components["schemas"]["CompanyList"];
 type RiskAssessmentList = components["schemas"]["RiskAssessmentList"];
 
@@ -239,8 +240,24 @@ export async function fetchModeratedAccountsApi(): Promise<MockModeratedAccount[
   if (IS_MOCK_MODE) {
     return useMockStore.getState().moderatedAccounts;
   }
-  // Belum ada endpoint GET /admin/users di backend.openapi.yaml; kembalikan array kosong agar tidak membocorkan data mock.
-  return [];
+  const res = await apiClient.get<AdminUserList>("/admin/users");
+  return (res.data ?? []).map((u) => ({
+    id: u.id,
+    name: u.full_name || u.email,
+    email: u.email,
+    role: u.role,
+    status: u.status,
+    note:
+      u.disabled_reason ||
+      u.last_activity_summary ||
+      (u.reports_count > 0
+        ? `${u.reports_count} laporan aktivitas`
+        : `Terdaftar ${new Date(u.created_at).toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          })}`),
+  }));
 }
 
 export async function disableUserAccountApi(params: {

@@ -11,6 +11,7 @@ import {
 
 type Company = components["schemas"]["Company"];
 type CompanyInput = components["schemas"]["CompanyInput"];
+type CompanyLogoResponse = components["schemas"]["CompanyLogoResponse"];
 type JobInput = components["schemas"]["JobInput"];
 type CandidateRankList = components["schemas"]["CandidateRankList"];
 type RecruitmentAnalytics = components["schemas"]["RecruitmentAnalytics"];
@@ -59,7 +60,7 @@ export async function publishJobApi(
     const created = await apiClient.post<{ id: string }>("/jobs", payload);
     await apiClient.put(`/jobs/${encodeURIComponent(created.id)}/criteria`, {
       criteria: draft.criteria.map((c) => ({
-        name: c.name,
+        description: c.name,
         type: c.type,
         weight: c.weight,
         is_mandatory: c.required,
@@ -83,6 +84,7 @@ export async function fetchCompanyProfile(): Promise<MockCompanyProfile> {
     industry: data.industry ?? fallback.industry,
     location: data.location ?? fallback.location,
     description: data.description ?? fallback.description,
+    logoDataUrl: data.logo_url ?? null,
     verificationStatus:
       data.verification_status === "verified"
         ? "verified"
@@ -108,6 +110,16 @@ export async function updateCompanyProfileApi(input: {
     description: input.description,
   };
   await apiClient.put("/company", payload);
+}
+
+export async function uploadCompanyLogoApi(file: File): Promise<string | null> {
+  if (IS_MOCK_MODE) {
+    return null;
+  }
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await apiClient.post<CompanyLogoResponse>("/company/logo", formData);
+  return res.logo_url ?? null;
 }
 
 export async function submitCompanyVerificationApi(input: {

@@ -36,6 +36,7 @@ import {
   fetchCompanyProfile,
   submitCompanyVerificationApi,
   updateCompanyProfileApi,
+  uploadCompanyLogoApi,
 } from "@/lib/api/employer-api";
 import { deleteMyAccount } from "@/lib/api/seeker-api";
 import { IS_MOCK_MODE } from "@/lib/env";
@@ -197,7 +198,7 @@ export function EmployerCompanyProfilePage() {
 
   useAppShellHeader(headerConfig);
 
-  function handleLogoFileChange(file: File | undefined) {
+  async function handleLogoFileChange(file: File | undefined) {
     if (!file) return;
     if (!ALLOWED_LOGO_TYPES.has(file.type)) {
       toast.error("Format logo tidak didukung", {
@@ -209,6 +210,18 @@ export function EmployerCompanyProfilePage() {
       toast.error("Ukuran logo terlalu besar", {
         description: "Maksimal ukuran berkas logo adalah 2 MB.",
       });
+      return;
+    }
+    if (!IS_MOCK_MODE) {
+      try {
+        const uploadedUrl = await uploadCompanyLogoApi(file);
+        if (uploadedUrl) {
+          updateCompanyProfile({ logoDataUrl: uploadedUrl });
+        }
+        toast.success("Logo perusahaan berhasil diunggah");
+      } catch {
+        toast.error("Gagal mengunggah logo perusahaan");
+      }
       return;
     }
     const reader = new FileReader();
