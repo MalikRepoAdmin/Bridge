@@ -1,5 +1,6 @@
 import { AlertTriangle, BadgeCheck, Banknote, Briefcase, Clock, Info, MapPin } from "lucide-react";
 import { Badge, cn } from "@bridge/ui";
+import { FitScoreRadialChart } from "@/components/charts/FitScoreRadialChart";
 import { CompanyMark } from "@/features/jobs/company-mark";
 import type { DiscoveryJob, JobType, RiskLevel } from "@/mocks/mockStore";
 
@@ -36,43 +37,6 @@ const RISK_PANEL_STYLE: Record<
     gradient: "linear-gradient(180deg, #0F172A 45%, #1E293B 100%)",
   },
 };
-
-function FitScoreRing({ score }: { score: number }) {
-  const radius = 27;
-  const circumference = 2 * Math.PI * radius;
-  const clamped = Math.max(0, Math.min(100, score));
-  const offset = circumference - (clamped / 100) * circumference;
-
-  return (
-    <div className="relative flex size-[68px] items-center justify-center">
-      <svg className="size-[68px] -rotate-90" viewBox="0 0 68 68" aria-hidden>
-        <circle
-          cx="34"
-          cy="34"
-          r={radius}
-          fill="none"
-          stroke="rgba(255,255,255,0.14)"
-          strokeWidth="5"
-        />
-        <circle
-          cx="34"
-          cy="34"
-          r={radius}
-          fill="none"
-          stroke="#34D399"
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          className="transition-[stroke-dashoffset] duration-300 ease-out"
-        />
-      </svg>
-      <span className="absolute font-mono text-base font-bold text-white tabular-nums">
-        {clamped}%
-      </span>
-    </div>
-  );
-}
 
 interface JobCardProps {
   job: DiscoveryJob;
@@ -145,7 +109,7 @@ export function JobCard({ job, selected, onSelect }: JobCardProps) {
           </div>
           <div className="flex items-center gap-1.5">
             <Banknote className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-            <span className="truncate font-mono text-xs tabular-nums">{job.salaryLabel}</span>
+            <span className="truncate font-sans text-xs tabular-nums">{job.salaryLabel}</span>
           </div>
           <div
             className={cn(
@@ -161,7 +125,7 @@ export function JobCard({ job, selected, onSelect }: JobCardProps) {
               strokeWidth={1.5}
               aria-hidden
             />
-            <span className="truncate font-mono text-xs tabular-nums">{job.postedLabel}</span>
+            <span className="truncate font-sans text-xs tabular-nums">{job.postedLabel}</span>
           </div>
         </dl>
 
@@ -183,8 +147,8 @@ export function JobCard({ job, selected, onSelect }: JobCardProps) {
         className="flex shrink-0 flex-row items-center justify-between gap-4 border-t border-border p-4 text-white sm:w-[184px] sm:flex-col sm:justify-center sm:gap-3 sm:border-t-0 sm:border-l sm:border-slate-800"
       >
         <div className="flex flex-col items-center gap-1.5">
-          <FitScoreRing score={job.fitScore} />
-          <span className="font-mono text-[10px] font-medium tracking-wider text-slate-400">
+          <FitScoreRadialChart score={job.fitScore} size={68} innerRadius={24} outerRadius={31} fontSize={14} />
+          <span className="font-sans text-[10px] font-medium tracking-wider text-slate-400">
             FIT SCORE
           </span>
         </div>
@@ -196,11 +160,11 @@ export function JobCard({ job, selected, onSelect }: JobCardProps) {
             {riskStyle.label}
           </span>
           {job.riskScore !== null ? (
-            <span className="font-mono text-xs font-semibold text-white tabular-nums">
+            <span className="font-sans text-xs font-semibold text-white tabular-nums">
               {job.riskScore} <span className="text-slate-400">/ 100</span>
             </span>
           ) : (
-            <span className="font-mono text-xs text-slate-400">—</span>
+            <span className="font-sans text-xs text-slate-400">—</span>
           )}
         </div>
       </div>

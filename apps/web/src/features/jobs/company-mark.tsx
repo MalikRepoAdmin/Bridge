@@ -1,13 +1,25 @@
 import { Building2 } from "lucide-react";
+import { cn } from "@bridge/ui";
 import type { DiscoveryJob } from "@/mocks/mockStore";
 
-export function CompanyMark({ brand }: { brand: DiscoveryJob["companyBrand"] }) {
+interface CompanyMarkProps {
+  brand: DiscoveryJob["companyBrand"];
+  size?: "sm" | "md";
+  className?: string;
+}
+
+export function CompanyMark({ brand, size = "md", className }: CompanyMarkProps) {
+  const boxClass = cn(
+    "flex shrink-0 items-center justify-center rounded-xl border",
+    size === "sm"
+      ? "size-10 border-slate-200/80 bg-white"
+      : "size-11 border-border bg-card",
+    className,
+  );
+
   if (brand === "google") {
     return (
-      <div
-        aria-hidden
-        className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card"
-      >
+      <div aria-hidden className={boxClass}>
         <svg viewBox="0 0 24 24" className="size-5">
           <path
             fill="#4285F4"
@@ -32,10 +44,7 @@ export function CompanyMark({ brand }: { brand: DiscoveryJob["companyBrand"] }) 
 
   if (brand === "aws") {
     return (
-      <div
-        aria-hidden
-        className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card"
-      >
+      <div aria-hidden className={boxClass}>
         <svg viewBox="0 0 40 28" className="h-5 w-8">
           <text
             x="20"
@@ -70,10 +79,7 @@ export function CompanyMark({ brand }: { brand: DiscoveryJob["companyBrand"] }) 
 
   if (brand === "nusantara") {
     return (
-      <div
-        aria-hidden
-        className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card"
-      >
+      <div aria-hidden className={boxClass}>
         <svg viewBox="0 0 28 28" className="size-5">
           <path
             d="M14 3.5L23 8.5V19.5L14 24.5L5 19.5V8.5L14 3.5Z"
@@ -106,7 +112,11 @@ export function CompanyMark({ brand }: { brand: DiscoveryJob["companyBrand"] }) 
     return (
       <div
         aria-hidden
-        className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 font-sans text-xs font-bold tracking-tight text-emerald-700"
+        className={cn(
+          "flex shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 font-sans text-xs font-bold tracking-tight text-emerald-700",
+          size === "sm" ? "size-10" : "size-11",
+          className,
+        )}
       >
         goto
       </div>
@@ -116,7 +126,13 @@ export function CompanyMark({ brand }: { brand: DiscoveryJob["companyBrand"] }) 
   return (
     <div
       aria-hidden
-      className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-muted-foreground"
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-xl border text-muted-foreground",
+        size === "sm"
+          ? "size-10 border-slate-200/80 bg-white"
+          : "size-11 border-border bg-background",
+        className,
+      )}
     >
       <Building2 className="size-5" strokeWidth={1.5} />
     </div>

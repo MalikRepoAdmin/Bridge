@@ -361,13 +361,13 @@ export function ModerationJobsTab() {
             </div>
           </div>
 
-          <div className="px-2 py-2">
+          <div className="p-2">
             {filteredJobs.length === 0 ? (
               <div className="px-4 py-10 text-center text-xs text-slate-500">
                 Tidak ada kasus lowongan pada filter ini.
               </div>
             ) : (
-              <div className="flex flex-col gap-1">
+              <div className="space-y-1">
                 {filteredJobs.map((job) => {
                   const isSelected = activeJob?.jobId === job.jobId;
                   const tone = getRiskTone(job.riskScore);
@@ -380,12 +380,18 @@ export function ModerationJobsTab() {
                       type="button"
                       onClick={() => handleSelectJob(job)}
                       className={cn(
-                        "flex w-full items-start gap-3 rounded-xl p-3 text-left transition-colors",
+                        "relative flex w-full cursor-pointer items-start gap-3 rounded-xl border py-3 pr-3 pl-4 text-left transition-colors duration-150",
                         isSelected
-                          ? "bg-blue-50/70 ring-1 ring-blue-200/80 ring-inset"
-                          : "hover:bg-slate-50/80",
+                          ? "border-blue-200/80 bg-blue-50/60 shadow-[0_1px_2px_rgba(29,78,216,0.05)]"
+                          : "border-transparent bg-transparent hover:border-slate-200/70 hover:bg-slate-50",
                       )}
                     >
+                      {isSelected ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-3 bottom-3 left-1.5 w-[3px] rounded-full bg-blue-600"
+                        />
+                      ) : null}
                       {/* Risk Score Pill ala Stripe Radar */}
                       <div
                         className={cn(

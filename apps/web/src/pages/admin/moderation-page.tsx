@@ -4,15 +4,13 @@ import { Link } from "react-router-dom";
 import { Badge, Button, cn } from "@bridge/ui";
 import { ModerationAccountsTab } from "@/components/admin/moderation-accounts-tab";
 import { ModerationJobsTab } from "@/components/admin/moderation-jobs-tab";
-import { SkillCatalogTab } from "@/components/admin/skill-catalog-tab";
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
 
-type ModerationSubTab = "jobs" | "accounts" | "skills";
+type ModerationSubTab = "jobs" | "accounts";
 
 const SUB_TABS: Array<{ key: ModerationSubTab; label: string }> = [
   { key: "jobs", label: "Lowongan Berisiko" },
   { key: "accounts", label: "Moderasi Akun" },
-  { key: "skills", label: "Katalog Skill" },
 ];
 
 export function AdminModerationPage() {
@@ -20,7 +18,7 @@ export function AdminModerationPage() {
 
   const leftSlot = useMemo(
     () => (
-      <div className="flex flex-wrap items-center gap-1.5 pl-1">
+      <div className="flex items-center gap-1.5">
         {SUB_TABS.map((tab) => {
           const isActive = activeTab === tab.key;
           return (
@@ -29,10 +27,10 @@ export function AdminModerationPage() {
               type="button"
               onClick={() => setActiveTab(tab.key)}
               className={cn(
-                "h-7 rounded-full px-3 text-xs font-medium transition-colors",
+                "inline-flex h-8 items-center justify-center rounded-full px-3 text-[13px] leading-none font-medium whitespace-nowrap transition-colors",
                 isActive
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                  ? "bg-[#0F172A] text-white"
+                  : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
               )}
             >
               {tab.label}
@@ -63,7 +61,7 @@ export function AdminModerationPage() {
   );
 
   useAppShellHeader({
-    title: "Moderasi & Katalog",
+    title: "Moderasi",
     leftSlot,
     rightSlot,
     customCanvas: true,
@@ -75,7 +73,6 @@ export function AdminModerationPage() {
         <div className="min-h-0 flex-1 overflow-y-auto p-6 pb-8 xl:p-8 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 [&::-webkit-scrollbar-track]:bg-transparent">
           {activeTab === "jobs" ? <ModerationJobsTab /> : null}
           {activeTab === "accounts" ? <ModerationAccountsTab /> : null}
-          {activeTab === "skills" ? <SkillCatalogTab /> : null}
         </div>
       </div>
     </div>

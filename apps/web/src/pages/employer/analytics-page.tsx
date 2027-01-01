@@ -1,11 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Building2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Badge, cn } from "@bridge/ui";
+import { cn } from "@bridge/ui";
+import { HrCompanyIdentityChip } from "@/components/employer/hr-company-identity-chip";
 import { MarketSkillsTab } from "@/components/employer/market-skills-tab";
 import { RecruitmentAnalyticsTab } from "@/components/employer/recruitment-analytics-tab";
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
-import { useMockStore } from "@/mocks/mockStore";
 
 type AnalyticsSubTab = "recruitment" | "market-skills";
 
@@ -15,12 +14,11 @@ const SUB_TABS: Array<{ key: AnalyticsSubTab; label: string }> = [
 ];
 
 export function EmployerAnalyticsPage() {
-  const companyName = useMockStore((s) => s.companyProfile.name);
   const [activeTab, setActiveTab] = useState<AnalyticsSubTab>("recruitment");
 
   const leftSlot = useMemo(
     () => (
-      <div className="flex flex-wrap items-center gap-1.5 pl-1">
+      <div className="flex items-center gap-1.5">
         {SUB_TABS.map((tab) => {
           const isActive = activeTab === tab.key;
           return (
@@ -29,10 +27,10 @@ export function EmployerAnalyticsPage() {
               type="button"
               onClick={() => setActiveTab(tab.key)}
               className={cn(
-                "h-7 rounded-full px-3 text-xs font-medium transition-colors",
+                "inline-flex h-8 items-center justify-center rounded-full px-3 text-[13px] leading-none font-medium whitespace-nowrap transition-colors",
                 isActive
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                  ? "bg-[#0F172A] text-white"
+                  : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
               )}
             >
               {tab.label}
@@ -44,15 +42,7 @@ export function EmployerAnalyticsPage() {
     [activeTab],
   );
 
-  const rightSlot = useMemo(
-    () => (
-      <Badge variant="neutral" size="default">
-        <Building2 strokeWidth={1.5} />
-        {companyName}
-      </Badge>
-    ),
-    [companyName],
-  );
+  const rightSlot = useMemo(() => <HrCompanyIdentityChip />, []);
 
   useAppShellHeader({
     title: "Analitik Rekrutmen",
