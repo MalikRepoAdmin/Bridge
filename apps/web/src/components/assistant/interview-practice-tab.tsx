@@ -311,12 +311,6 @@ export function InterviewPracticeTab({ isQuotaExhausted }: InterviewPracticeTabP
                     <h4 className="text-sm font-semibold text-foreground">
                       Umpan Balik Evaluasi AI
                     </h4>
-                    <div className="flex items-baseline gap-1 font-mono tabular-nums">
-                      <span className="text-xl font-bold text-foreground">
-                        {activeFeedback.score}
-                      </span>
-                      <span className="text-xs text-muted-foreground">/100</span>
-                    </div>
                   </div>
 
                   <p className="text-xs leading-relaxed text-text-secondary">
@@ -342,14 +336,11 @@ export function InterviewPracticeTab({ isQuotaExhausted }: InterviewPracticeTabP
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-semibold text-foreground">
-                      Contoh Jawaban Lebih Kuat
-                    </span>
-                    <blockquote className="border-l-2 border-primary-border pl-3 text-xs leading-relaxed text-text-secondary">
-                      {activeFeedback.strongerExample}
-                    </blockquote>
-                  </div>
+                  {activeFeedback.disclaimer ? (
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      {activeFeedback.disclaimer}
+                    </p>
+                  ) : null}
                 </div>
               </>
             ) : null}

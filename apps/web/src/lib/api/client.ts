@@ -152,12 +152,22 @@ export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   /** Nonaktifkan toast otomatis untuk 503 / 429 bila ditangani sendiri oleh komponen. */
   silentErrorToast?: boolean;
+  /** Jangan paksa window.location.assign("/login") saat 401 (mis. saat rehidrasi /auth/me). */
+  skipUnauthorizedRedirect?: boolean;
   /** Internal flag untuk mencegah loop retry lebih dari 1 kali. */
   _retried?: boolean;
 }
 
 export async function apiFetch<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const { body, headers: rawHeaders, method = "GET", silentErrorToast, _retried, ...rest } = options;
+  const {
+    body,
+    headers: rawHeaders,
+    method = "GET",
+    silentErrorToast,
+    skipUnauthorizedRedirect,
+    _retried,
+    ...rest
+  } = options;
   const upperMethod = method.toUpperCase();
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const url = `${API_BASE_URL}${normalizedPath}`;
@@ -190,7 +200,11 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
       return apiFetch<T>(path, { ...options, _retried: true });
     }
     onUnauthorizedCallback?.();
-    if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+    if (
+      !skipUnauthorizedRedirect &&
+      typeof window !== "undefined" &&
+      window.location.pathname !== "/login"
+    ) {
       window.location.assign("/login");
     }
   }

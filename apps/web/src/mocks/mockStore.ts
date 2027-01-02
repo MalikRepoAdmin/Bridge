@@ -105,7 +105,7 @@ export interface MockApplication {
   cvFileName: string;
   coverLetter: string;
   expectedSalary: number;
-  fitScore: number;
+  fitScore: number | null;
   includedClaims: string[];
   heldClaims: string[];
   status: ApplicationStage;

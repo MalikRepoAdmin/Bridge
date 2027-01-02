@@ -22,7 +22,7 @@ import {
   type CareerChatBulletPoint,
 } from "@/lib/api/assistant-api";
 import { ApiError } from "@/lib/api/client";
-import { fetchMyProfile } from "@/lib/api/seeker-api";
+import { fetchMyCvs, fetchMyProfile } from "@/lib/api/seeker-api";
 import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore } from "@/mocks/mockStore";
 import { useAuthStore } from "@/stores/auth-store";
@@ -33,7 +33,6 @@ interface ChatMessage {
   content: string;
   intro?: string;
   points?: CareerChatBulletPoint[];
-  followUps?: string[];
   timeLabel: string;
 }
 
@@ -79,6 +78,12 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
     enabled: !IS_MOCK_MODE,
   });
 
+  const { data: remoteCvs } = useQuery({
+    queryKey: ["me", "cvs"],
+    queryFn: fetchMyCvs,
+    enabled: !IS_MOCK_MODE,
+  });
+
   const displayName = IS_MOCK_MODE
     ? authUser?.name?.trim() || mockCandidateName.trim() || "Anda"
     : remoteProfile?.name?.trim() || authUser?.name?.trim() || "Anda";
@@ -87,11 +92,9 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
   const cvData = IS_MOCK_MODE
     ? mockCvData
     : {
-        ...mockCvData,
-        fullName: displayName,
+        fileName: remoteCvs?.[0]?.fileName ?? "Belum ada CV",
         headline: remoteProfile?.headline || "Profil Pelamar Bridge",
-        location: remoteProfile?.location || "Indonesia",
-        skills: [],
+        skills: [] as string[],
       };
 
   // Stateless (FR-AST-07): percakapan hanya hidup di state memori saat ini
@@ -110,7 +113,6 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
           content: reply.answer,
           intro: reply.intro,
           points: reply.points,
-          followUps: reply.followUps,
           timeLabel: nowTimeLabel(),
         },
       ]);
@@ -175,15 +177,6 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
 
   const visibleSkills = cvData.skills.slice(0, 6);
   const extraSkillsCount = Math.max(0, cvData.skills.length - visibleSkills.length);
-
-  // Cari index balasan AI terakhir untuk menampilkan chip pertanyaan lanjutan
-  let lastAssistantIndex = -1;
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    if (messages[i].role === "assistant") {
-      lastAssistantIndex = i;
-      break;
-    }
-  }
 
   return (
     <div className="grid h-full min-h-0 flex-1 grid-cols-1 gap-5 lg:grid-cols-12">
@@ -362,7 +355,7 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
           /* Rich Thread Percakapan Aktif */
           <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-6 py-5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 [&::-webkit-scrollbar-track]:bg-transparent">
             <div className="flex flex-col gap-5">
-              {messages.map((msg, idx) =>
+              {messages.map((msg) =>
                 msg.role === "user" ? (
                   <motion.div
                     key={msg.id}
@@ -436,23 +429,6 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
                           {msg.timeLabel} WIB
                         </span>
                       </div>
-
-                      {/* Chip Pertanyaan Lanjutan (khusus balasan AI terakhir) */}
-                      {idx === lastAssistantIndex && msg.followUps && msg.followUps.length > 0 ? (
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          {msg.followUps.map((followUp) => (
-                            <button
-                              key={followUp}
-                              type="button"
-                              disabled={isQuotaExhausted || chatMutation.isPending}
-                              onClick={() => handleSend(followUp)}
-                              className="rounded-full border border-slate-200/80 bg-white/90 px-3 py-1 text-left text-xs text-slate-700 transition-colors hover:border-blue-300 hover:text-[#1D4ED8] disabled:pointer-events-none disabled:opacity-50"
-                            >
-                              {followUp}
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
                     </div>
                   </motion.div>
                 ),

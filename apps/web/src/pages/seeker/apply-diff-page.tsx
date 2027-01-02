@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import {
   AlertTriangle,
@@ -20,14 +21,33 @@ import {
   Button,
   ConfirmDialog,
   Label,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Textarea,
   cn,
 } from "@bridge/ui";
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
 import { CurrencyInput } from "@/components/ui/formatted-inputs";
-import { submitJobApplication } from "@/lib/api/application-api";
+import {
+  createApplicationDraftApi,
+  fetchPublicJobForApplyApi,
+  patchApplicationDraftApi,
+  submitJobApplication,
+  type PublicJobSummaryForApply,
+} from "@/lib/api/application-api";
+import { fetchCvClaimsApi, isValidUuid } from "@/lib/api/cv-api";
+import type { components } from "@/lib/api/openapi";
+import { fetchMyCvs, fetchMyProfile } from "@/lib/api/seeker-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import { formatCurrencyDigits } from "@/lib/number-format";
 import { useMockStore, type RiskLevel } from "@/mocks/mockStore";
+import { useAuthStore } from "@/stores/auth-store";
+
+type ApplicationDraft = components["schemas"]["ApplicationDraft"];
 
 const salarySchema = z.object({
   expectedSalary: z
@@ -97,19 +117,99 @@ function RiskBadge({ level }: { level: RiskLevel }) {
 export function SeekerApplyDiffPage() {
   const { jobId = "" } = useParams<{ jobId: string }>();
   const navigate = useNavigate();
+  const authUser = useAuthStore((s) => s.user);
 
-  const jobs = useMockStore((s) => s.jobs);
-  const cvData = useMockStore((s) => s.cvData);
-  const cvClaims = useMockStore((s) => s.cvClaims);
+  const mockJobs = useMockStore((s) => s.jobs);
+  const mockCvData = useMockStore((s) => s.cvData);
+  const mockCvClaims = useMockStore((s) => s.cvClaims);
   const recordApplicationRejected = useMockStore((s) => s.recordApplicationRejected);
 
-  const job = useMemo(
-    () => jobs.find((j) => j.id === jobId) ?? jobs[0],
-    [jobs, jobId],
-  );
+  const { data: liveJob, isLoading: loadingLiveJob } = useQuery({
+    queryKey: ["public", "job", jobId],
+    queryFn: () => fetchPublicJobForApplyApi(jobId),
+    enabled: !IS_MOCK_MODE && Boolean(jobId),
+  });
+
+  const { data: liveProfile } = useQuery({
+    queryKey: ["me", "profile"],
+    queryFn: fetchMyProfile,
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const { data: liveCvs = [] } = useQuery({
+    queryKey: ["me", "cvs"],
+    queryFn: fetchMyCvs,
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const [selectedLiveCvId, setSelectedLiveCvId] = useState<string>("");
+  const effectiveLiveCvId = selectedLiveCvId || liveCvs[0]?.id || "";
+
+  const { data: liveClaims = [] } = useQuery({
+    queryKey: ["cv", "claims", effectiveLiveCvId],
+    queryFn: () => fetchCvClaimsApi(effectiveLiveCvId),
+    enabled: !IS_MOCK_MODE && isValidUuid(effectiveLiveCvId),
+  });
+
+  const [activeDraft, setActiveDraft] = useState<ApplicationDraft | null>(null);
+  const [releasingClaimId, setReleasingClaimId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (IS_MOCK_MODE || !jobId || !isValidUuid(effectiveLiveCvId)) return;
+    let cancelled = false;
+    createApplicationDraftApi(jobId, effectiveLiveCvId)
+      .then((draft) => {
+        if (!cancelled) setActiveDraft(draft);
+      })
+      .catch(() => {
+        if (!cancelled) setActiveDraft(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [jobId, effectiveLiveCvId]);
+
+  const job: PublicJobSummaryForApply | null = useMemo(() => {
+    if (IS_MOCK_MODE) {
+      const found = mockJobs.find((j) => j.id === jobId) ?? mockJobs[0];
+      return found
+        ? {
+            id: found.id,
+            title: found.title,
+            company: found.company,
+            location: found.location,
+            salary_min: found.salary_min,
+            salary_max: found.salary_max,
+            salaryLabel: found.salaryLabel,
+            riskLevel: found.riskLevel,
+          }
+        : null;
+    }
+    return liveJob ?? null;
+  }, [mockJobs, jobId, liveJob]);
+
+  const cvClaims = IS_MOCK_MODE ? mockCvClaims : liveClaims;
+  const activeCvFileName = IS_MOCK_MODE
+    ? mockCvData.fileName
+    : (liveCvs.find((c) => c.id === effectiveLiveCvId)?.fileName ?? "Belum ada CV");
+  const applicantFullName = IS_MOCK_MODE
+    ? mockCvData.fullName
+    : liveProfile?.name || authUser?.name || "Pelamar Bridge";
+
+  const cvData = IS_MOCK_MODE
+    ? mockCvData
+    : {
+        ...mockCvData,
+        id: effectiveLiveCvId,
+        fileName: activeCvFileName,
+        fullName: applicantFullName,
+        projectProofLink:
+          cvClaims.find((c) => c.status === "PROOF_LINK" && c.evidenceUrl)?.evidenceUrl ?? "",
+        internshipBullet2Claim: "",
+      };
 
   const checkoutClaim = useMemo(
-    () => cvClaims.find((c) => c.id === "clm_deco_03"),
+    () => (IS_MOCK_MODE ? cvClaims.find((c) => c.id === "clm_deco_03") : undefined),
     [cvClaims],
   );
   const isCheckoutVerified = checkoutClaim?.status === "VERIFIED_CREDENTIAL";
@@ -117,21 +217,39 @@ export function SeekerApplyDiffPage() {
     () => cvClaims.filter((c) => c.status === "UNVERIFIED_CLAIM"),
     [cvClaims],
   );
-
-  const defaultLetter = useMemo(
-    () =>
-      buildDefaultCoverLetter({
-        fullName: cvData.fullName,
-        jobTitle: job.title,
-        company: job.company,
-        education: "S1 Teknik Informatika UI",
-        proofLink: cvData.projectProofLink,
-        verifiedCheckoutClaim: isCheckoutVerified,
-      }),
-    [cvData.fullName, cvData.projectProofLink, job.title, job.company, isCheckoutVerified],
+  const verifiedClaims = useMemo(
+    () => cvClaims.filter((c) => c.status !== "UNVERIFIED_CLAIM"),
+    [cvClaims],
   );
 
+  const defaultLetter = useMemo(() => {
+    if (!job) return "";
+    if (!IS_MOCK_MODE) {
+      return `Yth. Tim Rekrutmen ${job.company},\n\nPerkenalkan, saya ${applicantFullName}. Saya tertarik melamar posisi ${job.title} di ${job.company}.\n\nBesar harapan saya untuk dapat berdiskusi lebih lanjut mengenai kontribusi yang dapat saya berikan di tim ${job.company}.\n\nHormat saya,\n${applicantFullName}`;
+    }
+    return buildDefaultCoverLetter({
+      fullName: cvData.fullName,
+      jobTitle: job.title,
+      company: job.company,
+      education: "S1 Teknik Informatika UI",
+      proofLink: cvData.projectProofLink,
+      verifiedCheckoutClaim: isCheckoutVerified,
+    });
+  }, [
+    job,
+    applicantFullName,
+    cvData.fullName,
+    cvData.projectProofLink,
+    isCheckoutVerified,
+  ]);
+
   const [coverLetter, setCoverLetter] = useState(defaultLetter);
+  useEffect(() => {
+    if (!hasEditedLetter && defaultLetter) {
+      setCoverLetter(defaultLetter);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultLetter]);
   const [editingLetter, setEditingLetter] = useState(false);
   const [hasEditedLetter, setHasEditedLetter] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -156,8 +274,8 @@ export function SeekerApplyDiffPage() {
   const watchedSalary = useWatch({ control, name: "expectedSalary" }) ?? null;
   // Placeholder mengikuti rentang gaji lowongan (bukan nilai awal)
   const salaryPlaceholder = (() => {
-    const min = job.salary_min ?? 0;
-    const max = job.salary_max ?? 0;
+    const min = job?.salary_min ?? 0;
+    const max = job?.salary_max ?? 0;
     const mid = min && max ? (min + max) / 2 : min || max || 9_000_000;
     const rounded = Math.round(mid / 1_000_000) * 1_000_000;
     return formatCurrencyDigits(rounded);
@@ -236,30 +354,46 @@ export function SeekerApplyDiffPage() {
           </li>
         </ol>
       ),
-      rightSlot: (
+      rightSlot: job ? (
         <div className="flex items-center gap-2">
           <span className="hidden text-xs font-semibold text-foreground sm:inline">
             {job.company}
           </span>
           <RiskBadge level={job.riskLevel} />
         </div>
-      ),
+      ) : null,
     }),
-    [job.company, job.riskLevel, submitted],
+    [job, submitted],
   );
 
   useAppShellHeader(headerConfig);
 
+  async function handleReleaseHeldClaim(claimId: string) {
+    if (!activeDraft || !isValidUuid(claimId)) return;
+    setReleasingClaimId(claimId);
+    try {
+      const updated = await patchApplicationDraftApi(activeDraft.id, {
+        release_claim_ids: [claimId],
+      });
+      setActiveDraft(updated);
+      toast.success("Klaim dilepaskan dari daftar ditahan");
+    } catch {
+      toast.error("Gagal melepaskan klaim yang ditahan");
+    } finally {
+      setReleasingClaimId(null);
+    }
+  }
+
   async function onApproveSubmit(values: SalaryFormValues) {
-    if (values.expectedSalary === null) return;
+    if (!job || values.expectedSalary === null) return;
+    if (!IS_MOCK_MODE && !isValidUuid(cvData.id)) {
+      toast.error("Pilih atau unggah berkas CV terlebih dahulu sebelum mengirim lamaran.");
+      return;
+    }
     const salaryNum = values.expectedSalary;
     setSubmitting(true);
 
-    const includedClaims = [
-      "Google Cloud Associate (Bangkit 2026)",
-      cvData.projectProofLink,
-      ...(isCheckoutVerified ? [cvData.internshipBullet2Claim] : []),
-    ];
+    const includedClaims = verifiedClaims.map((c) => c.text);
     const heldClaims = unverifiedClaims.map((c) => c.text);
     const approvalMode = hasEditedLetter ? "EDIT_AND_APPROVED" : "APPROVED";
 
@@ -267,6 +401,7 @@ export function SeekerApplyDiffPage() {
       await submitJobApplication({
         jobId: job.id,
         cvId: cvData.id,
+        draftId: activeDraft?.id ?? null,
         coverLetter: coverLetter.trim(),
         expectedSalary: salaryNum,
         includedClaims,
@@ -307,8 +442,17 @@ export function SeekerApplyDiffPage() {
     });
   }
 
-  function handleConfirmReject() {
-    recordApplicationRejected(job.id, job.title, job.company);
+  async function handleConfirmReject() {
+    if (!job) return;
+    if (IS_MOCK_MODE) {
+      recordApplicationRejected(job.id, job.title, job.company);
+    } else if (activeDraft) {
+      try {
+        await patchApplicationDraftApi(activeDraft.id, { status_action: "discard" });
+      } catch {
+        // Tetap lanjutkan pembatalan di sisi UI jika draf sudah tidak aktif
+      }
+    }
     setRejectDialogOpen(false);
     toast("Pengiriman lamaran dibatalkan", {
       description: `Tidak ada data yang dikirim ke ${job.company}. Tercatat di riwayat audit.`,
@@ -319,6 +463,29 @@ export function SeekerApplyDiffPage() {
   const nAuto = 4 + (isSalaryValid ? 1 : 0) + (isCheckoutVerified ? 1 : 0);
   const nManual = isSalaryValid ? 0 : 1;
   const nHeld = isCheckoutVerified ? 0 : 1;
+
+  if (!IS_MOCK_MODE && loadingLiveJob) {
+    return (
+      <div className="w-full pt-2 pr-6 pb-4 pl-5 xl:pr-9">
+        <div className="flex h-[calc(100vh-120px)] items-center justify-center rounded-2xl bg-[#F4F6F9]">
+          <span className="text-xs font-medium text-slate-500">Memuat detail lowongan…</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!job) {
+    return (
+      <div className="w-full pt-2 pr-6 pb-4 pl-5 xl:pr-9">
+        <div className="flex h-[calc(100vh-120px)] flex-col items-center justify-center gap-3 rounded-2xl bg-[#F4F6F9] p-6 text-center">
+          <p className="text-sm font-semibold text-slate-900">Lowongan tidak ditemukan</p>
+          <Button asChild variant="secondary" size="sm">
+            <Link to="/seeker/jobs">Kembali ke Daftar Lowongan</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full pt-2 pr-6 pb-4 pl-5 xl:pr-9">
@@ -395,91 +562,174 @@ export function SeekerApplyDiffPage() {
                     +
                   </div>
                   <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-4 px-4 py-3.5">
-                    <div className="flex min-w-0 flex-col gap-0.5">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                       <span className="text-xs font-medium text-emerald-800">
                         Dokumen CV Terpilih
                       </span>
-                      <span className="font-sans text-sm font-semibold text-slate-900 tabular-nums">
-                        {cvData.fileName}
-                      </span>
+                      {!IS_MOCK_MODE ? (
+                        liveCvs.length === 0 ? (
+                          <div className="flex flex-col gap-1">
+                            <span className="text-xs font-medium text-amber-800">
+                              Belum ada berkas CV tersimpan.
+                            </span>
+                            <Link
+                              to="/seeker/cv"
+                              className="w-fit text-xs font-semibold text-[#1D4ED8] hover:underline"
+                            >
+                              Unggah atau buat CV di CV &amp; Claim Guard →
+                            </Link>
+                          </div>
+                        ) : (
+                          <Select value={effectiveLiveCvId} onValueChange={setSelectedLiveCvId}>
+                            <SelectTrigger className="h-8 max-w-xs bg-white text-xs">
+                              <SelectValue placeholder="Pilih berkas CV" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectGroup>
+                                {liveCvs.map((doc) => (
+                                  <SelectItem key={doc.id} value={doc.id}>
+                                    {doc.fileName}
+                                  </SelectItem>
+                                ))}
+                              </SelectGroup>
+                            </SelectContent>
+                          </Select>
+                        )
+                      ) : (
+                        <span className="font-sans text-sm font-semibold text-slate-900 tabular-nums">
+                          {cvData.fileName}
+                        </span>
+                      )}
                       <span className="text-xs text-emerald-700/90">
                         Berkas CV aktif yang telah ditinjau di Claim Guard
                       </span>
                     </div>
                     <Badge
-                      variant="success"
+                      variant={IS_MOCK_MODE || liveCvs.length > 0 ? "success" : "warning"}
                       size="sm"
                       className="shrink-0 border-emerald-300 bg-white text-emerald-700"
                     >
-                      <BadgeCheck strokeWidth={1.5} /> Terisi Otomatis
+                      <BadgeCheck strokeWidth={1.5} />{" "}
+                      {IS_MOCK_MODE || liveCvs.length > 0 ? "Terisi Otomatis" : "CV Diperlukan"}
                     </Badge>
                   </div>
                 </div>
 
                 {/* + Kredensial & Pengalaman Relevan */}
-                <div className="flex items-stretch overflow-hidden rounded-xl border border-emerald-200/80 bg-emerald-50/45">
-                  <div
-                    aria-hidden
-                    className="flex w-9 shrink-0 items-center justify-center bg-emerald-100/75 font-sans text-sm font-semibold text-emerald-700 select-none"
-                  >
-                    +
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-4 px-4 py-3.5">
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="text-xs font-medium text-emerald-800">
-                        Kredensial &amp; Pengalaman Relevan
-                      </span>
-                      <span className="font-sans text-sm font-semibold text-slate-900 tabular-nums">
-                        Google Cloud Associate (Bangkit 2026) • REST API Node.js
-                      </span>
-                      <span className="font-sans text-xs text-emerald-700/90 tabular-nums">
-                        ID Kredensial GCP-2026-8841 terverifikasi
-                      </span>
-                    </div>
-                    <Badge
-                      variant="success"
-                      size="sm"
-                      className="shrink-0 border-emerald-300 bg-white text-emerald-700"
+                {(IS_MOCK_MODE || verifiedClaims.length > 0) ? (
+                  <div className="flex items-stretch overflow-hidden rounded-xl border border-emerald-200/80 bg-emerald-50/45">
+                    <div
+                      aria-hidden
+                      className="flex w-9 shrink-0 items-center justify-center bg-emerald-100/75 font-sans text-sm font-semibold text-emerald-700 select-none"
                     >
-                      <BadgeCheck strokeWidth={1.5} /> Terisi Otomatis
-                    </Badge>
+                      +
+                    </div>
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-4 px-4 py-3.5">
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <span className="text-xs font-medium text-emerald-800">
+                          Kredensial &amp; Pengalaman Relevan
+                        </span>
+                        <span className="font-sans text-sm font-semibold text-slate-900 tabular-nums">
+                          {IS_MOCK_MODE
+                            ? "Google Cloud Associate (Bangkit 2026) • REST API Node.js"
+                            : verifiedClaims.map((c) => c.text).join(" • ")}
+                        </span>
+                        <span className="font-sans text-xs text-emerald-700/90 tabular-nums">
+                          {IS_MOCK_MODE
+                            ? "ID Kredensial GCP-2026-8841 terverifikasi"
+                            : `${verifiedClaims.length} klaim didukung bukti terverifikasi`}
+                        </span>
+                      </div>
+                      <Badge
+                        variant="success"
+                        size="sm"
+                        className="shrink-0 border-emerald-300 bg-white text-emerald-700"
+                      >
+                        <BadgeCheck strokeWidth={1.5} /> Terisi Otomatis
+                      </Badge>
+                    </div>
                   </div>
-                </div>
+                ) : null}
 
                 {/* + Portofolio / Tautan Bukti */}
-                <div className="flex items-stretch overflow-hidden rounded-xl border border-emerald-200/80 bg-emerald-50/45">
-                  <div
-                    aria-hidden
-                    className="flex w-9 shrink-0 items-center justify-center bg-emerald-100/75 font-sans text-sm font-semibold text-emerald-700 select-none"
-                  >
-                    +
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-4 px-4 py-3.5">
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="text-xs font-medium text-emerald-800">
-                        Portofolio / Tautan Bukti
-                      </span>
-                      <a
-                        href={`https://${cvData.projectProofLink}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-fit font-sans text-sm font-semibold text-blue-700 hover:underline"
-                      >
-                        {cvData.projectProofLink}
-                      </a>
-                      <span className="text-xs text-emerald-700/90">
-                        Repositori publik terlampir sebagai tautan bukti
-                      </span>
-                    </div>
-                    <Badge
-                      variant="info"
-                      size="sm"
-                      className="shrink-0 border-blue-300 bg-white text-blue-700"
+                {cvData.projectProofLink ? (
+                  <div className="flex items-stretch overflow-hidden rounded-xl border border-emerald-200/80 bg-emerald-50/45">
+                    <div
+                      aria-hidden
+                      className="flex w-9 shrink-0 items-center justify-center bg-emerald-100/75 font-sans text-sm font-semibold text-emerald-700 select-none"
                     >
-                      <Link2 strokeWidth={1.5} /> Tautan Bukti
-                    </Badge>
+                      +
+                    </div>
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-4 px-4 py-3.5">
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <span className="text-xs font-medium text-emerald-800">
+                          Portofolio / Tautan Bukti
+                        </span>
+                        <a
+                          href={
+                            cvData.projectProofLink.startsWith("http")
+                              ? cvData.projectProofLink
+                              : `https://${cvData.projectProofLink}`
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          className="w-fit font-sans text-sm font-semibold text-blue-700 hover:underline"
+                        >
+                          {cvData.projectProofLink}
+                        </a>
+                        <span className="text-xs text-emerald-700/90">
+                          Repositori publik terlampir sebagai tautan bukti
+                        </span>
+                      </div>
+                      <Badge
+                        variant="info"
+                        size="sm"
+                        className="shrink-0 border-blue-300 bg-white text-blue-700"
+                      >
+                        <Link2 strokeWidth={1.5} /> Tautan Bukti
+                      </Badge>
+                    </div>
                   </div>
-                </div>
+                ) : null}
+
+                {/* Daftar Held Claims dari Draf Autofill BE (dapat dilepaskan satu per satu) */}
+                {!IS_MOCK_MODE && activeDraft && (activeDraft.held_claims ?? []).length > 0 ? (
+                  <div className="space-y-2">
+                    {(activeDraft.held_claims ?? []).map((heldClaim) => (
+                      <div
+                        key={heldClaim.id}
+                        className="flex items-stretch overflow-hidden rounded-xl border border-rose-200/80 bg-rose-50/45"
+                      >
+                        <div
+                          aria-hidden
+                          className="flex w-9 shrink-0 items-center justify-center bg-rose-100/80 font-sans text-sm font-semibold text-rose-700 select-none"
+                        >
+                          −
+                        </div>
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 px-4 py-3">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="text-xs font-medium text-rose-800">
+                              Klaim Ditahan (Claim Guard)
+                            </span>
+                            <span className="text-sm font-semibold text-slate-900">
+                              {heldClaim.claim_text}
+                            </span>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="h-7 text-xs"
+                            disabled={releasingClaimId === heldClaim.id}
+                            onClick={() => void handleReleaseHeldClaim(heldClaim.id)}
+                          >
+                            {releasingClaimId === heldClaim.id ? "Melepaskan…" : "Lepaskan Klaim"}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
 
                 {/* ~ / + Ekspektasi Gaji (IDR) — Wajib Diisi Manual */}
                 <div
@@ -728,7 +978,7 @@ export function SeekerApplyDiffPage() {
                     type="submit"
                     variant="ai"
                     className="h-10 w-full"
-                    disabled={submitting || submitted}
+                    disabled={submitting || submitted || (!IS_MOCK_MODE && !isValidUuid(cvData.id))}
                   >
                     <Send data-icon="inline-start" strokeWidth={1.5} />
                     {submitting

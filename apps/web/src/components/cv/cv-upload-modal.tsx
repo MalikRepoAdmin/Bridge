@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { AlertCircle, FileText, RotateCcw, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -40,6 +41,7 @@ interface CvUploadModalProps {
 }
 
 export function CvUploadModal({ open, onOpenChange, onFallbackManual }: CvUploadModalProps) {
+  const queryClient = useQueryClient();
   const updateCvData = useMockStore((s) => s.updateCvData);
   const inputRef = useRef<HTMLInputElement>(null);
   const timersRef = useRef<number[]>([]);
@@ -115,7 +117,8 @@ export function CvUploadModal({ open, onOpenChange, onFallbackManual }: CvUpload
       if (!IS_MOCK_MODE) {
         setTaskState("processing");
         setProgress(60);
-        updateCvData({ fileName: file.name, parseStatus: "processing" });
+        void queryClient.invalidateQueries({ queryKey: ["me", "cvs"] });
+        void queryClient.invalidateQueries({ queryKey: ["me", "cvs", "raw"] });
         toast.success("CV diterima untuk diproses", {
           description: "Status ekstraksi diperbarui otomatis saat selesai.",
         });
@@ -151,10 +154,16 @@ export function CvUploadModal({ open, onOpenChange, onFallbackManual }: CvUpload
       }, 1500);
 
       timersRef.current.push(t1, t2);
-    } catch {
+    } catch (err) {
       setTaskState("failed");
-      updateCvData({ parseStatus: "failed" });
-      setErrorMsg("Gagal mengunggah berkas CV. Periksa koneksi lalu coba lagi.");
+      if (IS_MOCK_MODE) {
+        updateCvData({ parseStatus: "failed" });
+      }
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengunggah berkas CV. Periksa koneksi lalu coba lagi.",
+      );
     }
   }
 
