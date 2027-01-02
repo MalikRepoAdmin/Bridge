@@ -28,6 +28,19 @@ export async function uploadCvFile(file: File): Promise<{ task_id: string; cv_id
   return apiClient.post<{ task_id: string; cv_id: string }>("/cvs", formData);
 }
 
+export async function saveManualCvBuilderApi(payload: {
+  full_name: string;
+  headline?: string;
+  summary?: string;
+  location?: string;
+  skills?: string[];
+}): Promise<{ task_id?: string; cv_id?: string }> {
+  if (IS_MOCK_MODE) {
+    return { cv_id: useMockStore.getState().cvData.id };
+  }
+  return apiClient.post<{ task_id?: string; cv_id?: string }>("/cvs/builder", payload);
+}
+
 export async function approveAndSyncCv(cvId: string): Promise<void> {
   const nowIso = new Date().toISOString();
   if (IS_MOCK_MODE) {

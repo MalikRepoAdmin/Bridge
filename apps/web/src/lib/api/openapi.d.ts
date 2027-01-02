@@ -426,6 +426,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/company/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unggah logo perusahaan */
+        post: operations["uploadCompanyLogo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/company/verification": {
         parameters: {
             query?: never;
@@ -660,6 +677,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/criteria-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templat bobot awal indikator seleksi (FR-LOW-05) */
+        get: operations["getJobCriteriaTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs/{id}": {
         parameters: {
             query?: never;
@@ -837,6 +871,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/saved-jobs/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Simpan lowongan ke daftar Disimpan */
+        post: operations["saveMyJob"];
+        /** Hapus lowongan dari daftar Disimpan */
+        delete: operations["unsaveMyJob"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/dismissed-jobs/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tandai lowongan Dilewati */
+        post: operations["dismissMyJob"];
+        /** Batalkan tanda Dilewati pada lowongan */
+        delete: operations["undismissMyJob"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs/{id}/candidates": {
         parameters: {
             query?: never;
@@ -987,7 +1057,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Daftar lamaran pencari kerja */
+        /**
+         * Daftar lamaran pencari kerja
+         * @description Daftar lamaran beserta ringkasan lowongan, perusahaan, CV, skor kecocokan, dan riwayat status terbaru lebih dulu.
+         */
         get: operations["listMyApplications"];
         put?: never;
         post?: never;
@@ -1171,6 +1244,26 @@ export interface paths {
          * @description Hanya baca; log audit bersifat append-only (FR-ANA-07).
          */
         get: operations["adminListAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daftar akun pengguna (admin)
+         * @description Mendukung filter pencarian nama/email, peran, status, dan paginasi.
+         */
+        get: operations["adminListUsers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1574,6 +1667,28 @@ export interface components {
             /** Format: date-time */
             disabled_at?: string | null;
         };
+        AdminUserListItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            full_name: string;
+            /** @enum {string} */
+            role: "seeker" | "employer";
+            /** @enum {string} */
+            status: "active" | "disabled";
+            disabled_reason: string | null;
+            reports_count: number;
+            last_activity_summary: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AdminUserList: {
+            data: components["schemas"]["AdminUserListItem"][];
+            meta?: components["schemas"]["PageMeta"];
+        };
         TaskAccepted: {
             /** Format: uuid */
             task_id: string;
@@ -1796,10 +1911,21 @@ export interface components {
             industry?: string | null;
             location?: string | null;
             description?: string | null;
+            logo_url: string | null;
             verification_status: components["schemas"]["VerificationStatus"];
             verification_reason?: string | null;
             /** Format: date-time */
-            created_at?: string;
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CompanyLogoResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uri */
+            logo_url: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         CompanyInput: {
             name: string;
@@ -1970,11 +2096,25 @@ export interface components {
             total_weight: number;
             is_valid: boolean;
         };
+        CriteriaTemplateResponse: {
+            weights: {
+                skill: number;
+                experience: number;
+                technical: number;
+                education: number;
+                certification: number;
+                special: number;
+            };
+            criteria: components["schemas"]["JobCriterionInput"][];
+        };
         Job: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             company_id: string;
+            company_name: string;
+            company_verified: boolean;
+            company_logo_url: string | null;
             title: string;
             responsibilities?: string | null;
             qualifications?: string | null;
@@ -1984,6 +2124,8 @@ export interface components {
             salary_min?: number | null;
             salary_max?: number | null;
             status: components["schemas"]["JobStatus"];
+            /** Format: date-time */
+            published_at?: string | null;
             skills?: components["schemas"]["JobSkill"][];
             criteria?: components["schemas"]["JobCriterion"][];
             /** Format: date-time */
@@ -2094,10 +2236,22 @@ export interface components {
             /** Format: date-time */
             computed_at: string;
             ai_disclaimer?: string;
+            is_saved: boolean;
+            is_dismissed: boolean;
         };
         RecommendationList: {
             data: components["schemas"]["RecommendationItem"][];
             meta?: components["schemas"]["PageMeta"];
+        };
+        SavedJobResponse: {
+            /** Format: uuid */
+            job_id: string;
+            is_saved: boolean;
+        };
+        DismissedJobResponse: {
+            /** Format: uuid */
+            job_id: string;
+            is_dismissed: boolean;
         };
         CompareResponse: {
             /** Format: uuid */
@@ -2116,6 +2270,7 @@ export interface components {
             /** Format: uuid */
             cv_id: string;
             cover_letter?: string | null;
+            expected_salary: number | null;
             status: components["schemas"]["ApplicationStatus"];
             /** Format: date-time */
             applied_at: string;
@@ -2136,6 +2291,7 @@ export interface components {
             /** Format: uuid */
             cv_id: string;
             cover_letter?: string | null;
+            expected_salary?: number | null;
             /** Format: uuid */
             draft_id?: string | null;
             /** @constant */
@@ -2145,8 +2301,17 @@ export interface components {
             history: components["schemas"]["ApplicationStatusHistory"][];
             follow_up_suggestions?: string[];
         };
+        ApplicationListItem: components["schemas"]["Application"] & {
+            job_title: string;
+            company_name: string;
+            location: string | null;
+            cv_file_name: string | null;
+            fit_score: number | null;
+            /** @description Riwayat status lamaran diurutkan dari yang terbaru. */
+            history: components["schemas"]["ApplicationStatusHistory"][];
+        };
         ApplicationList: {
-            data: components["schemas"]["Application"][];
+            data: components["schemas"]["ApplicationListItem"][];
             meta?: components["schemas"]["PageMeta"];
         };
         ApplicantItem: {
@@ -2471,10 +2636,10 @@ export interface components {
         "error.schema": {
             error: {
                 /**
-                 * @description Kode galat standar: VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TASK_FAILED, AI_UNAVAILABLE, INTERNAL_ERROR. Kode domain tambahan: AI_OUTPUT_INVALID, DRAFT_NOT_APPROVED, INVALID_STATUS_TRANSITION, APPROVAL_EXPIRED, ACCOUNT_DISABLED.
+                 * @description Kode galat standar: VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TASK_FAILED, AI_UNAVAILABLE, INTERNAL_ERROR. Kode domain tambahan: AI_OUTPUT_INVALID, DRAFT_NOT_APPROVED, INVALID_STATUS_TRANSITION, APPROVAL_EXPIRED, ACCOUNT_DISABLED, GONE.
                  * @enum {string}
                  */
-                code: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TASK_FAILED" | "AI_UNAVAILABLE" | "INTERNAL_ERROR" | "AI_OUTPUT_INVALID" | "DRAFT_NOT_APPROVED" | "INVALID_STATUS_TRANSITION" | "APPROVAL_EXPIRED" | "ACCOUNT_DISABLED";
+                code: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TASK_FAILED" | "AI_UNAVAILABLE" | "INTERNAL_ERROR" | "AI_OUTPUT_INVALID" | "DRAFT_NOT_APPROVED" | "INVALID_STATUS_TRANSITION" | "APPROVAL_EXPIRED" | "ACCOUNT_DISABLED" | "GONE";
                 /** @description Pesan kesalahan yang dapat ditampilkan kepada pengguna (Bahasa Indonesia). */
                 message: string;
                 /**
@@ -2485,6 +2650,11 @@ export interface components {
                     field?: string;
                     code?: string;
                     message?: string;
+                    /**
+                     * Format: date-time
+                     * @description Waktu reset (ISO 8601) untuk galat RATE_LIMITED.
+                     */
+                    reset_at?: string;
                 } & {
                     [key: string]: unknown;
                 })[];
@@ -2582,6 +2752,8 @@ export interface components {
             headers: {
                 /** @description ID permintaan untuk korelasi log. */
                 "X-Request-ID"?: string;
+                /** @description Sisa waktu (detik) sebelum batas percobaan/kuota dapat dicoba lagi. */
+                "Retry-After"?: number;
                 [name: string]: unknown;
             };
             content: {
@@ -3660,6 +3832,50 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    uploadCompanyLogo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ID permintaan untuk korelasi log; server menghasilkan dan mengembalikan X-Request-ID bila tidak dikirim. */
+                "X-Request-ID"?: components["parameters"]["RequestIdHeader"];
+                /** @description Token CSRF (double-submit cookie bridge_csrf) untuk request yang mengubah state (NFR-SEC-09). */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description Berkas logo PNG/JPG/WEBP/SVG maksimal 2 MB.
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Logo perusahaan diperbarui. */
+            200: {
+                headers: {
+                    /** @description ID permintaan untuk korelasi log. */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyLogoResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     submitCompanyVerification: {
         parameters: {
             query?: never;
@@ -3864,6 +4080,17 @@ export interface operations {
             422: components["responses"]["ValidationError"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
+            /** @description INTERNAL_ERROR — layanan penyimpanan atau antrean sedang tidak tersedia (coba lagi). */
+            503: {
+                headers: {
+                    /** @description ID permintaan untuk korelasi log. */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["error.schema"];
+                };
+            };
         };
     };
     requestCvBuilder: {
@@ -4233,6 +4460,34 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getJobCriteriaTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ID permintaan untuk korelasi log; server menghasilkan dan mengembalikan X-Request-ID bila tidak dikirim. */
+                "X-Request-ID"?: components["parameters"]["RequestIdHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Templat bobot awal yang dapat diubah HR. */
+            200: {
+                headers: {
+                    /** @description ID permintaan untuk korelasi log. */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriteriaTemplateResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getJob: {
         parameters: {
             query?: never;
@@ -4521,6 +4776,7 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+            429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -4550,6 +4806,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -4610,6 +4867,146 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveMyJob: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ID permintaan untuk korelasi log; server menghasilkan dan mengembalikan X-Request-ID bila tidak dikirim. */
+                "X-Request-ID"?: components["parameters"]["RequestIdHeader"];
+                /** @description Token CSRF (double-submit cookie bridge_csrf) untuk request yang mengubah state (NFR-SEC-09). */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description ID lowongan. */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lowongan disimpan. */
+            200: {
+                headers: {
+                    /** @description ID permintaan untuk korelasi log. */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedJobResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    unsaveMyJob: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ID permintaan untuk korelasi log; server menghasilkan dan mengembalikan X-Request-ID bila tidak dikirim. */
+                "X-Request-ID"?: components["parameters"]["RequestIdHeader"];
+                /** @description Token CSRF (double-submit cookie bridge_csrf) untuk request yang mengubah state (NFR-SEC-09). */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description ID lowongan. */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lowongan dihapus dari daftar Disimpan. */
+            200: {
+                headers: {
+                    /** @description ID permintaan untuk korelasi log. */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedJobResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    dismissMyJob: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ID permintaan untuk korelasi log; server menghasilkan dan mengembalikan X-Request-ID bila tidak dikirim. */
+                "X-Request-ID"?: components["parameters"]["RequestIdHeader"];
+                /** @description Token CSRF (double-submit cookie bridge_csrf) untuk request yang mengubah state (NFR-SEC-09). */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description ID lowongan. */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lowongan ditandai dilewati. */
+            200: {
+                headers: {
+                    /** @description ID permintaan untuk korelasi log. */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DismissedJobResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    undismissMyJob: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ID permintaan untuk korelasi log; server menghasilkan dan mengembalikan X-Request-ID bila tidak dikirim. */
+                "X-Request-ID"?: components["parameters"]["RequestIdHeader"];
+                /** @description Token CSRF (double-submit cookie bridge_csrf) untuk request yang mengubah state (NFR-SEC-09). */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description ID lowongan. */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tanda dilewati dibatalkan. */
+            200: {
+                headers: {
+                    /** @description ID permintaan untuk korelasi log. */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DismissedJobResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -5323,6 +5720,44 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminListUsers: {
+        parameters: {
+            query?: {
+                /** @description Pencarian nama atau email. */
+                q?: string;
+                /** @description Filter peran akun. */
+                role?: "seeker" | "employer";
+                /** @description Filter status akun. */
+                status?: "active" | "disabled";
+                page?: components["parameters"]["PageParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: {
+                /** @description ID permintaan untuk korelasi log; server menghasilkan dan mengembalikan X-Request-ID bila tidak dikirim. */
+                "X-Request-ID"?: components["parameters"]["RequestIdHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar akun pelamar dan perusahaan. */
+            200: {
+                headers: {
+                    /** @description ID permintaan untuk korelasi log. */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
             500: components["responses"]["InternalError"];
         };
     };

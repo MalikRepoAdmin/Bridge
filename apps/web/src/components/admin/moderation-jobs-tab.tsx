@@ -42,6 +42,7 @@ import {
   fetchModeratedJobsApi,
   markJobRiskReviewedApi,
 } from "@/lib/api/admin-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import {
   useMockStore,
   type MockModeratedJob,
@@ -199,7 +200,7 @@ export function ModerationJobsTab() {
     queryFn: fetchModeratedJobsApi,
   });
 
-  const jobs = useMemo(() => storeJobs ?? data ?? [], [storeJobs, data]);
+  const jobs = useMemo(() => (IS_MOCK_MODE ? storeJobs : (data ?? [])), [storeJobs, data]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");

@@ -71,13 +71,25 @@ export function useJobsDiscovery() {
             positive: (sig.points ?? 0) <= 10 && risk?.risk_level === "low",
           }));
 
+          const companyName = item.job.company_name || "Perusahaan";
+          const lowerBrand = companyName.toLowerCase();
+          const companyBrand: DiscoveryJob["companyBrand"] = lowerBrand.includes("google")
+            ? "google"
+            : lowerBrand.includes("aws") || lowerBrand.includes("amazon")
+              ? "aws"
+              : lowerBrand.includes("nusantara")
+                ? "nusantara"
+                : lowerBrand.includes("goto")
+                  ? "goto"
+                  : "generic";
+
           return {
             id: item.job.id,
             company_id: item.job.company_id,
             title: item.job.title,
-            company: "Perusahaan",
-            companyBrand: "generic",
-            verifiedCompany: true,
+            company: companyName,
+            companyBrand,
+            verifiedCompany: Boolean(item.job.company_verified),
             location: item.job.is_remote
               ? item.job.location || "Remote (Indonesia)"
               : item.job.location || "Indonesia",
@@ -100,8 +112,8 @@ export function useJobsDiscovery() {
             skillsMissing: [],
             recommendation:
               item.summary || "Tinjau rincian sinyal risiko dan kecocokan sebelum mengirim lamaran.",
-            saved: false,
-            dismissed: false,
+            saved: Boolean(item.is_saved),
+            dismissed: Boolean(item.is_dismissed),
           };
         }),
       );

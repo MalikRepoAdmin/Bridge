@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api/client";
+import type { components } from "@/lib/api/openapi";
 import { IS_MOCK_MODE } from "@/lib/env";
 import {
   useMockStore,
@@ -10,6 +11,12 @@ import {
   type MockModeratedAccount,
   type MockModeratedJob,
 } from "@/mocks/mockStore";
+
+type AuditLogList = components["schemas"]["AuditLogList"];
+type AgentActionList = components["schemas"]["AgentActionList"];
+type AdminUserList = components["schemas"]["AdminUserList"];
+type CompanyList = components["schemas"]["CompanyList"];
+type RiskAssessmentList = components["schemas"]["RiskAssessmentList"];
 
 export interface AdminConsoleData {
   traces: MockAdminTrace[];
@@ -25,16 +32,57 @@ export async function fetchAdminConsoleApi(): Promise<AdminConsoleData> {
     };
   }
 
-  try {
-    await apiClient.get("/admin/audit-logs");
-  } catch {
-    // Fallback aman ke store lokal bila endpoint belum tersedia
-  }
-  const state = useMockStore.getState();
-  return {
-    traces: state.adminTraces,
-    auditLogs: state.agentAuditLogs,
-  };
+  const [auditRes, actionsRes] = await Promise.all([
+    apiClient.get<AuditLogList>("/admin/audit-logs"),
+    apiClient.get<AgentActionList>("/agent/actions").catch(() => ({ data: [] })),
+  ]);
+
+  const auditLogs: MockAgentAuditEntry[] = (auditRes.data ?? []).map((log) => ({
+    id: log.id,
+    timestamp: log.created_at,
+    actor: log.user_id ?? "system",
+    toolName: log.action,
+    entityId: log.entity_id ?? log.entity,
+    summary: `${log.action} (${log.entity})`,
+    state: "APPROVED",
+  }));
+
+  const traces: MockAdminTrace[] = (actionsRes.data ?? []).map((act) => ({
+    id: act.id,
+    traceCode: act.run_id ?? act.id,
+    actor: act.decided_by ?? "Agent",
+    jobId: act.run_id ?? act.id,
+    entityType: act.risk_class,
+    entityId: act.id,
+    activeToolName: act.tool_name,
+    totalDurationMs: 0,
+    status:
+      act.state === "PENDING_APPROVAL"
+        ? "PENDING_APPROVAL"
+        : act.state === "REJECTED"
+          ? "REJECTED"
+          : act.state === "FAILED"
+            ? "FAILED"
+            : "APPROVED",
+    expiresInLabel: act.expires_at ?? "—",
+    nodes: [
+      {
+        id: `node_${act.id}`,
+        name: act.tool_name,
+        durationMs: 0,
+        subtitle: `Risk: ${act.risk_class}`,
+        status:
+          act.state === "PENDING_APPROVAL"
+            ? "pending"
+            : act.state === "FAILED"
+              ? "failed"
+              : "success",
+        payload: (act.arguments as Record<string, unknown>) ?? {},
+      },
+    ],
+  }));
+
+  return { traces, auditLogs };
 }
 
 export async function escalateAgentSessionApi(params: {
@@ -42,15 +90,10 @@ export async function escalateAgentSessionApi(params: {
   note: string;
 }): Promise<void> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.post(`/admin/audit-logs`, {
-        action: "escalate_hitl_session",
-        trace_id: params.traceId,
-        note: params.note,
-      });
-    } catch {
-      // Fallback ke mock store
-    }
+    await apiClient.post(`/agent/actions/${encodeURIComponent(params.traceId)}/reject`, {
+      reason: params.note,
+    });
+    return;
   }
   useMockStore.getState().escalateAgentAction(params.traceId, params.note);
 }
@@ -60,15 +103,10 @@ export async function cancelAgentSessionApi(params: {
   note: string;
 }): Promise<void> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.post(`/admin/audit-logs`, {
-        action: "cancel_agent_session",
-        trace_id: params.traceId,
-        note: params.note,
-      });
-    } catch {
-      // Fallback ke mock store
-    }
+    await apiClient.post(`/agent/actions/${encodeURIComponent(params.traceId)}/reject`, {
+      reason: params.note,
+    });
+    return;
   }
   useMockStore.getState().cancelAgentSession(params.traceId, params.note);
 }
@@ -78,12 +116,49 @@ export async function fetchCompanyVerificationsApi(): Promise<MockCompanyVerific
     return useMockStore.getState().companyVerifications;
   }
 
-  try {
-    await apiClient.get("/admin/verifications");
-  } catch {
-    // Fallback aman ke store lokal
-  }
-  return useMockStore.getState().companyVerifications;
+  const res = await apiClient.get<CompanyList>("/admin/verifications");
+  return (res.data ?? []).map((c) => {
+    const createdIso = c.created_at ?? new Date().toISOString();
+    return {
+      id: c.id,
+      name: c.name,
+      industry: c.industry ?? "Umum",
+      location: c.location ?? "Indonesia",
+      website: "—",
+      corporateEmail: "—",
+      description: c.description ?? "",
+      submittedAtLabel: new Date(createdIso).toLocaleDateString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }),
+      submittedDateShort: new Date(createdIso).toLocaleDateString("id-ID", {
+        day: "2-digit",
+        month: "short",
+      }),
+      status:
+        c.verification_status === "verified"
+          ? "verified"
+          : c.verification_status === "rejected"
+            ? "rejected"
+            : "pending",
+      decisionNote: c.verification_reason ?? undefined,
+      checks: [
+        {
+          id: "chk_dom",
+          label: "Identitas organisasi terdaftar",
+          passed: Boolean(c.name),
+          detail: c.name,
+        },
+        {
+          id: "chk_desc",
+          label: "Deskripsi perusahaan lengkap",
+          passed: Boolean(c.description),
+          detail: c.description ? "Terisi" : "Belum dilengkapi",
+        },
+      ],
+    };
+  });
 }
 
 export async function decideCompanyVerificationApi(params: {
@@ -92,14 +167,11 @@ export async function decideCompanyVerificationApi(params: {
   note: string;
 }): Promise<void> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.patch(`/admin/verifications/${params.companyId}`, {
-        verification_status: params.decision,
-        note: params.note,
-      });
-    } catch {
-      // Fallback ke mock store
-    }
+    await apiClient.patch(`/admin/verifications/${encodeURIComponent(params.companyId)}`, {
+      verification_status: params.decision,
+      reason: params.note,
+    });
+    return;
   }
   useMockStore.getState().decideCompanyVerification(
     params.companyId,
@@ -109,14 +181,31 @@ export async function decideCompanyVerificationApi(params: {
 }
 
 export async function fetchModeratedJobsApi(): Promise<MockModeratedJob[]> {
-  if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.get("/admin/risk-assessments");
-    } catch {
-      // Fallback ke store lokal
-    }
+  if (IS_MOCK_MODE) {
+    return useMockStore.getState().moderatedJobs;
   }
-  return useMockStore.getState().moderatedJobs;
+  const res = await apiClient.get<RiskAssessmentList>("/admin/risk-assessments");
+  return (res.data ?? []).map((ra) => {
+    const signalReasons = (ra.signals ?? []).map((s) => s.reason);
+    return {
+      jobId: ra.job_id,
+      title: `Lowongan #${ra.job_id.slice(0, 8)}`,
+      companyName: "Perusahaan",
+      riskScore: ra.risk_score ?? 0,
+      reportTag: ra.risk_level === "high" ? "Risiko Ghost-Job Tinggi" : null,
+      primarySignal: signalReasons[0] ?? ra.disclaimer,
+      signals: signalReasons,
+      clarification: ra.clarification?.message ?? null,
+      clarificationDate: ra.clarification?.created_at
+        ? new Date(ra.clarification.created_at).toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          })
+        : undefined,
+      reviewStatus: "needs_review",
+    };
+  });
 }
 
 export async function markJobRiskReviewedApi(params: {
@@ -124,11 +213,8 @@ export async function markJobRiskReviewedApi(params: {
   actor: string;
 }): Promise<void> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.post(`/admin/jobs/${encodeURIComponent(params.jobId)}/risk-review`);
-    } catch {
-      // Fallback ke store lokal
-    }
+    await apiClient.post(`/admin/jobs/${encodeURIComponent(params.jobId)}/risk-review`);
+    return;
   }
   useMockStore.getState().markJobRiskReviewed(params.jobId, params.actor);
 }
@@ -140,13 +226,10 @@ export async function closeJobByAdminApi(params: {
   actor: string;
 }): Promise<void> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.post(`/admin/jobs/${encodeURIComponent(params.jobId)}/close`, {
-        reason: `${params.category} — ${params.reason}`,
-      });
-    } catch {
-      // Fallback ke store lokal
-    }
+    await apiClient.post(`/admin/jobs/${encodeURIComponent(params.jobId)}/close`, {
+      reason: `${params.category} — ${params.reason}`,
+    });
+    return;
   }
   useMockStore
     .getState()
@@ -154,7 +237,27 @@ export async function closeJobByAdminApi(params: {
 }
 
 export async function fetchModeratedAccountsApi(): Promise<MockModeratedAccount[]> {
-  return useMockStore.getState().moderatedAccounts;
+  if (IS_MOCK_MODE) {
+    return useMockStore.getState().moderatedAccounts;
+  }
+  const res = await apiClient.get<AdminUserList>("/admin/users");
+  return (res.data ?? []).map((u) => ({
+    id: u.id,
+    name: u.full_name || u.email,
+    email: u.email,
+    role: u.role,
+    status: u.status,
+    note:
+      u.disabled_reason ||
+      u.last_activity_summary ||
+      (u.reports_count > 0
+        ? `${u.reports_count} laporan aktivitas`
+        : `Terdaftar ${new Date(u.created_at).toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          })}`),
+  }));
 }
 
 export async function disableUserAccountApi(params: {
@@ -163,13 +266,10 @@ export async function disableUserAccountApi(params: {
   actor: string;
 }): Promise<void> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.post(`/admin/users/${encodeURIComponent(params.userId)}/disable`, {
-        reason: params.reason,
-      });
-    } catch {
-      // Fallback ke store lokal
-    }
+    await apiClient.post(`/admin/users/${encodeURIComponent(params.userId)}/disable`, {
+      reason: params.reason,
+    });
+    return;
   }
   useMockStore.getState().disableUserAccount(params.userId, params.reason, params.actor);
 }
@@ -180,17 +280,14 @@ export async function enableUserAccountApi(params: {
   actor: string;
 }): Promise<void> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.post(`/admin/users/${encodeURIComponent(params.userId)}/enable`);
-    } catch {
-      // Fallback ke store lokal
-    }
+    await apiClient.post(`/admin/users/${encodeURIComponent(params.userId)}/enable`);
+    return;
   }
   useMockStore.getState().enableUserAccount(params.userId, params.note, params.actor);
 }
 
 export async function fetchCatalogSkillsApi(): Promise<MockCatalogSkill[]> {
-  return useMockStore.getState().catalogSkills;
+  return IS_MOCK_MODE ? useMockStore.getState().catalogSkills : [];
 }
 
 export async function createCatalogSkillApi(params: {
@@ -199,14 +296,11 @@ export async function createCatalogSkillApi(params: {
   actor: string;
 }): Promise<void> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.post("/admin/skills", {
-        name: params.name,
-        category: params.category,
-      });
-    } catch {
-      // Fallback ke store lokal
-    }
+    await apiClient.post("/admin/skills", {
+      name: params.name,
+      category: params.category,
+    });
+    return;
   }
   useMockStore
     .getState()
@@ -221,14 +315,11 @@ export async function updateCatalogSkillApi(params: {
   actor: string;
 }): Promise<void> {
   if (!IS_MOCK_MODE) {
-    try {
-      await apiClient.patch(`/admin/skills/${encodeURIComponent(params.skillId)}`, {
-        name: params.name,
-        category: params.category,
-      });
-    } catch {
-      // Fallback ke store lokal
-    }
+    await apiClient.patch(`/admin/skills/${encodeURIComponent(params.skillId)}`, {
+      name: params.name,
+      category: params.category,
+    });
+    return;
   }
   useMockStore.getState().updateCatalogSkill(
     params.skillId,

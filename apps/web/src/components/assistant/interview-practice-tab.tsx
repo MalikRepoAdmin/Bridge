@@ -30,16 +30,16 @@ import {
   type InterviewQuestionItem,
 } from "@/lib/api/assistant-api";
 import { ApiError } from "@/lib/api/client";
-import { useMockStore } from "@/mocks/mockStore";
+import { useJobsDiscovery } from "@/features/jobs/use-jobs-discovery";
 
 interface InterviewPracticeTabProps {
   isQuotaExhausted: boolean;
 }
 
 export function InterviewPracticeTab({ isQuotaExhausted }: InterviewPracticeTabProps) {
-  const jobs = useMockStore((s) => s.jobs);
+  const { jobs } = useJobsDiscovery();
 
-  const [selectedJobId, setSelectedJobId] = useState<string>(jobs[0]?.id ?? "job_ggl_101");
+  const [selectedJobId, setSelectedJobId] = useState<string>(jobs[0]?.id ?? "");
   const [category, setCategory] = useState<InterviewQuestionCategory>("Campuran");
 
   // Stateless (FR-AST-07): hanya hidup di memori lokal komponen
@@ -119,24 +119,30 @@ export function InterviewPracticeTab({ isQuotaExhausted }: InterviewPracticeTabP
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="interview-job-select">Posisi Target</Label>
-          <Select value={selectedJobId} onValueChange={setSelectedJobId}>
-            <SelectTrigger
-              id="interview-job-select"
-              aria-label="Pilih posisi target"
-              className="[&>span]:truncate"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {jobs.map((job) => (
-                  <SelectItem key={job.id} value={job.id}>
-                    {job.title} — {job.company}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          {jobs.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+              Belum ada lowongan tersedia.
+            </p>
+          ) : (
+            <Select value={selectedJobId || jobs[0]?.id || ""} onValueChange={setSelectedJobId}>
+              <SelectTrigger
+                id="interview-job-select"
+                aria-label="Pilih posisi target"
+                className="[&>span]:truncate"
+              >
+                <SelectValue placeholder="Pilih lowongan target" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {jobs.map((job) => (
+                    <SelectItem key={job.id} value={job.id}>
+                      {job.title} — {job.company}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          )}
         </div>
 
         <div className="flex flex-col gap-1.5">

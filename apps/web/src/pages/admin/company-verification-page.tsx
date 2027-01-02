@@ -16,6 +16,7 @@ import {
   decideCompanyVerificationApi,
   fetchCompanyVerificationsApi,
 } from "@/lib/api/admin-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import {
   useMockStore,
   type MockCompanyVerificationItem,
@@ -62,7 +63,7 @@ export function AdminCompanyVerificationPage() {
   });
 
   const verifications = useMemo(
-    () => storeVerifications ?? data ?? [],
+    () => (IS_MOCK_MODE ? storeVerifications : (data ?? [])),
     [storeVerifications, data],
   );
 

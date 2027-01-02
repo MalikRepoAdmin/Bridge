@@ -18,6 +18,7 @@ export async function submitJobApplication(params: {
     const payload: ApplicationCreateRequest = {
       cv_id: params.cvId,
       cover_letter: params.coverLetter,
+      expected_salary: params.expectedSalary,
       confirmed: true,
     };
     await apiClient.post(`/jobs/${encodeURIComponent(params.jobId)}/applications`, payload);

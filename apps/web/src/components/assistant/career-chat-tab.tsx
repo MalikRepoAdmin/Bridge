@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import {
   ArrowUpRight,
@@ -22,6 +22,8 @@ import {
   type CareerChatBulletPoint,
 } from "@/lib/api/assistant-api";
 import { ApiError } from "@/lib/api/client";
+import { fetchMyProfile } from "@/lib/api/seeker-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore } from "@/mocks/mockStore";
 import { useAuthStore } from "@/stores/auth-store";
 
@@ -68,11 +70,29 @@ interface CareerChatTabProps {
 
 export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
   const authUser = useAuthStore((s) => s.user);
-  const candidateName = useMockStore((s) => s.candidate.name);
-  const cvData = useMockStore((s) => s.cvData);
+  const mockCandidateName = useMockStore((s) => s.candidate.name);
+  const mockCvData = useMockStore((s) => s.cvData);
 
-  const displayName = authUser?.name?.trim() || candidateName.trim() || "Anda";
+  const { data: remoteProfile } = useQuery({
+    queryKey: ["me", "profile"],
+    queryFn: fetchMyProfile,
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const displayName = IS_MOCK_MODE
+    ? authUser?.name?.trim() || mockCandidateName.trim() || "Anda"
+    : remoteProfile?.name?.trim() || authUser?.name?.trim() || "Anda";
   const firstName = displayName.split(/\s+/)[0] || "Anda";
+
+  const cvData = IS_MOCK_MODE
+    ? mockCvData
+    : {
+        ...mockCvData,
+        fullName: displayName,
+        headline: remoteProfile?.headline || "Profil Pelamar Bridge",
+        location: remoteProfile?.location || "Indonesia",
+        skills: [],
+      };
 
   // Stateless (FR-AST-07): percakapan hanya hidup di state memori saat ini
   const [messages, setMessages] = useState<ChatMessage[]>([]);

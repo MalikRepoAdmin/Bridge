@@ -31,11 +31,13 @@ import {
   SelectValue,
   Separator,
 } from "@bridge/ui";
+import { useJobsDiscovery } from "@/features/jobs/use-jobs-discovery";
 import {
   analyzeSkillGapApi,
   type SkillGapRow,
   type SkillGapStatus,
 } from "@/lib/api/assistant-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore } from "@/mocks/mockStore";
 
 function GapStatusBadge({ status }: { status: SkillGapStatus }) {
@@ -62,21 +64,31 @@ function GapStatusBadge({ status }: { status: SkillGapStatus }) {
 
 export function SkillGapTab() {
   const queryClient = useQueryClient();
-  const jobs = useMockStore((s) => s.jobs);
+  const { jobs } = useJobsDiscovery();
   const seekerSkillLevels = useMockStore((s) => s.seekerSkillLevels);
   const addSkillToProfile = useMockStore((s) => s.addSkillToProfile);
 
-  const [selectedJobId, setSelectedJobId] = useState<string>(jobs[0]?.id ?? "job_ggl_101");
-  const [activeJobId, setActiveJobId] = useState<string>(jobs[0]?.id ?? "job_ggl_101");
+  const [selectedJobId, setSelectedJobId] = useState<string>(
+    IS_MOCK_MODE ? (jobs[0]?.id ?? "job_ggl_101") : "",
+  );
+  const [activeJobId, setActiveJobId] = useState<string>(
+    IS_MOCK_MODE ? (jobs[0]?.id ?? "job_ggl_101") : "",
+  );
+
+  const effectiveSelectedJobId = selectedJobId || jobs[0]?.id || "";
 
   const { data: result, isFetching } = useQuery({
     queryKey: ["assistant", "skill-gap", activeJobId, seekerSkillLevels],
     queryFn: () => analyzeSkillGapApi(activeJobId),
+    enabled: Boolean(activeJobId),
   });
 
   const handleCompare = () => {
-    setActiveJobId(selectedJobId);
-    void queryClient.invalidateQueries({ queryKey: ["assistant", "skill-gap", selectedJobId] });
+    if (!effectiveSelectedJobId) return;
+    setActiveJobId(effectiveSelectedJobId);
+    void queryClient.invalidateQueries({
+      queryKey: ["assistant", "skill-gap", effectiveSelectedJobId],
+    });
   };
 
   const handleAddSkill = (row: SkillGapRow) => {
@@ -114,31 +126,37 @@ export function SkillGapTab() {
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="skill-gap-job-select">Pilih Lowongan</Label>
-          <Select value={selectedJobId} onValueChange={setSelectedJobId}>
-            <SelectTrigger
-              id="skill-gap-job-select"
-              aria-label="Pilih lowongan target"
-              className="[&>span]:truncate"
-            >
-              <SelectValue placeholder="Pilih lowongan" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {jobs.map((job) => (
-                  <SelectItem key={job.id} value={job.id}>
-                    {job.title} — {job.company}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          {jobs.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+              Belum ada lowongan tersedia.
+            </p>
+          ) : (
+            <Select value={effectiveSelectedJobId} onValueChange={setSelectedJobId}>
+              <SelectTrigger
+                id="skill-gap-job-select"
+                aria-label="Pilih lowongan target"
+                className="[&>span]:truncate"
+              >
+                <SelectValue placeholder="Pilih lowongan" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {jobs.map((job) => (
+                    <SelectItem key={job.id} value={job.id}>
+                      {job.title} — {job.company}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          )}
         </div>
 
         <Button
           type="button"
           variant="default"
           className="w-full"
-          disabled={isFetching}
+          disabled={isFetching || jobs.length === 0 || !effectiveSelectedJobId}
           onClick={handleCompare}
         >
           {isFetching ? "Membandingkan…" : "Bandingkan Skill Gap"}
@@ -190,9 +208,20 @@ export function SkillGapTab() {
             <span className="font-mono text-xs text-muted-foreground">Skala 0 (belum) – 5 (mahir)</span>
           </div>
 
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
+          {!result ? (
+            <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-6 text-center">
+              <p className="text-sm font-semibold text-slate-900">
+                Belum ada hasil perbandingan
+              </p>
+              <p className="mt-1 max-w-sm text-xs text-slate-500">
+                Pilih lowongan dan klik <strong>Bandingkan Skill Gap</strong> untuk melihat
+                kesiapan keterampilan Anda.
+              </p>
+            </div>
+          ) : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
                 data={chartData}
                 layout="vertical"
                 margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
@@ -241,6 +270,7 @@ export function SkillGapTab() {
               </BarChart>
             </ResponsiveContainer>
           </div>
+          )}
         </section>
 
         {/* Kartu 2: Daftar Baris Datar Kesenjangan & Saran Belajar */}

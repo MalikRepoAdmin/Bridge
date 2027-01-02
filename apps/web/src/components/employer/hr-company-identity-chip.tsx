@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { fetchCompanyProfile } from "@/lib/api/employer-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore } from "@/mocks/mockStore";
 
 function getCompanyInitials(name: string): string {
@@ -35,7 +38,14 @@ function MiniGoogleMark() {
  * Menampilkan logo mini + nama perusahaan | dot status verifikasi.
  */
 export function HrCompanyIdentityChip() {
-  const company = useMockStore((s) => s.companyProfile);
+  const mockCompany = useMockStore((s) => s.companyProfile);
+  const { data: remoteCompany } = useQuery({
+    queryKey: ["employer-company-profile"],
+    queryFn: fetchCompanyProfile,
+    enabled: !IS_MOCK_MODE,
+    staleTime: 60_000,
+  });
+  const company = IS_MOCK_MODE ? mockCompany : (remoteCompany ?? { ...mockCompany, name: "Perusahaan", logoDataUrl: null, verificationStatus: "unverified" as const });
   const isVerified = company.verificationStatus === "verified";
   const isGoogle = company.name.trim().toLowerCase() === "google";
 

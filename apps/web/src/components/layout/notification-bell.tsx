@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
 import {
   Badge,
@@ -8,12 +9,50 @@ import {
   Separator,
   cn,
 } from "@bridge/ui";
+import {
+  fetchNotificationsApi,
+  markAllNotificationsReadApi,
+  markNotificationReadApi,
+} from "@/lib/api/notifications-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore } from "@/mocks/mockStore";
 
 export function NotificationBell() {
-  const notifications = useMockStore((s) => s.notifications);
-  const markNotificationRead = useMockStore((s) => s.markNotificationRead);
-  const markAllNotificationsRead = useMockStore((s) => s.markAllNotificationsRead);
+  const queryClient = useQueryClient();
+  const mockNotifications = useMockStore((s) => s.notifications);
+  const mockMarkRead = useMockStore((s) => s.markNotificationRead);
+  const mockMarkAllRead = useMockStore((s) => s.markAllNotificationsRead);
+
+  const { data: remoteNotifications } = useQuery({
+    queryKey: ["me", "notifications"],
+    queryFn: fetchNotificationsApi,
+    enabled: !IS_MOCK_MODE,
+    staleTime: 30_000,
+  });
+
+  const markReadMutation = useMutation({
+    mutationFn: markNotificationReadApi,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["me", "notifications"] });
+    },
+  });
+
+  const markAllMutation = useMutation({
+    mutationFn: markAllNotificationsReadApi,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["me", "notifications"] });
+    },
+  });
+
+  const notifications = IS_MOCK_MODE ? mockNotifications : (remoteNotifications ?? []);
+  const markNotificationRead = (id: string) => {
+    if (IS_MOCK_MODE) mockMarkRead(id);
+    else markReadMutation.mutate(id);
+  };
+  const markAllNotificationsRead = () => {
+    if (IS_MOCK_MODE) mockMarkAllRead();
+    else markAllMutation.mutate();
+  };
 
   const unreadCount = notifications.filter((n) => n.readAt === null).length;
 

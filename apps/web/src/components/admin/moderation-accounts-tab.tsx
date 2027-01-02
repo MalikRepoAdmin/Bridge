@@ -35,6 +35,7 @@ import {
   enableUserAccountApi,
   fetchModeratedAccountsApi,
 } from "@/lib/api/admin-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore, type MockModeratedAccount } from "@/mocks/mockStore";
 import { useAuthStore } from "@/stores/auth-store";
 
@@ -70,7 +71,10 @@ export function ModerationAccountsTab() {
     queryFn: fetchModeratedAccountsApi,
   });
 
-  const accounts = useMemo(() => storeAccounts ?? data ?? [], [storeAccounts, data]);
+  const accounts = useMemo(
+    () => (IS_MOCK_MODE ? storeAccounts : (data ?? [])),
+    [storeAccounts, data],
+  );
 
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
