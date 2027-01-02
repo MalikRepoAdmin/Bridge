@@ -102,7 +102,7 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
   // Stateless (FR-AST-07): percakapan hanya hidup di state memori saat ini
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const chatMutation = useMutation({
     mutationFn: careerChatApi,
@@ -142,22 +142,13 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
           timeLabel: nowTimeLabel(),
         },
       ]);
-
-      if (isQuota) {
-        toast.error("Kuota harian Asisten AI habis", {
-          description: "Kuota akan direset otomatis pukul 00:00 WIB.",
-        });
-        return;
-      }
-      toast.error("Gagal mengirim pesan ke Asisten AI", {
-        description: errorMessage,
-      });
     },
   });
 
   useEffect(() => {
-    if (messages.length > 0) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = scrollContainerRef.current;
+    if (el && messages.length > 0) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     }
   }, [messages.length, chatMutation.isPending]);
 
@@ -380,7 +371,10 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
           </motion.div>
         ) : (
           /* Rich Thread Percakapan Aktif */
-          <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-6 py-5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 [&::-webkit-scrollbar-track]:bg-transparent">
+          <div
+            ref={scrollContainerRef}
+            className="relative z-10 min-h-0 flex-1 overflow-y-auto px-6 py-6 scroll-pt-6 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 [&::-webkit-scrollbar-track]:bg-transparent"
+          >
             <div className="flex flex-col gap-5">
               {messages.map((msg) =>
                 msg.role === "user" ? (
@@ -409,21 +403,21 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
                   >
                     <div
                       aria-hidden
-                      className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-600"
+                      className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700"
                     >
-                      <AlertTriangle className="size-3.5" strokeWidth={1.75} />
+                      <AlertTriangle className="size-3.5" strokeWidth={1.5} />
                     </div>
 
                     <div className="flex min-w-0 max-w-[82%] flex-col gap-1.5">
-                      <div className="flex items-center gap-2 text-[11px] text-rose-700">
+                      <div className="flex items-center gap-2 text-[11px] text-red-700">
                         <span className="font-medium">Asisten AI tidak dapat merespons</span>
-                        <span className="font-sans tabular-nums text-rose-500">
+                        <span className="font-sans text-red-600/80 tabular-nums">
                           {msg.timeLabel} WIB
                         </span>
                       </div>
                       <div
                         role="alert"
-                        className="rounded-2xl rounded-tl-sm border border-rose-200/80 bg-rose-50/75 px-4 py-3 text-sm leading-relaxed text-rose-900"
+                        className="rounded-2xl rounded-tl-sm border border-red-200 bg-red-50 px-4 py-3 text-sm leading-relaxed text-red-700"
                       >
                         {msg.content}
                       </div>
@@ -502,7 +496,6 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
                   <span>Asisten AI sedang menyusun jawaban…</span>
                 </div>
               ) : null}
-              <div ref={messagesEndRef} />
             </div>
           </div>
         )}

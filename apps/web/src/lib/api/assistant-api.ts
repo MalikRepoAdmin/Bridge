@@ -647,7 +647,7 @@ export async function careerChatApi(message: string): Promise<CareerChatReply> {
         answer: string;
         disclaimer: string;
         quota?: { remaining?: number };
-      }>("/assistant/chat", { message });
+      }>("/assistant/chat", { message }, { silentErrorToast: true });
       if (typeof res.quota?.remaining === "number") {
         useMockStore.getState().setAssistantQuotaRemaining(res.quota.remaining);
       }

@@ -111,7 +111,7 @@ export function App() {
             <AppRoutes />
           </BrowserRouter>
         </TooltipProvider>
-        <Toaster position="bottom-right" richColors />
+        <Toaster position="top-center" richColors closeButton offset={16} />
       </QueryClientProvider>
     </MotionConfig>
   );
