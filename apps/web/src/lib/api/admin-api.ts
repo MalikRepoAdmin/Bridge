@@ -3,10 +3,8 @@ import type { components } from "@/lib/api/openapi";
 import { IS_MOCK_MODE } from "@/lib/env";
 import {
   useMockStore,
-  type CatalogSkillCategory,
   type MockAdminTrace,
   type MockAgentAuditEntry,
-  type MockCatalogSkill,
   type MockCompanyVerificationItem,
   type MockModeratedAccount,
   type MockModeratedJob,
@@ -17,23 +15,6 @@ type AgentActionList = components["schemas"]["AgentActionList"];
 type AdminUserList = components["schemas"]["AdminUserList"];
 type CompanyList = components["schemas"]["CompanyList"];
 type RiskAssessmentList = components["schemas"]["RiskAssessmentList"];
-type SkillList = components["schemas"]["SkillList"];
-
-const VALID_SKILL_CATEGORIES = new Set<CatalogSkillCategory>([
-  "Backend",
-  "Frontend",
-  "Data & AI",
-  "Cloud & DevOps",
-  "Produk & Desain",
-  "Soft Skill",
-]);
-
-function normalizeSkillCategory(raw?: string | null): CatalogSkillCategory {
-  if (raw && VALID_SKILL_CATEGORIES.has(raw as CatalogSkillCategory)) {
-    return raw as CatalogSkillCategory;
-  }
-  return "Backend";
-}
 
 export interface AdminConsoleData {
   traces: MockAdminTrace[];
@@ -308,56 +289,4 @@ export async function enableUserAccountApi(params: {
     return;
   }
   useMockStore.getState().enableUserAccount(params.userId, params.note, params.actor);
-}
-
-export async function fetchCatalogSkillsApi(): Promise<MockCatalogSkill[]> {
-  if (IS_MOCK_MODE) {
-    return useMockStore.getState().catalogSkills;
-  }
-  const res = await apiClient.get<SkillList>("/skills?limit=100");
-  return (res.data ?? []).map((item) => ({
-    id: item.id,
-    name: item.name,
-    category: normalizeSkillCategory(item.category),
-    active: true,
-    updatedLabel: "Aktif di katalog",
-  }));
-}
-
-export async function createCatalogSkillApi(params: {
-  name: string;
-  category: CatalogSkillCategory;
-  actor: string;
-}): Promise<void> {
-  if (!IS_MOCK_MODE) {
-    await apiClient.post("/admin/skills", {
-      name: params.name,
-      category: params.category,
-    });
-    return;
-  }
-  useMockStore
-    .getState()
-    .createCatalogSkill({ name: params.name, category: params.category }, params.actor);
-}
-
-export async function updateCatalogSkillApi(params: {
-  skillId: string;
-  name: string;
-  category: CatalogSkillCategory;
-  active: boolean;
-  actor: string;
-}): Promise<void> {
-  if (!IS_MOCK_MODE) {
-    await apiClient.patch(`/admin/skills/${encodeURIComponent(params.skillId)}`, {
-      name: params.name,
-      category: params.category,
-    });
-    return;
-  }
-  useMockStore.getState().updateCatalogSkill(
-    params.skillId,
-    { name: params.name, category: params.category, active: params.active },
-    params.actor,
-  );
 }

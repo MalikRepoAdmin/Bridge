@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import {
+  AlertTriangle,
   ArrowUpRight,
   BookOpen,
   Copy,
@@ -33,6 +34,7 @@ interface ChatMessage {
   content: string;
   intro?: string;
   points?: CareerChatBulletPoint[];
+  isError?: boolean;
   timeLabel: string;
 }
 
@@ -118,13 +120,38 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
       ]);
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 429) {
+      const isQuota = err instanceof ApiError && err.status === 429;
+      const isUnavailable =
+        err instanceof ApiError && (err.status === 503 || err.code === "AI_UNAVAILABLE");
+
+      const errorMessage = isQuota
+        ? "Kuota harian Asisten AI Anda telah habis. Kuota akan direset otomatis pukul 00:00 WIB."
+        : isUnavailable
+          ? "Layanan AI sedang tidak tersedia. Silakan coba beberapa saat lagi."
+          : err instanceof ApiError && err.message
+            ? err.message
+            : "Tidak dapat terhubung ke layanan AI. Periksa koneksi Anda lalu coba beberapa saat lagi.";
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg_err_${Date.now()}`,
+          role: "assistant",
+          content: errorMessage,
+          isError: true,
+          timeLabel: nowTimeLabel(),
+        },
+      ]);
+
+      if (isQuota) {
         toast.error("Kuota harian Asisten AI habis", {
           description: "Kuota akan direset otomatis pukul 00:00 WIB.",
         });
         return;
       }
-      toast.error("Gagal mengirim pesan ke Asisten AI");
+      toast.error("Gagal mengirim pesan ke Asisten AI", {
+        description: errorMessage,
+      });
     },
   });
 
@@ -370,6 +397,36 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
                     </div>
                     <div className="rounded-2xl rounded-tr-sm border border-blue-100 bg-[#EFF6FF] px-4 py-2.5 text-sm leading-relaxed whitespace-pre-line text-slate-900">
                       {msg.content}
+                    </div>
+                  </motion.div>
+                ) : msg.isError ? (
+                  <motion.div
+                    key={msg.id}
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    className="flex items-start gap-3"
+                  >
+                    <div
+                      aria-hidden
+                      className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-600"
+                    >
+                      <AlertTriangle className="size-3.5" strokeWidth={1.75} />
+                    </div>
+
+                    <div className="flex min-w-0 max-w-[82%] flex-col gap-1.5">
+                      <div className="flex items-center gap-2 text-[11px] text-rose-700">
+                        <span className="font-medium">Asisten AI tidak dapat merespons</span>
+                        <span className="font-sans tabular-nums text-rose-500">
+                          {msg.timeLabel} WIB
+                        </span>
+                      </div>
+                      <div
+                        role="alert"
+                        className="rounded-2xl rounded-tl-sm border border-rose-200/80 bg-rose-50/75 px-4 py-3 text-sm leading-relaxed text-rose-900"
+                      >
+                        {msg.content}
+                      </div>
                     </div>
                   </motion.div>
                 ) : (

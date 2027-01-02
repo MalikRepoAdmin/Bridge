@@ -628,17 +628,14 @@ export function SeekerCvPage() {
             size="sm"
             className="hidden h-8 text-xs sm:inline-flex"
             onClick={() => {
-              if (!IS_MOCK_MODE) {
-                setManualStartedInLive(true);
+              if (!IS_MOCK_MODE && !manualStartedInLive) {
+                handleStartManualFromScratch("from_profile");
+                return;
               }
               if (!cvData.isManualBlankDraft) {
                 updateCvData({ isManualBlankDraft: true });
-                setActiveTab("profile-data");
-              } else {
-                setActiveTab((prev) =>
-                  prev === "profile-data" ? "needs-evidence" : "profile-data",
-                );
               }
+              setActiveTab("profile-data");
             }}
           >
             Buat CV Manual
