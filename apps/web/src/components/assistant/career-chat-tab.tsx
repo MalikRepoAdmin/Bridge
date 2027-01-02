@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import {
+  AlertTriangle,
   ArrowUpRight,
   BookOpen,
   Copy,
@@ -22,7 +23,7 @@ import {
   type CareerChatBulletPoint,
 } from "@/lib/api/assistant-api";
 import { ApiError } from "@/lib/api/client";
-import { fetchMyProfile } from "@/lib/api/seeker-api";
+import { fetchMyCvs, fetchMyProfile } from "@/lib/api/seeker-api";
 import { IS_MOCK_MODE } from "@/lib/env";
 import { useMockStore } from "@/mocks/mockStore";
 import { useAuthStore } from "@/stores/auth-store";
@@ -33,7 +34,7 @@ interface ChatMessage {
   content: string;
   intro?: string;
   points?: CareerChatBulletPoint[];
-  followUps?: string[];
+  isError?: boolean;
   timeLabel: string;
 }
 
@@ -79,6 +80,12 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
     enabled: !IS_MOCK_MODE,
   });
 
+  const { data: remoteCvs } = useQuery({
+    queryKey: ["me", "cvs"],
+    queryFn: fetchMyCvs,
+    enabled: !IS_MOCK_MODE,
+  });
+
   const displayName = IS_MOCK_MODE
     ? authUser?.name?.trim() || mockCandidateName.trim() || "Anda"
     : remoteProfile?.name?.trim() || authUser?.name?.trim() || "Anda";
@@ -87,17 +94,15 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
   const cvData = IS_MOCK_MODE
     ? mockCvData
     : {
-        ...mockCvData,
-        fullName: displayName,
+        fileName: remoteCvs?.[0]?.fileName ?? "Belum ada CV",
         headline: remoteProfile?.headline || "Profil Pelamar Bridge",
-        location: remoteProfile?.location || "Indonesia",
-        skills: [],
+        skills: [] as string[],
       };
 
   // Stateless (FR-AST-07): percakapan hanya hidup di state memori saat ini
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const chatMutation = useMutation({
     mutationFn: careerChatApi,
@@ -110,25 +115,40 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
           content: reply.answer,
           intro: reply.intro,
           points: reply.points,
-          followUps: reply.followUps,
           timeLabel: nowTimeLabel(),
         },
       ]);
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 429) {
-        toast.error("Kuota harian Asisten AI habis", {
-          description: "Kuota akan direset otomatis pukul 00:00 WIB.",
-        });
-        return;
-      }
-      toast.error("Gagal mengirim pesan ke Asisten AI");
+      const isQuota = err instanceof ApiError && err.status === 429;
+      const isUnavailable =
+        err instanceof ApiError && (err.status === 503 || err.code === "AI_UNAVAILABLE");
+
+      const errorMessage = isQuota
+        ? "Kuota harian Asisten AI Anda telah habis. Kuota akan direset otomatis pukul 00:00 WIB."
+        : isUnavailable
+          ? "Layanan AI sedang tidak tersedia. Silakan coba beberapa saat lagi."
+          : err instanceof ApiError && err.message
+            ? err.message
+            : "Tidak dapat terhubung ke layanan AI. Periksa koneksi Anda lalu coba beberapa saat lagi.";
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg_err_${Date.now()}`,
+          role: "assistant",
+          content: errorMessage,
+          isError: true,
+          timeLabel: nowTimeLabel(),
+        },
+      ]);
     },
   });
 
   useEffect(() => {
-    if (messages.length > 0) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = scrollContainerRef.current;
+    if (el && messages.length > 0) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     }
   }, [messages.length, chatMutation.isPending]);
 
@@ -175,15 +195,6 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
 
   const visibleSkills = cvData.skills.slice(0, 6);
   const extraSkillsCount = Math.max(0, cvData.skills.length - visibleSkills.length);
-
-  // Cari index balasan AI terakhir untuk menampilkan chip pertanyaan lanjutan
-  let lastAssistantIndex = -1;
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    if (messages[i].role === "assistant") {
-      lastAssistantIndex = i;
-      break;
-    }
-  }
 
   return (
     <div className="grid h-full min-h-0 flex-1 grid-cols-1 gap-5 lg:grid-cols-12">
@@ -360,9 +371,12 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
           </motion.div>
         ) : (
           /* Rich Thread Percakapan Aktif */
-          <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-6 py-5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 [&::-webkit-scrollbar-track]:bg-transparent">
+          <div
+            ref={scrollContainerRef}
+            className="relative z-10 min-h-0 flex-1 overflow-y-auto px-6 py-6 scroll-pt-6 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 [&::-webkit-scrollbar-track]:bg-transparent"
+          >
             <div className="flex flex-col gap-5">
-              {messages.map((msg, idx) =>
+              {messages.map((msg) =>
                 msg.role === "user" ? (
                   <motion.div
                     key={msg.id}
@@ -377,6 +391,36 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
                     </div>
                     <div className="rounded-2xl rounded-tr-sm border border-blue-100 bg-[#EFF6FF] px-4 py-2.5 text-sm leading-relaxed whitespace-pre-line text-slate-900">
                       {msg.content}
+                    </div>
+                  </motion.div>
+                ) : msg.isError ? (
+                  <motion.div
+                    key={msg.id}
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    className="flex items-start gap-3"
+                  >
+                    <div
+                      aria-hidden
+                      className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700"
+                    >
+                      <AlertTriangle className="size-3.5" strokeWidth={1.5} />
+                    </div>
+
+                    <div className="flex min-w-0 max-w-[82%] flex-col gap-1.5">
+                      <div className="flex items-center gap-2 text-[11px] text-red-700">
+                        <span className="font-medium">Asisten AI tidak dapat merespons</span>
+                        <span className="font-sans text-red-600/80 tabular-nums">
+                          {msg.timeLabel} WIB
+                        </span>
+                      </div>
+                      <div
+                        role="alert"
+                        className="rounded-2xl rounded-tl-sm border border-red-200 bg-red-50 px-4 py-3 text-sm leading-relaxed text-red-700"
+                      >
+                        {msg.content}
+                      </div>
                     </div>
                   </motion.div>
                 ) : (
@@ -436,23 +480,6 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
                           {msg.timeLabel} WIB
                         </span>
                       </div>
-
-                      {/* Chip Pertanyaan Lanjutan (khusus balasan AI terakhir) */}
-                      {idx === lastAssistantIndex && msg.followUps && msg.followUps.length > 0 ? (
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          {msg.followUps.map((followUp) => (
-                            <button
-                              key={followUp}
-                              type="button"
-                              disabled={isQuotaExhausted || chatMutation.isPending}
-                              onClick={() => handleSend(followUp)}
-                              className="rounded-full border border-slate-200/80 bg-white/90 px-3 py-1 text-left text-xs text-slate-700 transition-colors hover:border-blue-300 hover:text-[#1D4ED8] disabled:pointer-events-none disabled:opacity-50"
-                            >
-                              {followUp}
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
                     </div>
                   </motion.div>
                 ),
@@ -469,7 +496,6 @@ export function CareerChatTab({ isQuotaExhausted }: CareerChatTabProps) {
                   <span>Asisten AI sedang menyusun jawaban…</span>
                 </div>
               ) : null}
-              <div ref={messagesEndRef} />
             </div>
           </div>
         )}

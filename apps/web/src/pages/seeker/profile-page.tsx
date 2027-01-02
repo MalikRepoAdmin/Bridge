@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import {
@@ -48,6 +48,7 @@ import {
   exportMyPersonalData,
   fetchMyCvs,
   fetchMyProfile,
+  fetchMyProfileCompleteness,
   updateMyProfile,
 } from "@/lib/api/seeker-api";
 import { IS_MOCK_MODE } from "@/lib/env";
@@ -66,16 +67,24 @@ type ProfileFormValues = z.infer<typeof profileSchema>;
 
 export function SeekerProfilePage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const authUser = useAuthStore((s) => s.user);
   const clearSession = useAuthStore((s) => s.clearSession);
 
   const candidate = useMockStore((s) => s.candidate);
   const mockCvDocuments = useMockStore((s) => s.cvDocuments);
-  const applications = useMockStore((s) => s.applications);
+  const mockApplications = useMockStore((s) => s.applications);
   const mockIsDiscoverable = useMockStore((s) => s.isDiscoverable);
 
   const { data: remoteProfile } = useQuery({
     queryKey: ["me", "profile"],
     queryFn: fetchMyProfile,
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const { data: remoteCompleteness } = useQuery({
+    queryKey: ["me", "profile", "completeness"],
+    queryFn: fetchMyProfileCompleteness,
     enabled: !IS_MOCK_MODE,
   });
 
@@ -89,6 +98,20 @@ export function SeekerProfilePage() {
   const isDiscoverable = IS_MOCK_MODE
     ? mockIsDiscoverable
     : (remoteProfile?.isSearchable ?? false);
+
+  const consentDateLabel = IS_MOCK_MODE
+    ? candidate.consentRecordedAt
+    : authUser?.consentAt
+      ? (() => {
+          const parsed = new Date(authUser.consentAt);
+          if (Number.isNaN(parsed.getTime())) return "—";
+          return parsed.toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          });
+        })()
+      : "—";
 
   const [cvToDeleteId, setCvToDeleteId] = useState<string | null>(null);
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
@@ -125,6 +148,9 @@ export function SeekerProfilePage() {
 
   const watchedValues = useWatch({ control });
   const completenessPct = useMemo(() => {
+    if (!IS_MOCK_MODE) {
+      return remoteCompleteness?.percentage ?? 0;
+    }
     const checks = [
       Boolean(watchedValues.name?.trim()),
       Boolean(watchedValues.location?.trim()),
@@ -134,15 +160,18 @@ export function SeekerProfilePage() {
       cvDocuments.length > 0,
     ];
     const filled = checks.filter(Boolean).length;
-    // Skala realistis (85% saat seluruh bidang dasar + CV aktif terisi)
     return Math.min(100, Math.round((filled / 7) * 100));
-  }, [watchedValues, cvDocuments.length]);
+  }, [remoteCompleteness?.percentage, watchedValues, cvDocuments.length]);
 
   const saveProfileMutation = useMutation({
     mutationFn: updateMyProfile,
     onSuccess: () => {
+      if (!IS_MOCK_MODE) {
+        void queryClient.invalidateQueries({ queryKey: ["me", "profile"] });
+        void queryClient.invalidateQueries({ queryKey: ["me", "profile", "completeness"] });
+      }
       toast.success("Perubahan profil berhasil disimpan", {
-        description: "Data profil dan pratinjau CV telah disinkronkan.",
+        description: "Data profil dan kelengkapan profil telah diperbarui.",
       });
     },
     onError: () => {
@@ -153,12 +182,22 @@ export function SeekerProfilePage() {
   const visibilityMutation = useMutation({
     mutationFn: updateProfileVisibility,
     onSuccess: (_data, checked) => {
+      if (!IS_MOCK_MODE) {
+        queryClient.setQueryData(
+          ["me", "profile"],
+          (prev: Awaited<ReturnType<typeof fetchMyProfile>> | undefined) =>
+            prev ? { ...prev, isSearchable: checked } : prev,
+        );
+        void queryClient.invalidateQueries({ queryKey: ["me", "profile"] });
+      }
       toast.success(
-        checked ? "Profil aktif di pencarian HR" : "Profil disembunyikan dari pencarian HR",
+        checked
+          ? "Profil Anda kini dapat dicari HR"
+          : "Profil Anda kini tidak dapat dicari HR",
       );
     },
     onError: () => {
-      toast.error("Gagal memperbarui pengaturan visibilitas");
+      toast.error("Gagal memperbarui pengaturan visibilitas profil");
     },
   });
 
@@ -166,7 +205,11 @@ export function SeekerProfilePage() {
     mutationFn: deleteMyCv,
     onSuccess: () => {
       setCvToDeleteId(null);
-      toast.success("Berkas CV draft dihapus");
+      if (!IS_MOCK_MODE) {
+        void queryClient.invalidateQueries({ queryKey: ["me", "cvs"] });
+        void queryClient.invalidateQueries({ queryKey: ["me", "profile", "completeness"] });
+      }
+      toast.success("Berkas CV dihapus");
     },
     onError: () => {
       toast.error("Gagal menghapus berkas CV");
@@ -232,7 +275,9 @@ export function SeekerProfilePage() {
     });
   }
 
-  const activeCvUsageCount = applications.filter((a) => a.cvId === "cv_deco_01").length;
+  const activeCvUsageCount = IS_MOCK_MODE
+    ? mockApplications.filter((a) => a.cvId === "cv_deco_01").length
+    : 0;
   const targetCvDoc = cvDocuments.find((d) => d.id === cvToDeleteId) ?? null;
 
   return (
@@ -522,7 +567,7 @@ export function SeekerProfilePage() {
                   <div>
                     <Badge variant="success" size="sm">
                       <ShieldCheck strokeWidth={1.5} /> Persetujuan pemrosesan data tercatat:{" "}
-                      {candidate.consentRecordedAt}
+                      {consentDateLabel}
                     </Badge>
                   </div>
                   <p className="text-xs text-slate-600">

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
+import { useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@bridge/ui";
@@ -26,6 +27,7 @@ import { SeekerAssistantPage } from "@/pages/seeker/assistant-page";
 import { SeekerCvPage } from "@/pages/seeker/cv-page";
 import { SeekerProfilePage } from "@/pages/seeker/profile-page";
 import { SeekerJobsPage } from "@/pages/seeker-jobs-page";
+import { useAuthStore } from "@/stores/auth-store";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } },
@@ -95,6 +97,12 @@ function AppRoutes() {
 }
 
 export function App() {
+  const hydrateSession = useAuthStore((s) => s.hydrateSession);
+
+  useEffect(() => {
+    void hydrateSession();
+  }, [hydrateSession]);
+
   return (
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
@@ -103,7 +111,7 @@ export function App() {
             <AppRoutes />
           </BrowserRouter>
         </TooltipProvider>
-        <Toaster position="bottom-right" richColors />
+        <Toaster position="top-center" richColors closeButton offset={16} />
       </QueryClientProvider>
     </MotionConfig>
   );

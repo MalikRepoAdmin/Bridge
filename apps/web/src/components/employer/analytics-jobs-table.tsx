@@ -12,7 +12,7 @@ import {
   CheckCircle2,
   FileEdit,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Badge,
@@ -66,14 +66,16 @@ export function AnalyticsJobsTable({ rows }: AnalyticsJobsTableProps) {
   const [sortBy, setSortBy] = useState<SortColumn>("applicantsCount");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
 
-  const toggleSort = (col: SortColumn) => {
-    if (sortBy === col) {
-      setSortDir((prev) => (prev === "desc" ? "asc" : "desc"));
-    } else {
-      setSortBy(col);
+  const toggleSort = useCallback((col: SortColumn) => {
+    setSortBy((current) => {
+      if (current === col) {
+        setSortDir((prev) => (prev === "desc" ? "asc" : "desc"));
+        return current;
+      }
       setSortDir("desc");
-    }
-  };
+      return col;
+    });
+  }, []);
 
   const sortedRows = useMemo(() => {
     return [...rows].sort((a, b) => {
@@ -209,7 +211,7 @@ export function AnalyticsJobsTable({ rows }: AnalyticsJobsTableProps) {
           ),
         }),
       ]),
-    [sortBy, sortDir],
+    [sortBy, sortDir, toggleSort],
   );
 
   const table = useTable({

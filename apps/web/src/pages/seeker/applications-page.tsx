@@ -112,7 +112,6 @@ function formatRupiah(amount: number): string {
 
 export function SeekerApplicationsPage() {
   const mockApps = useMockStore((s) => s.applications);
-  const cvClaims = useMockStore((s) => s.cvClaims);
 
   const { data: remoteApps } = useQuery({
     queryKey: ["seeker-applications"],
@@ -123,10 +122,6 @@ export function SeekerApplicationsPage() {
   const applications = useMemo(
     () => (IS_MOCK_MODE ? mockApps : (remoteApps ?? [])),
     [mockApps, remoteApps],
-  );
-  const unverifiedClaims = useMemo(
-    () => cvClaims.filter((c) => c.status === "UNVERIFIED_CLAIM"),
-    [cvClaims],
   );
 
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
@@ -277,7 +272,7 @@ export function SeekerApplicationsPage() {
                           <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             <StageBadge stage={app.status} size="sm" />
                             <span className="font-sans text-xs font-medium text-slate-600 tabular-nums">
-                              Skor {app.fitScore}/100
+                              {app.fitScore !== null ? `Skor ${app.fitScore}/100` : "Belum dinilai"}
                             </span>
                             <span className="font-sans text-xs text-slate-500 tabular-nums">
                               • {app.appliedDateLabel}
@@ -289,11 +284,6 @@ export function SeekerApplicationsPage() {
                   })}
                 </div>
               )}
-
-              <p className="mt-2 border-t border-slate-100 px-2 pt-3 text-xs leading-relaxed text-slate-500">
-                Tips: 1 lowongan berisiko tinggi (CV Karya Digital) berhasil Anda hindari sebelum
-                melamar.
-              </p>
             </section>
 
             {/* KOLOM KANAN — 1 Kartu Putih Tunggal Detail & Riwayat Lamaran */}
@@ -330,12 +320,18 @@ export function SeekerApplicationsPage() {
 
                       <div className="flex flex-col items-end gap-1.5">
                         <StageBadge stage={selectedApp.status} detailed />
-                        <div className="flex items-baseline gap-0.5 font-sans tabular-nums">
-                          <span className="text-xl font-bold text-slate-900">
-                            {selectedApp.fitScore}
+                        {selectedApp.fitScore !== null ? (
+                          <div className="flex items-baseline gap-0.5 font-sans tabular-nums">
+                            <span className="text-xl font-bold text-slate-900">
+                              {selectedApp.fitScore}
+                            </span>
+                            <span className="text-xs text-slate-500">/100</span>
+                          </div>
+                        ) : (
+                          <span className="text-xs font-medium text-slate-500">
+                            Belum dinilai
                           </span>
-                          <span className="text-xs text-slate-500">/100</span>
-                        </div>
+                        )}
                       </div>
                     </div>
 
@@ -445,15 +441,19 @@ export function SeekerApplicationsPage() {
                           Saran Tindak Lanjut
                         </h4>
                         <p className="text-xs leading-relaxed text-slate-600">
-                          {unverifiedClaims.length > 0
-                            ? "1 klaim proyek masih menunggu konfirmasi dari Mas Bangkit. Anda dapat memantau status bukti sebelum jadwal wawancara."
-                            : "Seluruh klaim proyek pada CV Anda telah terverifikasi. Profil Anda siap untuk tahap wawancara teknis."}
+                          {selectedApp.status === "interview"
+                            ? "Persiapkan latihan wawancara menggunakan Asisten Karier AI dan pastikan bukti klaim pada CV Anda sudah lengkap."
+                            : selectedApp.status === "accepted"
+                              ? "Selamat! Pastikan Anda meninjau detail penawaran kerja dan konfirmasi jadwal onboarding bersama HR."
+                              : selectedApp.status === "rejected"
+                                ? "Anda dapat meninjau saran peningkatan CV di Asisten Karier AI untuk mempersiapkan lamaran berikutnya."
+                                : "Pantau pembaruan status seleksi secara berkala dan lengkapi tautan bukti di CV & Claim Guard bila diperlukan."}
                         </p>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3">
                         <Button asChild variant="secondary" size="sm" className="h-8 text-xs">
-                          <Link to="/seeker/cv">Lihat Status Permintaan Bukti</Link>
+                          <Link to="/seeker/cv">Tinjau CV &amp; Claim Guard</Link>
                         </Button>
                         <button
                           type="button"

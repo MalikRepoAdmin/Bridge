@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   AlertTriangle,
@@ -34,6 +34,8 @@ import { HrCompanyIdentityChip } from "@/components/employer/hr-company-identity
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
 import {
   fetchCompanyProfile,
+  fetchMyJobsApi,
+  fetchRecruitmentAnalyticsApi,
   submitCompanyVerificationApi,
   updateCompanyProfileApi,
   uploadCompanyLogoApi,
@@ -98,8 +100,30 @@ function GoogleLogoSvg() {
   );
 }
 
+function getCompanyInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "PR";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+const EMPTY_LIVE_COMPANY = {
+  id: "",
+  name: "",
+  domain: "",
+  industry: "",
+  location: "",
+  description: "",
+  logoDataUrl: null as string | null,
+  verificationStatus: "unverified" as const,
+  verifiedAtLabel: "",
+  activeJobsCount: 0,
+  totalApplicantsCount: 0,
+};
+
 export function EmployerCompanyProfilePage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const clearSession = useAuthStore((s) => s.clearSession);
   const mockCompany = useMockStore((s) => s.companyProfile);
   const updateCompanyProfile = useMockStore((s) => s.updateCompanyProfile);
@@ -111,7 +135,31 @@ export function EmployerCompanyProfilePage() {
     enabled: !IS_MOCK_MODE,
   });
 
-  const company = IS_MOCK_MODE ? mockCompany : (remoteCompany ?? mockCompany);
+  const { data: liveJobs } = useQuery({
+    queryKey: ["employer-jobs"],
+    queryFn: fetchMyJobsApi,
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const { data: liveAnalytics } = useQuery({
+    queryKey: ["employer", "analytics", "recruitment", "all", "all"],
+    queryFn: () => fetchRecruitmentAnalyticsApi({ range: "all", status: "all" }),
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const company = IS_MOCK_MODE
+    ? mockCompany
+    : (remoteCompany ?? EMPTY_LIVE_COMPANY);
+
+  const activeJobsCount = IS_MOCK_MODE
+    ? company.activeJobsCount
+    : (liveJobs?.filter((j) => j.status === "open").length ??
+        liveAnalytics?.jobsByStatus.open ??
+        0);
+
+  const totalApplicantsCount = IS_MOCK_MODE
+    ? company.totalApplicantsCount
+    : (liveAnalytics?.totalApplicants ?? 0);
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
@@ -121,6 +169,7 @@ export function EmployerCompanyProfilePage() {
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors },
   } = useForm<CompanyFormValues>({
     resolver: zodResolver(companySchema),
@@ -131,6 +180,17 @@ export function EmployerCompanyProfilePage() {
       description: company.description,
     },
   });
+
+  useEffect(() => {
+    if (!IS_MOCK_MODE && remoteCompany) {
+      reset({
+        name: remoteCompany.name,
+        industry: remoteCompany.industry,
+        location: remoteCompany.location,
+        description: remoteCompany.description,
+      });
+    }
+  }, [remoteCompany, reset]);
 
   const verificationForm = useForm<VerificationFormValues>({
     resolver: zodResolver(verificationSchema),
@@ -144,6 +204,9 @@ export function EmployerCompanyProfilePage() {
   const saveCompanyMutation = useMutation({
     mutationFn: updateCompanyProfileApi,
     onSuccess: () => {
+      if (!IS_MOCK_MODE) {
+        void queryClient.invalidateQueries({ queryKey: ["employer-company-profile"] });
+      }
       toast.success("Profil perusahaan berhasil disimpan", {
         description: "Perubahan organisasi langsung tampil pada halaman lowongan dan evaluasi.",
       });
@@ -156,6 +219,9 @@ export function EmployerCompanyProfilePage() {
   const submitVerificationMutation = useMutation({
     mutationFn: submitCompanyVerificationApi,
     onSuccess: () => {
+      if (!IS_MOCK_MODE) {
+        void queryClient.invalidateQueries({ queryKey: ["employer-company-profile"] });
+      }
       setVerifyDialogOpen(false);
       verificationForm.reset({ domain: company.domain, nib: "", note: "" });
       toast.success("Pengajuan verifikasi perusahaan dikirim", {
@@ -214,10 +280,8 @@ export function EmployerCompanyProfilePage() {
     }
     if (!IS_MOCK_MODE) {
       try {
-        const uploadedUrl = await uploadCompanyLogoApi(file);
-        if (uploadedUrl) {
-          updateCompanyProfile({ logoDataUrl: uploadedUrl });
-        }
+        await uploadCompanyLogoApi(file);
+        void queryClient.invalidateQueries({ queryKey: ["employer-company-profile"] });
         toast.success("Logo perusahaan berhasil diunggah");
       } catch {
         toast.error("Gagal mengunggah logo perusahaan");
@@ -277,19 +341,23 @@ export function EmployerCompanyProfilePage() {
                   {company.logoDataUrl ? (
                     <img
                       src={company.logoDataUrl}
-                      alt={`Logo ${company.name}`}
+                      alt={`Logo ${company.name || "Perusahaan"}`}
                       className="size-full object-cover"
                     />
-                  ) : (
+                  ) : IS_MOCK_MODE && company.name.trim().toLowerCase() === "google" ? (
                     <GoogleLogoSvg />
+                  ) : (
+                    <span className="font-sans text-sm font-bold text-slate-700">
+                      {getCompanyInitials(company.name)}
+                    </span>
                   )}
                 </div>
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="truncate text-base font-semibold text-foreground">
-                    {company.name}
+                    {company.name || "Profil Perusahaan"}
                   </span>
                   <span className="truncate text-xs text-text-secondary">
-                    {company.domain} •{" "}
+                    {company.domain ? `${company.domain} • ` : ""}
                     {isVerified
                       ? "Identitas organisasi terverifikasi"
                       : isPending
@@ -502,13 +570,13 @@ export function EmployerCompanyProfilePage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-0.5">
                 <span className="font-sans text-2xl font-bold text-slate-900 tabular-nums">
-                  {company.activeJobsCount}
+                  {activeJobsCount}
                 </span>
                 <span className="text-xs text-text-secondary">Lowongan Aktif</span>
               </div>
               <div className="flex flex-col gap-0.5 border-l border-border pl-4">
                 <span className="font-sans text-2xl font-bold text-slate-900 tabular-nums">
-                  {company.totalApplicantsCount}
+                  {totalApplicantsCount}
                 </span>
                 <span className="text-xs text-text-secondary">Total Pelamar</span>
               </div>
@@ -570,7 +638,7 @@ export function EmployerCompanyProfilePage() {
               <Label htmlFor="ver-domain">Domain Resmi Perusahaan</Label>
               <Input
                 id="ver-domain"
-                placeholder="google.com"
+                placeholder="perusahaan.co.id"
                 className="font-mono text-sm"
                 aria-invalid={Boolean(verificationForm.formState.errors.domain)}
                 {...verificationForm.register("domain")}

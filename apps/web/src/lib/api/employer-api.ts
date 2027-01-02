@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api/client";
+import { isValidUuid } from "@/lib/api/cv-api";
 import type { components } from "@/lib/api/openapi";
 import { IS_MOCK_MODE } from "@/lib/env";
 import {
@@ -12,10 +13,83 @@ import {
 type Company = components["schemas"]["Company"];
 type CompanyInput = components["schemas"]["CompanyInput"];
 type CompanyLogoResponse = components["schemas"]["CompanyLogoResponse"];
+type Job = components["schemas"]["Job"];
 type JobInput = components["schemas"]["JobInput"];
+type JobList = components["schemas"]["JobList"];
+type SkillList = components["schemas"]["SkillList"];
 type CandidateRankList = components["schemas"]["CandidateRankList"];
+type CandidateDetail = components["schemas"]["CandidateDetail"];
+type CompareResponse = components["schemas"]["CompareResponse"];
 type RecruitmentAnalytics = components["schemas"]["RecruitmentAnalytics"];
 type MarketSkillsAnalytics = components["schemas"]["MarketSkillsAnalytics"];
+
+export interface EmployerJobOption {
+  id: string;
+  title: string;
+  status: "draft" | "open" | "closed";
+  location: string;
+  jobType: string;
+}
+
+export interface CatalogSkillItem {
+  id: string;
+  name: string;
+  category: string | null;
+}
+
+function formatJobTypeLabel(jobType?: string | null): string {
+  switch (jobType) {
+    case "full_time":
+      return "Full-time";
+    case "internship":
+      return "Internship";
+    case "contract":
+      return "Kontrak";
+    case "part_time":
+      return "Part-time";
+    case "freelance":
+      return "Freelance";
+    default:
+      return "Full-time";
+  }
+}
+
+export async function fetchMyJobsApi(): Promise<EmployerJobOption[]> {
+  if (IS_MOCK_MODE) {
+    return [
+      { id: "job_ggl_101", title: "Software Engineer (Backend)", status: "open", location: "Jakarta", jobType: "full_time" },
+      { id: "job_ggl_102", title: "Cloud Infrastructure Engineer", status: "open", location: "Jakarta", jobType: "full_time" },
+      { id: "job_ggl_103", title: "Data Platform Engineer", status: "open", location: "Remote", jobType: "full_time" },
+    ];
+  }
+  const res = await apiClient.get<JobList>("/jobs?limit=100");
+  return (res.data ?? []).map((job: Job) => ({
+    id: job.id,
+    title: job.title,
+    status: job.status === "open" ? "open" : job.status === "closed" ? "closed" : "draft",
+    location: job.location ?? (job.is_remote ? "Remote" : "Indonesia"),
+    jobType: job.job_type ?? "full_time",
+  }));
+}
+
+export async function fetchSkillCatalogApi(query?: string): Promise<CatalogSkillItem[]> {
+  if (IS_MOCK_MODE) {
+    return useMockStore.getState().catalogSkills.map((s) => ({
+      id: s.id,
+      name: s.name,
+      category: s.category ?? null,
+    }));
+  }
+  const qs = query?.trim()
+    ? `?q=${encodeURIComponent(query.trim())}&limit=100`
+    : "?limit=100";
+  const res = await apiClient.get<SkillList>(`/skills${qs}`);
+  return (res.data ?? []).map((item) => ({
+    id: item.id,
+    name: item.name,
+    category: item.category ?? null,
+  }));
+}
 
 function parseSalaryNum(raw: string): number | null {
   const digits = raw.replace(/[^\d]/g, "");
@@ -25,10 +99,12 @@ function parseSalaryNum(raw: string): number | null {
 }
 
 export async function saveJobDraftApi(
-  draft: Omit<MockEmployerJobDraft, "updatedAt">,
-): Promise<void> {
-  useMockStore.getState().saveEmployerJobDraft(draft);
-  if (IS_MOCK_MODE) return;
+  draft: Omit<MockEmployerJobDraft, "updatedAt"> & { existingJobId?: string | null },
+): Promise<{ id: string }> {
+  if (IS_MOCK_MODE) {
+    useMockStore.getState().saveEmployerJobDraft(draft);
+    return { id: draft.id };
+  }
 
   const payload: JobInput = {
     title: draft.title,
@@ -40,25 +116,28 @@ export async function saveJobDraftApi(
     salary_min: parseSalaryNum(draft.salaryMin),
     salary_max: parseSalaryNum(draft.salaryMax),
   };
-  await apiClient.post("/jobs", payload);
-}
 
-export async function publishJobApi(
-  draft: Omit<MockEmployerJobDraft, "updatedAt" | "status">,
-): Promise<void> {
-  if (!IS_MOCK_MODE) {
-    const payload: JobInput = {
-      title: draft.title,
-      responsibilities: draft.responsibilities,
-      qualifications: draft.qualifications,
-      location: draft.isRemote ? draft.location || "Remote (Indonesia)" : draft.location,
-      is_remote: draft.isRemote,
-      job_type: draft.jobType,
-      salary_min: parseSalaryNum(draft.salaryMin),
-      salary_max: parseSalaryNum(draft.salaryMax),
-    };
+  let targetJobId = draft.existingJobId && isValidUuid(draft.existingJobId) ? draft.existingJobId : null;
+  if (targetJobId) {
+    await apiClient.put(`/jobs/${encodeURIComponent(targetJobId)}`, payload);
+  } else {
     const created = await apiClient.post<{ id: string }>("/jobs", payload);
-    await apiClient.put(`/jobs/${encodeURIComponent(created.id)}/criteria`, {
+    targetJobId = created.id;
+  }
+
+  const validSkills = draft.skills.filter((s) => isValidUuid(s.id));
+  if (validSkills.length > 0) {
+    await apiClient.put(`/jobs/${encodeURIComponent(targetJobId)}/skills`, {
+      skills: validSkills.map((s) => ({
+        skill_id: s.id,
+        is_required: s.required,
+        min_level: s.level,
+      })),
+    });
+  }
+
+  if (draft.criteria.some((c) => c.weight > 0)) {
+    await apiClient.put(`/jobs/${encodeURIComponent(targetJobId)}/criteria`, {
       criteria: draft.criteria.map((c) => ({
         description: c.name,
         type: c.type,
@@ -66,9 +145,58 @@ export async function publishJobApi(
         is_mandatory: c.required,
       })),
     });
-    await apiClient.post(`/jobs/${encodeURIComponent(created.id)}/publish`);
   }
-  useMockStore.getState().publishEmployerJob(draft);
+
+  return { id: targetJobId };
+}
+
+export async function publishJobApi(
+  draft: Omit<MockEmployerJobDraft, "updatedAt" | "status"> & { existingJobId?: string | null },
+): Promise<{ id: string }> {
+  if (IS_MOCK_MODE) {
+    useMockStore.getState().publishEmployerJob(draft);
+    return { id: draft.id };
+  }
+
+  const payload: JobInput = {
+    title: draft.title,
+    responsibilities: draft.responsibilities,
+    qualifications: draft.qualifications,
+    location: draft.isRemote ? draft.location || "Remote (Indonesia)" : draft.location,
+    is_remote: draft.isRemote,
+    job_type: draft.jobType,
+    salary_min: parseSalaryNum(draft.salaryMin),
+    salary_max: parseSalaryNum(draft.salaryMax),
+  };
+
+  let targetJobId = draft.existingJobId && isValidUuid(draft.existingJobId) ? draft.existingJobId : null;
+  if (targetJobId) {
+    await apiClient.put(`/jobs/${encodeURIComponent(targetJobId)}`, payload);
+  } else {
+    const created = await apiClient.post<{ id: string }>("/jobs", payload);
+    targetJobId = created.id;
+  }
+
+  const validSkills = draft.skills.filter((s) => isValidUuid(s.id));
+  await apiClient.put(`/jobs/${encodeURIComponent(targetJobId)}/skills`, {
+    skills: validSkills.map((s) => ({
+      skill_id: s.id,
+      is_required: s.required,
+      min_level: s.level,
+    })),
+  });
+
+  await apiClient.put(`/jobs/${encodeURIComponent(targetJobId)}/criteria`, {
+    criteria: draft.criteria.map((c) => ({
+      description: c.name,
+      type: c.type,
+      weight: c.weight,
+      is_mandatory: c.required,
+    })),
+  });
+
+  await apiClient.post(`/jobs/${encodeURIComponent(targetJobId)}/publish`);
+  return { id: targetJobId };
 }
 
 export async function fetchCompanyProfile(): Promise<MockCompanyProfile> {
@@ -76,21 +204,27 @@ export async function fetchCompanyProfile(): Promise<MockCompanyProfile> {
     return useMockStore.getState().companyProfile;
   }
   const data = await apiClient.get<Company>("/company");
-  const fallback = useMockStore.getState().companyProfile;
+  const verificationStatus =
+    data.verification_status === "verified"
+      ? "verified"
+      : data.verification_status === "pending"
+        ? "pending"
+        : "unverified";
   return {
-    ...fallback,
     id: data.id,
-    name: data.name,
-    industry: data.industry ?? fallback.industry,
-    location: data.location ?? fallback.location,
-    description: data.description ?? fallback.description,
+    name: data.name ?? "",
+    domain: "",
+    industry: data.industry ?? "",
+    location: data.location ?? "",
+    description: data.description ?? "",
     logoDataUrl: data.logo_url ?? null,
-    verificationStatus:
-      data.verification_status === "verified"
-        ? "verified"
-        : data.verification_status === "pending"
-          ? "pending"
-          : "unverified",
+    verificationStatus,
+    verifiedAtLabel:
+      verificationStatus === "verified"
+        ? "Perusahaan telah terverifikasi oleh Admin Bridge"
+        : "",
+    activeJobsCount: 0,
+    totalApplicantsCount: 0,
   };
 }
 
@@ -138,9 +272,76 @@ export async function submitCompanyVerificationApi(input: {
   });
 }
 
+function mapCandidateDetailToView(
+  detail: CandidateDetail,
+  fallbackName = "Kandidat Bridge",
+): MockHrCandidateDetail {
+  const profile = (detail.seeker_profile ?? {}) as Record<string, unknown>;
+  const fullName =
+    typeof profile.full_name === "string" && profile.full_name.trim()
+      ? profile.full_name.trim()
+      : fallbackName;
+  const education =
+    typeof profile.education === "string" && profile.education.trim()
+      ? profile.education.trim()
+      : typeof profile.headline === "string" && profile.headline.trim()
+        ? profile.headline.trim()
+        : "Pelamar Bridge";
+  const coverageVal = detail.coverage ?? 0;
+  const coveragePercent = Math.round(coverageVal <= 1 ? coverageVal * 100 : coverageVal);
+
+  const missingInfo = detail.missing_info ?? [];
+  const criteriaScores = (detail.criteria_scores ?? []).map((cs) => ({
+    id: cs.criterion_id,
+    name: cs.description ?? "Kriteria Penilaian",
+    weight: Math.round(cs.weight ?? 0),
+    required: false,
+    score: cs.score !== null && cs.score !== undefined ? Math.round(cs.score) : null,
+    evaluation: cs.reason ?? "Informasi belum tersedia",
+    quote: cs.evidence ?? undefined,
+  }));
+
+  const interviewRecommendations = missingInfo.map((mi) =>
+    mi.description
+      ? `${mi.description}: ${mi.reason}`
+      : mi.reason || `Konfirmasi informasi yang belum tersedia pada kriteria ${mi.criterion_id}.`,
+  );
+
+  return {
+    id: detail.seeker_id,
+    applicationId: detail.seeker_id,
+    name: fullName,
+    education,
+    cvFileName: "Dokumen CV",
+    appliedDateLabel: detail.computed_at
+      ? new Date(detail.computed_at).toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+      : "Baru saja",
+    fitScore: Math.round(detail.total_score ?? 0),
+    coveragePercent,
+    missingInfoCount: missingInfo.length,
+    mandatoryStatus: detail.mandatory_status === "not_met" ? "not_met" : "all_met",
+    stage: "submitted",
+    defaultHrNote: detail.summary ?? "",
+    evaluatedAtLabel: detail.computed_at
+      ? `Dievaluasi • ${new Date(detail.computed_at).toLocaleDateString("id-ID")}`
+      : "Dievaluasi otomatis",
+    coverLetter: detail.summary ?? "",
+    criteriaScores,
+    interviewRecommendations,
+    history: [],
+  };
+}
+
 export async function fetchJobCandidatesApi(jobId: string): Promise<MockHrCandidateDetail[]> {
   if (IS_MOCK_MODE) {
     return useMockStore.getState().hrCandidates;
+  }
+  if (!isValidUuid(jobId)) {
+    return [];
   }
   const res = await apiClient.get<CandidateRankList>(
     `/jobs/${encodeURIComponent(jobId)}/candidates`,
@@ -149,8 +350,8 @@ export async function fetchJobCandidatesApi(jobId: string): Promise<MockHrCandid
     id: item.seeker_id,
     applicationId: item.seeker_id,
     name: item.full_name ?? "Kandidat Bridge",
-    education: "Kandidat Bridge",
-    cvFileName: "CV_Kandidat.pdf",
+    education: "Pelamar Bridge",
+    cvFileName: "Dokumen CV",
     appliedDateLabel: item.computed_at
       ? new Date(item.computed_at).toLocaleDateString("id-ID", {
           day: "2-digit",
@@ -172,6 +373,36 @@ export async function fetchJobCandidatesApi(jobId: string): Promise<MockHrCandid
     interviewRecommendations: item.failure_reason ? [item.failure_reason] : [],
     history: [],
   }));
+}
+
+export async function fetchJobCandidateDetailApi(
+  jobId: string,
+  seekerId: string,
+  fallbackName?: string,
+): Promise<MockHrCandidateDetail | null> {
+  if (IS_MOCK_MODE) {
+    return useMockStore.getState().hrCandidates.find((c) => c.id === seekerId) ?? null;
+  }
+  if (!isValidUuid(jobId) || !isValidUuid(seekerId)) return null;
+  const detail = await apiClient.get<CandidateDetail>(
+    `/jobs/${encodeURIComponent(jobId)}/candidates/${encodeURIComponent(seekerId)}`,
+  );
+  return mapCandidateDetailToView(detail, fallbackName);
+}
+
+export async function compareJobCandidatesApi(
+  jobId: string,
+  seekerIds: string[],
+): Promise<MockHrCandidateDetail[]> {
+  if (IS_MOCK_MODE) {
+    return useMockStore.getState().hrCandidates.filter((c) => seekerIds.includes(c.id));
+  }
+  const validIds = seekerIds.filter(isValidUuid);
+  if (!isValidUuid(jobId) || validIds.length < 2) return [];
+  const res = await apiClient.get<CompareResponse>(
+    `/jobs/${encodeURIComponent(jobId)}/compare?seekers=${encodeURIComponent(validIds.join(","))}`,
+  );
+  return (res.candidates ?? []).map((item) => mapCandidateDetailToView(item));
 }
 
 export async function updateApplicantStatusApi(params: {
@@ -265,7 +496,11 @@ export async function fetchRecruitmentAnalyticsApi(params: {
   status: AnalyticsJobStatusFilter;
 }): Promise<RecruitmentAnalyticsView> {
   if (!IS_MOCK_MODE) {
-    const data = await apiClient.get<RecruitmentAnalytics>("/analytics/recruitment");
+    const [data, companyResult, jobsResult] = await Promise.all([
+      apiClient.get<RecruitmentAnalytics>("/analytics/recruitment"),
+      apiClient.get<Company>("/company").catch(() => null),
+      apiClient.get<JobList>("/jobs?limit=100").catch(() => null),
+    ]);
     const jbs = data.jobs_by_status ?? {};
     const abs = data.applications_by_status ?? {};
     const open = jbs.open ?? 0;
@@ -279,14 +514,44 @@ export async function fetchRecruitmentAnalyticsApi(params: {
     const totalApplicants = submitted + screening + interview + accepted + rejected;
     const totalJobs = open + draft + closed;
 
+    const jobMetaMap = new Map<string, Job>();
+    for (const j of jobsResult?.data ?? []) {
+      jobMetaMap.set(j.id, j);
+    }
+
     const stageMap = data.avg_days_per_stage ?? {};
     const avgDaysPerStage = Object.entries(stageMap).map(([stage, days]) => ({
       stage,
       days: Number(days ?? 0),
     }));
 
+    const mappedRows: RecruitmentAnalyticsJobRow[] = (data.applications_per_job ?? []).map((row) => {
+      const meta = jobMetaMap.get(row.job_id);
+      const rowStatus: "open" | "draft" | "closed" =
+        meta?.status === "closed"
+          ? "closed"
+          : meta?.status === "draft"
+            ? "draft"
+            : "open";
+      return {
+        jobId: row.job_id,
+        title: row.title,
+        location: meta?.location ?? (meta?.is_remote ? "Remote" : "Indonesia"),
+        jobTypeLabel: formatJobTypeLabel(meta?.job_type),
+        status: rowStatus,
+        applicantsCount: row.count,
+        averageScore: null,
+        avgProcessDays: null,
+      };
+    });
+
+    const filteredRows =
+      params.status === "all"
+        ? mappedRows
+        : mappedRows.filter((row) => row.status === params.status);
+
     return {
-      companyName: useMockStore.getState().companyProfile.name,
+      companyName: companyResult?.name?.trim() || "Perusahaan Anda",
       jobsByStatus: { open, draft, closed, total: totalJobs },
       totalApplicants,
       avgApplicantsPerJob:
@@ -315,16 +580,7 @@ export async function fetchRecruitmentAnalyticsApi(params: {
               { stage: "Screening → Wawancara", days: 0 },
               { stage: "Wawancara → Diterima", days: 0 },
             ],
-      jobRows: (data.applications_per_job ?? []).map((row) => ({
-        jobId: row.job_id,
-        title: row.title,
-        location: "Indonesia",
-        jobTypeLabel: "Full-time",
-        status: "open",
-        applicantsCount: row.count,
-        averageScore: null,
-        avgProcessDays: null,
-      })),
+      jobRows: filteredRows,
     };
   }
 

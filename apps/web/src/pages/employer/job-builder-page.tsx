@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   Pencil,
   Plus,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
@@ -42,7 +41,13 @@ import {
 import { HrCompanyIdentityChip } from "@/components/employer/hr-company-identity-chip";
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
 import { CurrencyInput } from "@/components/ui/formatted-inputs";
-import { publishJobApi, saveJobDraftApi } from "@/lib/api/employer-api";
+import { ApiError } from "@/lib/api/client";
+import {
+  fetchCompanyProfile,
+  fetchSkillCatalogApi,
+  publishJobApi,
+  saveJobDraftApi,
+} from "@/lib/api/employer-api";
 import { IS_MOCK_MODE } from "@/lib/env";
 import { formatCurrencyDigits, parseCurrencyInput } from "@/lib/number-format";
 import {
@@ -90,7 +95,8 @@ const jobFormSchema = z
 type JobFormValues = z.infer<typeof jobFormSchema>;
 
 const skillDialogSchema = z.object({
-  name: z.string().trim().min(2, "Nama keterampilan minimal 2 karakter."),
+  skillId: z.string().trim().optional(),
+  name: z.string().trim().min(2, "Pilih atau masukkan keterampilan minimal 2 karakter."),
   required: z.boolean(),
   level: z.number().int().min(1).max(5),
 });
@@ -106,18 +112,38 @@ const BAR_COLORS = [
   "#64748B",
 ];
 
-const AI_PROPOSAL = {
-  responsibilities:
-    "• Merencanakan, melaksanakan, dan mengevaluasi target kerja harian serta proyek lintas divisi secara terukur.\n• Menyusun laporan progres berkala, menjaga standar kualitas operasional, dan berkolaborasi aktif dengan tim terkait.",
-  qualifications:
-    "• Pendidikan minimal D3/S1 dari bidang relevan atau pengalaman kerja setara pada posisi serupa.\n• Menguasai keterampilan utama posisi, teliti dalam analisis data/laporan, serta komunikatif dalam kerja tim.",
-  weights: [30, 25, 20, 10, 10, 5],
-};
-
 export function EmployerJobBuilderPage() {
-  const company = useMockStore((s) => s.companyProfile);
+  const mockCompany = useMockStore((s) => s.companyProfile);
   const storedDraft = useMockStore((s) => s.employerJobDraft);
 
+  const { data: remoteCompany } = useQuery({
+    queryKey: ["employer-company-profile"],
+    queryFn: fetchCompanyProfile,
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const { data: catalogSkills = [] } = useQuery({
+    queryKey: ["skills-catalog"],
+    queryFn: () => fetchSkillCatalogApi(),
+  });
+
+  const company = IS_MOCK_MODE
+    ? mockCompany
+    : (remoteCompany ?? {
+        id: "",
+        name: "Perusahaan Anda",
+        domain: "",
+        industry: "",
+        location: "",
+        description: "",
+        logoDataUrl: null,
+        verificationStatus: "unverified" as const,
+        verifiedAtLabel: "",
+        activeJobsCount: 0,
+        totalApplicantsCount: 0,
+      });
+
+  const [draftJobId, setDraftJobId] = useState<string | null>(null);
   const [skills, setSkills] = useState<MockJobBuilderSkill[]>(
     IS_MOCK_MODE ? storedDraft.skills : [],
   );
@@ -133,13 +159,11 @@ export function EmployerJobBuilderPage() {
 
   const [skillDialogOpen, setSkillDialogOpen] = useState(false);
   const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
-  const [aiDialogOpen, setAiDialogOpen] = useState(false);
 
   const {
     register,
     control,
     handleSubmit,
-    setValue,
     getValues,
     formState: { errors },
   } = useForm<JobFormValues>({
@@ -159,7 +183,7 @@ export function EmployerJobBuilderPage() {
 
   const skillForm = useForm<SkillDialogValues>({
     resolver: zodResolver(skillDialogSchema),
-    defaultValues: { name: "", required: true, level: 3 },
+    defaultValues: { skillId: "", name: "", required: true, level: 3 },
   });
 
   const watched = useWatch({ control });
@@ -194,7 +218,7 @@ export function EmployerJobBuilderPage() {
     return [
       {
         id: "company",
-        label: `Perusahaan berstatus Terverifikasi (${company.name})`,
+        label: `Perusahaan berstatus Terverifikasi (${company.name || "Perusahaan Anda"})`,
         passed: companyVerified,
       },
       {
@@ -220,32 +244,39 @@ export function EmployerJobBuilderPage() {
 
   const saveDraftMutation = useMutation({
     mutationFn: saveJobDraftApi,
-    onSuccess: () => {
+    onSuccess: (res) => {
+      if (res?.id) setDraftJobId(res.id);
       toast.success("Draft lowongan disimpan", {
         description: "Anda dapat melanjutkan penyuntingan kapan saja sebelum publikasi.",
       });
     },
-    onError: () => {
-      toast.error("Gagal menyimpan draft lowongan");
+    onError: (err) => {
+      toast.error("Gagal menyimpan draft lowongan", {
+        description: err instanceof ApiError ? err.message : undefined,
+      });
     },
   });
 
   const publishMutation = useMutation({
     mutationFn: publishJobApi,
-    onSuccess: () => {
+    onSuccess: (res) => {
+      if (res?.id) setDraftJobId(res.id);
       setJobStatus("open");
       toast.success("Lowongan berhasil dipublikasikan", {
         description: "Lowongan kini berstatus Terbit dan siap menerima lamaran kandidat.",
       });
     },
-    onError: () => {
-      toast.error("Gagal mempublikasikan lowongan");
+    onError: (err) => {
+      toast.error("Gagal mempublikasikan lowongan", {
+        description: err instanceof ApiError ? err.message : undefined,
+      });
     },
   });
 
   function buildPayload(values: JobFormValues) {
     return {
-      id: storedDraft.id,
+      id: draftJobId ?? storedDraft.id,
+      existingJobId: draftJobId,
       title: values.title,
       jobType: values.jobType as JobType,
       location: values.location,
@@ -316,25 +347,50 @@ export function EmployerJobBuilderPage() {
 
   function openAddSkillDialog() {
     setEditingSkillId(null);
-    skillForm.reset({ name: "", required: true, level: 3 });
+    skillForm.reset({ skillId: "", name: "", required: true, level: 3 });
     setSkillDialogOpen(true);
   }
 
   function openEditSkillDialog(skill: MockJobBuilderSkill) {
     setEditingSkillId(skill.id);
-    skillForm.reset({ name: skill.name, required: skill.required, level: skill.level });
+    skillForm.reset({
+      skillId: skill.id,
+      name: skill.name,
+      required: skill.required,
+      level: skill.level,
+    });
     setSkillDialogOpen(true);
   }
 
   function onSaveSkill(values: SkillDialogValues) {
+    const matchedCatalog = catalogSkills.find(
+      (c) =>
+        (values.skillId && c.id === values.skillId) ||
+        c.name.toLowerCase() === values.name.trim().toLowerCase(),
+    );
+    const slug = values.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const resolvedId = matchedCatalog?.id ?? (editingSkillId ?? `sk_${slug || "custom"}`);
+    const resolvedName = matchedCatalog?.name ?? values.name.trim();
+
     if (editingSkillId) {
       setSkills((prev) =>
-        prev.map((s) => (s.id === editingSkillId ? { ...s, ...values } : s)),
+        prev.map((s) =>
+          s.id === editingSkillId
+            ? { id: resolvedId, name: resolvedName, required: values.required, level: values.level }
+            : s,
+        ),
       );
-      toast.success(`Keterampilan ${values.name} diperbarui`);
+      toast.success(`Keterampilan ${resolvedName} diperbarui`);
     } else {
-      setSkills((prev) => [...prev, { id: `sk_${Date.now()}`, ...values }]);
-      toast.success(`Keterampilan ${values.name} ditambahkan`);
+      if (skills.some((s) => s.id === resolvedId || s.name.toLowerCase() === resolvedName.toLowerCase())) {
+        toast.warning(`Keterampilan ${resolvedName} sudah ada dalam daftar`);
+        return;
+      }
+      setSkills((prev) => [
+        ...prev,
+        { id: resolvedId, name: resolvedName, required: values.required, level: values.level },
+      ]);
+      toast.success(`Keterampilan ${resolvedName} ditambahkan`);
     }
     setSkillDialogOpen(false);
   }
@@ -363,21 +419,6 @@ export function EmployerJobBuilderPage() {
     toast("Bobot dikembalikan ke standar 100%");
   }
 
-  function applyAiProposal() {
-    setValue("responsibilities", AI_PROPOSAL.responsibilities, { shouldValidate: true });
-    setValue("qualifications", AI_PROPOSAL.qualifications, { shouldValidate: true });
-    setCriteria((prev) =>
-      prev.map((c, idx) => ({
-        ...c,
-        weight: AI_PROPOSAL.weights[idx] ?? c.weight,
-      })),
-    );
-    setAiDialogOpen(false);
-    toast.success("Usulan AI diterapkan ke formulir", {
-      description: "Anda tetap memegang kendali penuh untuk mengubah teks dan bobot sebelum terbit.",
-    });
-  }
-
   return (
     <div className="w-full pt-1 pr-6 pb-6 pl-5 xl:pr-9">
       {/* Satu Kanvas Abu-Abu Penuh (identik dengan 06b /hr/company) */}
@@ -398,16 +439,6 @@ export function EmployerJobBuilderPage() {
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-foreground">Detail Lowongan</h2>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="h-8 border-primary-border bg-primary-soft/60 text-xs text-primary hover:bg-primary-soft"
-                onClick={() => setAiDialogOpen(true)}
-              >
-                <Sparkles data-icon="inline-start" strokeWidth={1.5} />
-                + Rapikan dengan AI
-              </Button>
             </div>
 
             <div className="flex flex-col gap-4">
@@ -863,20 +894,61 @@ export function EmployerJobBuilderPage() {
             onSubmit={skillForm.handleSubmit(onSaveSkill)}
             className="flex flex-col gap-4"
           >
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="sk-name">Nama Keterampilan</Label>
-              <Input
-                id="sk-name"
-                placeholder="Contoh: Analisis Data, Manajemen Proyek, atau Excel Lanjutan"
-                aria-invalid={Boolean(skillForm.formState.errors.name)}
-                {...skillForm.register("name")}
-              />
-              {skillForm.formState.errors.name ? (
-                <p className="text-xs text-destructive-text">
-                  {skillForm.formState.errors.name.message}
-                </p>
-              ) : null}
-            </div>
+            {catalogSkills.length > 0 ? (
+              <div className="flex flex-col gap-1.5">
+                <Label>Pilih dari Katalog Keterampilan</Label>
+                <Controller
+                  control={skillForm.control}
+                  name="skillId"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value || ""}
+                      onValueChange={(val) => {
+                        field.onChange(val);
+                        const found = catalogSkills.find((s) => s.id === val);
+                        if (found) {
+                          skillForm.setValue("name", found.name, { shouldValidate: true });
+                        }
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Pilih keterampilan dari katalog…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {catalogSkills.map((sk) => (
+                            <SelectItem key={sk.id} value={sk.id}>
+                              {sk.name}
+                              {sk.category ? ` (${sk.category})` : ""}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {skillForm.formState.errors.name ? (
+                  <p className="text-xs text-destructive-text">
+                    {skillForm.formState.errors.name.message}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="sk-name">Nama Keterampilan</Label>
+                <Input
+                  id="sk-name"
+                  placeholder="Contoh: Analisis Data, Manajemen Proyek, atau Excel Lanjutan"
+                  aria-invalid={Boolean(skillForm.formState.errors.name)}
+                  {...skillForm.register("name")}
+                />
+                {skillForm.formState.errors.name ? (
+                  <p className="text-xs text-destructive-text">
+                    {skillForm.formState.errors.name.message}
+                  </p>
+                ) : null}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
@@ -932,60 +1004,8 @@ export function EmployerJobBuilderPage() {
             <Button type="button" variant="secondary" onClick={() => setSkillDialogOpen(false)}>
               Batal
             </Button>
-            <Button type="submit" form="skill-dialog-form" variant="ai">
+            <Button type="submit" form="skill-dialog-form" variant="default">
               Simpan Keterampilan
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog Usulan AI — HITL (T-UI-09) */}
-      <Dialog open={aiDialogOpen} onOpenChange={setAiDialogOpen}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Usulan Perapian Deskripsi &amp; Bobot AI</DialogTitle>
-            <DialogDescription>
-              AI menyarankan kalimat yang lebih terukur serta proporsi bobot 100%. Perubahan hanya
-              diterapkan setelah Anda menyetujuinya.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex flex-col gap-4 text-xs">
-            <div className="flex flex-col gap-1.5">
-              <span className="font-semibold text-foreground">Usulan Tanggung Jawab</span>
-              <div className="rounded-xl border border-border bg-background p-3.5 leading-relaxed whitespace-pre-line text-text-secondary">
-                {AI_PROPOSAL.responsibilities}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="font-semibold text-foreground">Usulan Kualifikasi</span>
-              <div className="rounded-xl border border-border bg-background p-3.5 leading-relaxed whitespace-pre-line text-text-secondary">
-                {AI_PROPOSAL.qualifications}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="font-semibold text-foreground">Usulan Distribusi Bobot (100%)</span>
-              <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-background p-3 sm:grid-cols-3">
-                {criteria.map((c, idx) => (
-                  <div key={c.id} className="flex flex-col gap-0.5">
-                    <span className="truncate text-[11px] text-muted-foreground">{c.name}</span>
-                    <span className="font-sans text-xs font-semibold text-foreground tabular-nums">
-                      {AI_PROPOSAL.weights[idx] ?? c.weight}%
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setAiDialogOpen(false)}>
-              Tutup
-            </Button>
-            <Button type="button" variant="ai" onClick={applyAiProposal}>
-              Terapkan Usulan
             </Button>
           </DialogFooter>
         </DialogContent>

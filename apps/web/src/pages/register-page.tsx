@@ -238,12 +238,14 @@ export function RegisterPage() {
                   htmlFor="register-consent"
                   className="cursor-pointer text-xs leading-5 font-medium text-foreground"
                 >
-                  Saya menyetujui pemrosesan data pribadi dan CV oleh Bridge sesuai Kebijakan
-                  Privasi &amp; UU PDP.
+                  {selectedRole === "employer"
+                    ? "Saya menyetujui pemrosesan data akun dan informasi perusahaan oleh Bridge sesuai Kebijakan Privasi & UU PDP."
+                    : "Saya menyetujui pemrosesan data pribadi dan CV oleh Bridge sesuai Kebijakan Privasi & UU PDP."}
                 </Label>
                 <p className="text-xs leading-4 text-muted-foreground">
-                  Profil Anda secara bawaan tidak tampil di pencarian HR hingga Anda mengaktifkannya
-                  sendiri.
+                  {selectedRole === "employer"
+                    ? "Setelah mendaftar, lengkapi profil organisasi dan ajukan verifikasi perusahaan sebelum mempublikasikan lowongan."
+                    : "Profil Anda secara bawaan tidak tampil di pencarian HR hingga Anda mengaktifkannya sendiri."}
                 </p>
               </div>
             </div>

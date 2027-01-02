@@ -105,7 +105,7 @@ export interface MockApplication {
   cvFileName: string;
   coverLetter: string;
   expectedSalary: number;
-  fitScore: number;
+  fitScore: number | null;
   includedClaims: string[];
   heldClaims: string[];
   status: ApplicationStage;
@@ -368,6 +368,8 @@ export interface MockModeratedAccount {
   role: "seeker" | "employer";
   status: "active" | "disabled";
   note: string;
+  joinedDateLabel?: string;
+  reportsCount?: number;
 }
 
 export type CatalogSkillCategory =

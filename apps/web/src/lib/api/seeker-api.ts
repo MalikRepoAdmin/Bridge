@@ -10,8 +10,23 @@ import {
 
 type ApplicationList = components["schemas"]["ApplicationList"];
 type CvList = components["schemas"]["CvList"];
+type ProfileCompleteness = components["schemas"]["ProfileCompleteness"];
 type SeekerProfile = components["schemas"]["SeekerProfile"];
 type SeekerProfileInput = components["schemas"]["SeekerProfileInput"];
+
+export async function fetchMyProfileCompleteness(): Promise<{
+  percentage: number;
+  missingSections: string[];
+}> {
+  if (IS_MOCK_MODE) {
+    return { percentage: 86, missingSections: [] };
+  }
+  const res = await apiClient.get<ProfileCompleteness>("/me/profile/completeness");
+  return {
+    percentage: Math.round(res.percentage ?? 0),
+    missingSections: res.missing_sections ?? [],
+  };
+}
 
 export async function fetchMyProfile(): Promise<{
   name: string;
@@ -82,10 +97,10 @@ export async function fetchMyApplications(): Promise<MockApplication[]> {
           : "generic",
     location: app.location || "Indonesia",
     cvId: app.cv_id,
-    cvFileName: app.cv_file_name || "CV_Aktif.pdf",
+    cvFileName: app.cv_file_name || "Dokumen CV",
     coverLetter: app.cover_letter ?? "",
     expectedSalary: app.expected_salary ?? 0,
-    fitScore: Math.round(app.fit_score ?? 0),
+    fitScore: app.fit_score !== null && app.fit_score !== undefined ? Math.round(app.fit_score) : null,
     includedClaims: [],
     heldClaims: [],
     status: app.status,

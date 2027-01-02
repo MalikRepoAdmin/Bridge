@@ -1,20 +1,23 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowDownUp,
   BadgeCheck,
+  Briefcase,
   CalendarClock,
   Clock,
   FileText,
   GitCompareArrows,
+  Plus,
   RefreshCw,
   Send,
   Sparkles,
   UserCheck,
   XCircle,
 } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Badge,
@@ -34,8 +37,12 @@ import { CandidateCompareModal } from "@/components/employer/candidate-compare-m
 import { CandidateCriteriaTable } from "@/components/employer/candidate-criteria-table";
 import { CandidateCvModal } from "@/components/employer/candidate-cv-modal";
 import { useAppShellHeader } from "@/components/layout/app-shell-header-context";
+import { isValidUuid } from "@/lib/api/cv-api";
 import {
+  compareJobCandidatesApi,
+  fetchJobCandidateDetailApi,
   fetchJobCandidatesApi,
+  fetchMyJobsApi,
   rematchCandidateApi,
   updateApplicantStatusApi,
 } from "@/lib/api/employer-api";
@@ -79,39 +86,23 @@ function CandidateStageBadge({
   );
 }
 
-function GoogleMiniMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-4 shrink-0" aria-hidden>
-      <path
-        fill="#4285F4"
-        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-      />
-    </svg>
-  );
-}
-
 export function EmployerCandidatesPage() {
+  const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
   const mockCandidates = useMockStore((s) => s.hrCandidates);
-  const hrPipelineSummary = useMockStore((s) => s.hrPipelineSummary);
+  const mockPipelineSummary = useMockStore((s) => s.hrPipelineSummary);
   const employerJobDraft = useMockStore((s) => s.employerJobDraft);
-  const cvClaims = useMockStore((s) => s.cvClaims);
+  const mockCvClaims = useMockStore((s) => s.cvClaims);
 
-  const [selectedJobId, setSelectedJobId] = useState("job_ggl_101");
+  const initialJobParam = searchParams.get("jobId") ?? "";
+  const [selectedJobId, setSelectedJobId] = useState(
+    IS_MOCK_MODE ? "job_ggl_101" : initialJobParam,
+  );
   const [pipelineTab, setPipelineTab] = useState<PipelineFilter>("all");
   const [sortDesc, setSortDesc] = useState(true);
-  const [selectedCandidateId, setSelectedCandidateId] = useState("usr_deco_01");
+  const [selectedCandidateId, setSelectedCandidateId] = useState(
+    IS_MOCK_MODE ? "usr_deco_01" : "",
+  );
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const [cvModalOpen, setCvModalOpen] = useState(false);
@@ -120,21 +111,64 @@ export function EmployerCandidatesPage() {
   const [decisionStageMap, setDecisionStageMap] = useState<Record<string, ApplicationStage>>({});
   const [decisionNoteMap, setDecisionNoteMap] = useState<Record<string, string>>({});
 
-  const { data: remoteCandidates } = useQuery({
-    queryKey: ["employer-candidates", selectedJobId],
-    queryFn: () => fetchJobCandidatesApi(selectedJobId),
+  const { data: liveJobs, isLoading: loadingLiveJobs } = useQuery({
+    queryKey: ["employer-jobs"],
+    queryFn: fetchMyJobsApi,
     enabled: !IS_MOCK_MODE,
   });
 
+  const jobOptions = useMemo(() => {
+    if (!IS_MOCK_MODE) {
+      return (liveJobs ?? []).map((j) => ({ id: j.id, label: j.title }));
+    }
+    const base = [
+      { id: "job_ggl_101", label: "Software Engineer (Backend)" },
+      { id: "job_ggl_102", label: "Cloud Infrastructure Engineer" },
+      { id: "job_ggl_103", label: "Data Platform Engineer" },
+    ];
+    if (
+      employerJobDraft.status === "open" &&
+      !base.some((j) => j.label === employerJobDraft.title)
+    ) {
+      base.unshift({ id: employerJobDraft.id, label: employerJobDraft.title });
+    }
+    return base;
+  }, [liveJobs, employerJobDraft.id, employerJobDraft.status, employerJobDraft.title]);
+
+  const effectiveJobId = useMemo(() => {
+    if (IS_MOCK_MODE) return selectedJobId || "job_ggl_101";
+    if (selectedJobId && jobOptions.some((j) => j.id === selectedJobId)) {
+      return selectedJobId;
+    }
+    return jobOptions[0]?.id ?? "";
+  }, [selectedJobId, jobOptions]);
+
+  const { data: remoteCandidates, isLoading: loadingCandidates } = useQuery({
+    queryKey: ["employer-candidates", effectiveJobId],
+    queryFn: () => fetchJobCandidatesApi(effectiveJobId),
+    enabled: !IS_MOCK_MODE && isValidUuid(effectiveJobId),
+  });
+
   const candidates = useMemo(
-    () => (IS_MOCK_MODE ? mockCandidates : (remoteCandidates ?? mockCandidates)),
+    () => (IS_MOCK_MODE ? mockCandidates : (remoteCandidates ?? [])),
     [mockCandidates, remoteCandidates],
   );
 
+  const hrPipelineSummary = useMemo(() => {
+    if (IS_MOCK_MODE) return mockPipelineSummary;
+    return {
+      total: candidates.length,
+      screening: candidates.filter((c) => c.stage === "screening").length,
+      interview: candidates.filter((c) => c.stage === "interview").length,
+      submitted: candidates.filter((c) => c.stage === "submitted").length,
+    };
+  }, [mockPipelineSummary, candidates]);
+
   const checkoutClaimVerified = useMemo(
     () =>
-      cvClaims.find((c) => c.id === "clm_deco_03")?.status === "VERIFIED_CREDENTIAL",
-    [cvClaims],
+      IS_MOCK_MODE &&
+      mockCvClaims.find((c) => c.id === "clm_deco_03")?.status === "VERIFIED_CREDENTIAL",
+    [mockCvClaims],
   );
 
   const filteredCandidates = useMemo(() => {
@@ -147,10 +181,45 @@ export function EmployerCandidatesPage() {
     );
   }, [candidates, pipelineTab, sortDesc]);
 
-  const selectedCandidate: MockHrCandidateDetail | null = useMemo(() => {
+  const baseSelectedCandidate: MockHrCandidateDetail | null = useMemo(() => {
     const inFiltered = filteredCandidates.find((c) => c.id === selectedCandidateId);
     return inFiltered ?? filteredCandidates[0] ?? candidates[0] ?? null;
   }, [filteredCandidates, selectedCandidateId, candidates]);
+
+  const { data: remoteCandidateDetail } = useQuery({
+    queryKey: ["employer-candidate-detail", effectiveJobId, baseSelectedCandidate?.id],
+    queryFn: () =>
+      fetchJobCandidateDetailApi(
+        effectiveJobId,
+        baseSelectedCandidate!.id,
+        baseSelectedCandidate?.name,
+      ),
+    enabled:
+      !IS_MOCK_MODE &&
+      isValidUuid(effectiveJobId) &&
+      Boolean(baseSelectedCandidate?.id && isValidUuid(baseSelectedCandidate.id)),
+  });
+
+  const selectedCandidate: MockHrCandidateDetail | null = useMemo(() => {
+    if (!baseSelectedCandidate) return null;
+    if (IS_MOCK_MODE || !remoteCandidateDetail) return baseSelectedCandidate;
+    return {
+      ...baseSelectedCandidate,
+      ...remoteCandidateDetail,
+      stage: baseSelectedCandidate.stage,
+      applicationId: baseSelectedCandidate.applicationId,
+    };
+  }, [baseSelectedCandidate, remoteCandidateDetail]);
+
+  const { data: remoteComparedCandidates } = useQuery({
+    queryKey: ["employer-candidates-compare", effectiveJobId, checkedIds],
+    queryFn: () => compareJobCandidatesApi(effectiveJobId, checkedIds),
+    enabled:
+      !IS_MOCK_MODE &&
+      compareOpen &&
+      isValidUuid(effectiveJobId) &&
+      checkedIds.length >= 2,
+  });
 
   const currentDecisionStage: ApplicationStage = selectedCandidate
     ? (decisionStageMap[selectedCandidate.id] ??
@@ -166,11 +235,11 @@ export function EmployerCandidatesPage() {
     onSuccess: (_data, vars) => {
       const cand = candidates.find((c) => c.id === vars.candidateId);
       const label = STAGE_BADGE[vars.status].label;
+      if (!IS_MOCK_MODE) {
+        void queryClient.invalidateQueries({ queryKey: ["employer-candidates", effectiveJobId] });
+      }
       toast.success(`Keputusan HR disimpan (${label})`, {
-        description:
-          vars.candidateId === "usr_deco_01"
-            ? `Status ${cand?.name} diperbarui & disinkronkan ke halaman Lamaran Saya.`
-            : `Status ${cand?.name} diperbarui dan tercatat di riwayat audit.`,
+        description: `Status ${cand?.name ?? "kandidat"} diperbarui dan tercatat di riwayat audit.`,
       });
     },
     onError: () => {
@@ -182,6 +251,12 @@ export function EmployerCandidatesPage() {
     mutationFn: rematchCandidateApi,
     onSuccess: (_data, vars) => {
       const cand = candidates.find((c) => c.id === vars.candidateId);
+      if (!IS_MOCK_MODE) {
+        void queryClient.invalidateQueries({ queryKey: ["employer-candidates", effectiveJobId] });
+        void queryClient.invalidateQueries({
+          queryKey: ["employer-candidate-detail", effectiveJobId, vars.candidateId],
+        });
+      }
       toast.success(`Rematch ${cand?.name ?? "kandidat"} selesai`, {
         description: "Skor kriteria dan cakupan bukti terbaru telah diperbarui.",
       });
@@ -191,49 +266,38 @@ export function EmployerCandidatesPage() {
     },
   });
 
-  const jobOptions = useMemo(() => {
-    const base = [
-      { id: "job_ggl_101", label: "Software Engineer (Backend)" },
-      { id: "job_ggl_102", label: "Cloud Infrastructure Engineer" },
-      { id: "job_ggl_103", label: "Data Platform Engineer" },
-    ];
-    if (
-      employerJobDraft.status === "open" &&
-      !base.some((j) => j.label === employerJobDraft.title)
-    ) {
-      base.unshift({ id: employerJobDraft.id, label: employerJobDraft.title });
-    }
-    return base;
-  }, [employerJobDraft.id, employerJobDraft.status, employerJobDraft.title]);
-
   const headerConfig = useMemo(
     () => ({
       title: "",
       customCanvas: true,
       leftSlot: (
         <div className="flex items-center gap-3">
-          <Select value={selectedJobId} onValueChange={setSelectedJobId}>
-            <SelectTrigger
-              aria-label="Pilih lowongan aktif"
-              className="h-8 w-64 gap-2 border-border bg-card text-[13px] font-semibold text-foreground"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <GoogleMiniMark />
-                <span className="truncate">
-                  <SelectValue />
-                </span>
-              </div>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {jobOptions.map((opt) => (
-                  <SelectItem key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          {jobOptions.length > 0 ? (
+            <Select value={effectiveJobId} onValueChange={setSelectedJobId}>
+              <SelectTrigger
+                aria-label="Pilih lowongan aktif"
+                className="h-8 w-64 gap-2 border-border bg-card text-[13px] font-semibold text-foreground"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <Briefcase className="size-3.5 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden />
+                  <span className="truncate">
+                    <SelectValue placeholder="Pilih lowongan" />
+                  </span>
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {jobOptions.map((opt) => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          ) : (
+            <span className="text-sm font-semibold text-slate-900">Skor Kandidat</span>
+          )}
 
           <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-slate-200/90 md:inline-block" />
 
@@ -287,7 +351,7 @@ export function EmployerCandidatesPage() {
         </span>
       ),
     }),
-    [selectedJobId, jobOptions, pipelineTab, hrPipelineSummary],
+    [effectiveJobId, jobOptions, pipelineTab, hrPipelineSummary],
   );
 
   useAppShellHeader(headerConfig);
@@ -303,10 +367,12 @@ export function EmployerCandidatesPage() {
     });
   }
 
-  const comparedCandidates = useMemo(
-    () => candidates.filter((c) => checkedIds.includes(c.id)),
-    [candidates, checkedIds],
-  );
+  const comparedCandidates = useMemo(() => {
+    if (!IS_MOCK_MODE && remoteComparedCandidates && remoteComparedCandidates.length > 0) {
+      return remoteComparedCandidates;
+    }
+    return candidates.filter((c) => checkedIds.includes(c.id));
+  }, [remoteComparedCandidates, candidates, checkedIds]);
 
   function handleSaveDecision() {
     if (!selectedCandidate) return;
@@ -319,9 +385,36 @@ export function EmployerCandidatesPage() {
   }
 
   const effectiveMissingCount =
-    selectedCandidate?.id === "usr_deco_01" && checkoutClaimVerified
+    IS_MOCK_MODE && selectedCandidate?.id === "usr_deco_01" && checkoutClaimVerified
       ? 0
       : (selectedCandidate?.missingInfoCount ?? 0);
+
+  if (!IS_MOCK_MODE && !loadingLiveJobs && jobOptions.length === 0) {
+    return (
+      <div className="w-full pt-1 pr-6 pb-6 pl-5 xl:pr-9">
+        <div className="flex min-h-[calc(100vh-96px)] w-full flex-col items-center justify-center gap-4 rounded-2xl bg-[#F4F6F9] p-6 text-center xl:p-8">
+          <div className="flex size-12 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-500">
+            <Briefcase className="size-5" strokeWidth={1.5} aria-hidden />
+          </div>
+          <div className="flex max-w-md flex-col gap-1">
+            <h2 className="text-base font-semibold text-slate-900">
+              Belum ada lowongan perusahaan
+            </h2>
+            <p className="text-xs leading-relaxed text-slate-600">
+              Buat dan publikasikan lowongan terlebih dahulu untuk mulai menerima dan menilai
+              kandidat.
+            </p>
+          </div>
+          <Button asChild variant="default" size="sm">
+            <Link to="/hr/jobs/new">
+              <Plus data-icon="inline-start" strokeWidth={1.5} />
+              Buat Lowongan Baru
+            </Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full pt-1 pr-6 pb-6 pl-5 xl:pr-9">
@@ -378,9 +471,13 @@ export function EmployerCandidatesPage() {
             )}
 
             <div className="space-y-1 p-1 pt-2">
-              {filteredCandidates.length === 0 ? (
+              {loadingCandidates && !IS_MOCK_MODE ? (
                 <p className="py-8 text-center text-xs text-muted-foreground">
-                  Tidak ada kandidat di tahap ini.
+                  Memuat daftar kandidat…
+                </p>
+              ) : filteredCandidates.length === 0 ? (
+                <p className="py-8 text-center text-xs text-muted-foreground">
+                  Belum ada kandidat pada tahap ini.
                 </p>
               ) : (
                 filteredCandidates.map((cand) => {
@@ -521,10 +618,10 @@ export function EmployerCandidatesPage() {
                         variant="secondary"
                         size="sm"
                         className="h-8 text-xs"
-                        disabled={rematchMutation.isPending}
+                        disabled={rematchMutation.isPending || (!IS_MOCK_MODE && !isValidUuid(effectiveJobId))}
                         onClick={() =>
                           rematchMutation.mutate({
-                            jobId: selectedJobId,
+                            jobId: effectiveJobId,
                             candidateId: selectedCandidate.id,
                           })
                         }
@@ -709,7 +806,15 @@ export function EmployerCandidatesPage() {
                 </div>
               </motion.div>
             </AnimatePresence>
-          ) : null}
+          ) : (
+            <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-slate-200/80 bg-white p-8 text-center shadow-xs">
+              <p className="text-sm font-semibold text-slate-900">Belum ada kandidat dipilih</p>
+              <p className="mt-1 max-w-sm text-xs text-slate-500">
+                Kandidat yang melamar pada lowongan ini akan tampil di daftar sebelah kiri beserta
+                skor kecocokan dan bukti CV-nya.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -727,7 +832,7 @@ export function EmployerCandidatesPage() {
           open={cvModalOpen}
           onOpenChange={setCvModalOpen}
           candidate={selectedCandidate}
-          claims={cvClaims}
+          claims={IS_MOCK_MODE ? mockCvClaims : []}
         />
       ) : null}
     </div>

@@ -30,24 +30,74 @@ export interface SkillGapAnalysisResult {
   rows: SkillGapRow[];
 }
 
-export interface CvAnalysisSuggestion {
-  id: string;
-  category: "Struktur" | "Kelengkapan" | "Relevansi";
-  priority: "high" | "recommended";
-  title: string;
-  issue: string;
-  concreteExample: string;
-}
-
 export interface CvAnalysisResult {
   cvFileName: string;
-  overallScore: number;
-  structureScore: number;
-  completenessScore: number;
-  relevanceScore: number;
-  summary: string;
-  suggestions: CvAnalysisSuggestion[];
+  overallScore: number | null;
+  strengths: string[];
+  gaps: string[];
+  suggestions: string[];
+  modelVersion?: string;
+  disclaimer?: string;
   analyzedAtLabel: string;
+}
+
+/**
+ * Normalisasi payload `TaskStatus.result` dari Backend-AI (`analyze_cv`) maupun mock.
+ * Skema BE: `{ cv_id, model_version, score?, analysis: { strengths, gaps, suggestions, score? }, disclaimer }`.
+ */
+export function normalizeCvAnalysisResult(
+  raw: unknown,
+  fallbackFileName: string,
+): CvAnalysisResult | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+
+  // Bentuk sudah ternormalisasi (mock atau hasil mapping)
+  if (Array.isArray(obj.suggestions) && !obj.analysis) {
+    const rawScore = typeof obj.overallScore === "number" ? obj.overallScore : typeof obj.score === "number" ? obj.score : null;
+    return {
+      cvFileName: typeof obj.cvFileName === "string" && obj.cvFileName ? obj.cvFileName : fallbackFileName,
+      overallScore: rawScore !== null ? Math.round(rawScore) : null,
+      strengths: Array.isArray(obj.strengths) ? obj.strengths.filter((s): s is string => typeof s === "string") : [],
+      gaps: Array.isArray(obj.gaps) ? obj.gaps.filter((s): s is string => typeof s === "string") : [],
+      suggestions: obj.suggestions.filter((s): s is string => typeof s === "string"),
+      modelVersion: typeof obj.modelVersion === "string" ? obj.modelVersion : undefined,
+      disclaimer: typeof obj.disclaimer === "string" ? obj.disclaimer : undefined,
+      analyzedAtLabel: typeof obj.analyzedAtLabel === "string" ? obj.analyzedAtLabel : "Baru saja selesai",
+    };
+  }
+
+  // Bentuk BE `TaskStatus.result`
+  const analysis =
+    obj.analysis && typeof obj.analysis === "object"
+      ? (obj.analysis as Record<string, unknown>)
+      : null;
+
+  if (!analysis) return null;
+
+  const rawScore =
+    typeof obj.score === "number"
+      ? obj.score
+      : typeof analysis.score === "number"
+        ? analysis.score
+        : null;
+
+  return {
+    cvFileName: fallbackFileName,
+    overallScore: rawScore !== null ? Math.round(rawScore) : null,
+    strengths: Array.isArray(analysis.strengths)
+      ? analysis.strengths.filter((s): s is string => typeof s === "string")
+      : [],
+    gaps: Array.isArray(analysis.gaps)
+      ? analysis.gaps.filter((s): s is string => typeof s === "string")
+      : [],
+    suggestions: Array.isArray(analysis.suggestions)
+      ? analysis.suggestions.filter((s): s is string => typeof s === "string")
+      : [],
+    modelVersion: typeof obj.model_version === "string" ? obj.model_version : undefined,
+    disclaimer: typeof obj.disclaimer === "string" ? obj.disclaimer : undefined,
+    analyzedAtLabel: "Baru saja selesai",
+  };
 }
 
 export type InterviewQuestionCategory = "Campuran" | "Teknis" | "Perilaku";
@@ -59,11 +109,10 @@ export interface InterviewQuestionItem {
 }
 
 export interface InterviewFeedbackResult {
-  score: number;
   feedback: string;
   strengths: string[];
   improvements: string[];
-  strongerExample: string;
+  modelVersion?: string;
   disclaimer: string;
 }
 
@@ -76,7 +125,6 @@ export interface CareerChatReply {
   answer: string;
   intro?: string;
   points?: CareerChatBulletPoint[];
-  followUps?: string[];
   disclaimer: string;
 }
 
@@ -355,9 +403,8 @@ export async function requestCvAnalysisApi(params: {
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         useMockStore.getState().setAssistantQuotaRemaining(0);
-        throw err;
       }
-      // Fallback ke mock async pipeline
+      throw err;
     }
   }
 
@@ -400,44 +447,21 @@ export async function requestCvAnalysisApi(params: {
     const result: CvAnalysisResult = {
       cvFileName: params.cvFileName,
       overallScore: 84,
-      structureScore: 90,
-      completenessScore: 78,
-      relevanceScore: 85,
-      summary:
-        "Struktur CV sudah bersih dan ramah ATS, namun beberapa pencapaian kuantitatif serta keahlian infrastruktur cloud masih perlu dilengkapi agar lebih kuat untuk peran Backend Engineer.",
-      analyzedAtLabel: "Baru saja selesai",
-      suggestions: [
-        {
-          id: "sug_1",
-          category: "Kelengkapan",
-          priority: "high",
-          title: "Sertakan bukti atau konteks terukur pada klaim konversi checkout 40%",
-          issue:
-            "Klaim angka besar tanpa penjelasan baseline atau metodologi sering ditahan oleh Claim Guard atau dipertanyakan pewawancara.",
-          concreteExample:
-            "\"Mengoptimasi query checkout PostgreSQL sehingga waktu respons turun dari 1,4 detik ke 380 ms dan mendukung peningkatan penyelesaian transaksi.\"",
-        },
-        {
-          id: "sug_2",
-          category: "Relevansi",
-          priority: "high",
-          title: "Tambahkan pengalaman kontainerisasi (Docker) atau CI/CD di bagian proyek",
-          issue:
-            "Sebagian besar lowongan Backend Engineer mensyaratkan pemahaman dasar deployment container, namun belum terlihat jelas di deskripsi proyek.",
-          concreteExample:
-            "\"Mengemas REST API Node.js dan PostgreSQL menggunakan Docker Compose serta menjalankan pengujian otomatis via GitHub Actions.\"",
-        },
-        {
-          id: "sug_3",
-          category: "Struktur",
-          priority: "recommended",
-          title: "Urutkan keahlian teknis berdasarkan kategori agar cepat dipindai HR",
-          issue:
-            "Daftar keahlian yang digabung dalam satu baris datar membuat HR membutuhkan waktu lebih lama untuk membedakan bahasa, basis data, dan tools.",
-          concreteExample:
-            "Bahasa: TypeScript, JavaScript • Backend & DB: Node.js, Express, PostgreSQL • Alat: Git, Docker, REST API.",
-        },
+      strengths: [
+        "Struktur CV bersih dan ramah ATS dengan pemisahan bagian yang jelas.",
+        "Pengalaman proyek REST API Node.js dan PostgreSQL relevan untuk peran Backend Engineer.",
       ],
+      gaps: [
+        "Klaim peningkatan konversi 40% belum menyertakan baseline pengukuran atau bukti pendukung.",
+        "Pengalaman kontainerisasi (Docker) atau pipeline CI/CD belum tercantum eksplisit.",
+      ],
+      suggestions: [
+        "Sertakan baseline terukur pada klaim konversi checkout, misalnya penurunan waktu respons query dari 1,4 detik ke 380 ms.",
+        "Tambahkan pengalaman pengemasan aplikasi dengan Docker Compose atau pengujian otomatis via GitHub Actions di bagian proyek.",
+        "Kelompokkan daftar keahlian teknis berdasarkan kategori (Bahasa, Backend & Database, Alat) agar lebih cepat dipindai HR.",
+      ],
+      disclaimer: AI_DISCLAIMER_TEXT,
+      analyzedAtLabel: "Baru saja selesai",
     };
 
     useMockStore.getState().setTaskState({
@@ -477,8 +501,8 @@ export async function generateInterviewQuestionsApi(params: {
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         useMockStore.getState().setAssistantQuotaRemaining(0);
-        throw err;
       }
+      throw err;
     }
   }
 
@@ -546,6 +570,7 @@ export async function getInterviewFeedbackApi(params: {
         feedback: string;
         strengths: string[];
         improvements: string[];
+        model_version?: string;
         disclaimer: string;
       }>("/assistant/interview/feedback", {
         job_id: params.jobId,
@@ -554,19 +579,17 @@ export async function getInterviewFeedbackApi(params: {
         answer: params.answer,
       });
       return {
-        score: 82,
         feedback: res.feedback,
-        strengths: res.strengths,
-        improvements: res.improvements,
-        strongerExample:
-          "Mulai dengan konteks singkat (Situation), jelaskan keputusan teknis spesifik (Action), lalu tutup dengan dampak terukur yang bisa diverifikasi (Result).",
+        strengths: res.strengths ?? [],
+        improvements: res.improvements ?? [],
+        modelVersion: res.model_version,
         disclaimer: res.disclaimer,
       };
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         useMockStore.getState().setAssistantQuotaRemaining(0);
-        throw err;
       }
+      throw err;
     }
   }
 
@@ -579,7 +602,6 @@ export async function getInterviewFeedbackApi(params: {
 
   if (trimmed.length < 25 || wordCount < 5) {
     return {
-      score: 25,
       feedback:
         "Jawaban terlalu singkat dan belum menjawab konteks teknis maupun perilaku dari pertanyaan. Pewawancara membutuhkan alur penalaran serta contoh konkret dari pengalaman Anda.",
       strengths: [
@@ -590,16 +612,11 @@ export async function getInterviewFeedbackApi(params: {
         "Uraikan langkah teknis atau keputusan spesifik yang Anda ambil (Action) beserta dampaknya (Result).",
         "Targetkan minimal 3–4 kalimat terstruktur agar alur berpikir Anda terlihat jelas.",
       ],
-      strongerExample:
-        "\"Pada proyek magang e-commerce, kami menghadapi risiko transaksi ganda saat koneksi mobile tidak stabil. Saya menambahkan header Idempotency-Key yang disimpan di PostgreSQL dengan unique constraint selama 24 jam, sehingga permintaan ulang mengembalikan respons transaksi awal tanpa memotong saldo dua kali.\"",
       disclaimer: AI_DISCLAIMER_TEXT,
     };
   }
 
-  const score = Math.min(92, Math.max(64, 66 + Math.min(18, Math.floor(wordCount / 3)) + (hasMetric ? 8 : 0)));
-
   return {
-    score,
     feedback:
       wordCount >= 25
         ? "Jawaban Anda sudah terstruktur dan relevan dengan pertanyaan. Menambahkan trade-off teknis serta hasil terukur akan membuatnya lebih meyakinkan di mata pewawancara."
@@ -616,8 +633,6 @@ export async function getInterviewFeedbackApi(params: {
         ? "Jelaskan bagaimana dampak tersebut dipantau setelah rilis (monitoring/logging)."
         : "Tambahkan metrik nyata (misalnya penurunan latensi, waktu pemrosesan, atau cakupan tes).",
     ],
-    strongerExample:
-      "\"Pada proyek magang e-commerce, kami menghadapi risiko transaksi ganda saat koneksi mobile tidak stabil. Saya menambahkan header Idempotency-Key yang disimpan di PostgreSQL dengan unique constraint selama 24 jam, sehingga permintaan ulang mengembalikan respons transaksi awal tanpa memotong saldo dua kali.\"",
     disclaimer: AI_DISCLAIMER_TEXT,
   };
 }
@@ -632,7 +647,7 @@ export async function careerChatApi(message: string): Promise<CareerChatReply> {
         answer: string;
         disclaimer: string;
         quota?: { remaining?: number };
-      }>("/assistant/chat", { message });
+      }>("/assistant/chat", { message }, { silentErrorToast: true });
       if (typeof res.quota?.remaining === "number") {
         useMockStore.getState().setAssistantQuotaRemaining(res.quota.remaining);
       }
@@ -640,8 +655,8 @@ export async function careerChatApi(message: string): Promise<CareerChatReply> {
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         useMockStore.getState().setAssistantQuotaRemaining(0);
-        throw err;
       }
+      throw err;
     }
   }
 
@@ -672,11 +687,6 @@ export async function careerChatApi(message: string): Promise<CareerChatReply> {
       intro,
       points,
       answer: `${intro}\n\n${points.map((p) => `• ${p.lead}: ${p.body}`).join("\n")}`,
-      followUps: [
-        "Contoh kalimat menjawab saat HR menanyakan gaji di awal",
-        "Cara menanggapi tawaran di bawah ekspektasi dengan sopan",
-        "Komponen benefit apa yang perlu ditanyakan saat offering?",
-      ],
       disclaimer: AI_DISCLAIMER_TEXT,
     };
   }
@@ -701,11 +711,6 @@ export async function careerChatApi(message: string): Promise<CareerChatReply> {
       intro,
       points,
       answer: `${intro}\n\n${points.map((p) => `• ${p.lead}: ${p.body}`).join("\n")}`,
-      followUps: [
-        "Buatkan contoh 2 bullet point CV untuk proyek REST API",
-        "Apa saja yang wajib ada di README proyek backend?",
-        "Bagaimana cara menyusun ringkasan profil untuk fresh graduate?",
-      ],
       disclaimer: AI_DISCLAIMER_TEXT,
     };
   }
@@ -730,10 +735,6 @@ export async function careerChatApi(message: string): Promise<CareerChatReply> {
       intro,
       points,
       answer: `${intro}\n\n${points.map((p) => `• ${p.lead}: ${p.body}`).join("\n")}`,
-      followUps: [
-        "Proyek mini apa yang cocok untuk latihan Docker & Redis?",
-        "Materi PostgreSQL apa yang paling sering ditanya HR teknis?",
-      ],
       disclaimer: AI_DISCLAIMER_TEXT,
     };
   }
@@ -758,10 +759,6 @@ export async function careerChatApi(message: string): Promise<CareerChatReply> {
       intro,
       points,
       answer: `${intro}\n\n${points.map((p) => `• ${p.lead}: ${p.body}`).join("\n")}`,
-      followUps: [
-        "Pertanyaan apa yang bagus ditanyakan balik ke pewawancara?",
-        "Cara menjawab jika tidak tahu jawaban teknis tertentu",
-      ],
       disclaimer: AI_DISCLAIMER_TEXT,
     };
   }
@@ -781,10 +778,6 @@ export async function careerChatApi(message: string): Promise<CareerChatReply> {
     intro,
     points,
     answer: `${intro}\n\n${points.map((p) => `• ${p.lead}: ${p.body}`).join("\n")}`,
-    followUps: [
-      "Bagaimana cara menonjolkan proyek backend di CV?",
-      "Urutan belajar skill prioritas untuk target lowongan saya",
-    ],
     disclaimer: AI_DISCLAIMER_TEXT,
   };
 }

@@ -3,10 +3,8 @@ import type { components } from "@/lib/api/openapi";
 import { IS_MOCK_MODE } from "@/lib/env";
 import {
   useMockStore,
-  type CatalogSkillCategory,
   type MockAdminTrace,
   type MockAgentAuditEntry,
-  type MockCatalogSkill,
   type MockCompanyVerificationItem,
   type MockModeratedAccount,
   type MockModeratedJob,
@@ -241,23 +239,30 @@ export async function fetchModeratedAccountsApi(): Promise<MockModeratedAccount[
     return useMockStore.getState().moderatedAccounts;
   }
   const res = await apiClient.get<AdminUserList>("/admin/users");
-  return (res.data ?? []).map((u) => ({
-    id: u.id,
-    name: u.full_name || u.email,
-    email: u.email,
-    role: u.role,
-    status: u.status,
-    note:
-      u.disabled_reason ||
-      u.last_activity_summary ||
-      (u.reports_count > 0
-        ? `${u.reports_count} laporan aktivitas`
-        : `Terdaftar ${new Date(u.created_at).toLocaleDateString("id-ID", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          })}`),
-  }));
+  return (res.data ?? []).map((u) => {
+    const joinedDateLabel = u.created_at
+      ? new Date(u.created_at).toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+      : "—";
+    return {
+      id: u.id,
+      name: u.full_name || u.email,
+      email: u.email,
+      role: u.role,
+      status: u.status,
+      joinedDateLabel,
+      reportsCount: u.reports_count ?? 0,
+      note:
+        u.disabled_reason ||
+        u.last_activity_summary ||
+        (u.reports_count > 0
+          ? `${u.reports_count} laporan aktivitas`
+          : `Terdaftar ${joinedDateLabel}`),
+    };
+  });
 }
 
 export async function disableUserAccountApi(params: {
@@ -284,46 +289,4 @@ export async function enableUserAccountApi(params: {
     return;
   }
   useMockStore.getState().enableUserAccount(params.userId, params.note, params.actor);
-}
-
-export async function fetchCatalogSkillsApi(): Promise<MockCatalogSkill[]> {
-  return IS_MOCK_MODE ? useMockStore.getState().catalogSkills : [];
-}
-
-export async function createCatalogSkillApi(params: {
-  name: string;
-  category: CatalogSkillCategory;
-  actor: string;
-}): Promise<void> {
-  if (!IS_MOCK_MODE) {
-    await apiClient.post("/admin/skills", {
-      name: params.name,
-      category: params.category,
-    });
-    return;
-  }
-  useMockStore
-    .getState()
-    .createCatalogSkill({ name: params.name, category: params.category }, params.actor);
-}
-
-export async function updateCatalogSkillApi(params: {
-  skillId: string;
-  name: string;
-  category: CatalogSkillCategory;
-  active: boolean;
-  actor: string;
-}): Promise<void> {
-  if (!IS_MOCK_MODE) {
-    await apiClient.patch(`/admin/skills/${encodeURIComponent(params.skillId)}`, {
-      name: params.name,
-      category: params.category,
-    });
-    return;
-  }
-  useMockStore.getState().updateCatalogSkill(
-    params.skillId,
-    { name: params.name, category: params.category, active: params.active },
-    params.actor,
-  );
 }

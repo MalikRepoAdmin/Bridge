@@ -286,13 +286,16 @@ function AccountMenu() {
   async function handleLogout() {
     if (!IS_MOCK_MODE) {
       try {
-        await apiClient.post("/auth/logout", undefined, { silentErrorToast: true });
+        await apiClient.post("/auth/logout", undefined, {
+          silentErrorToast: true,
+          skipUnauthorizedRedirect: true,
+        });
       } catch {
         // Sesi lokal tetap dibersihkan walau permintaan logout gagal.
       }
     }
+    clearSession({ loggingOut: true });
     navigate("/login", { replace: true });
-    clearSession();
   }
 
   const card = (

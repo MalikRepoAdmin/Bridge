@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
   AlertTriangle,
@@ -9,9 +10,11 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Download,
   ExternalLink,
   FilePenLine,
   FilePlus2,
+  FileText,
   Link2,
   Lock,
   Mail,
@@ -46,16 +49,62 @@ import { useAppShellHeader } from "@/components/layout/app-shell-header-context"
 import { DecimalInput } from "@/components/ui/formatted-inputs";
 import {
   approveAndSyncCv,
+  exportCvPdfApi,
+  fetchCvClaimsApi,
+  fetchCvListApi,
+  fetchCvReviewApi,
+  isValidUuid,
   saveManualCvBuilderApi,
   submitProofLink,
+  updateCvReviewApi,
   updateProfileVisibility,
 } from "@/lib/api/cv-api";
+import { fetchMyProfile } from "@/lib/api/seeker-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import { formatDecimalId } from "@/lib/number-format";
 import {
   useMockStore,
   type MockCvCertificationItem,
+  type MockCvData,
   type MockCvExperienceItem,
+  type MockEmptyField,
+  type MockEvidenceRequest,
 } from "@/mocks/mockStore";
+import { useAuthStore } from "@/stores/auth-store";
+
+const EMPTY_LIVE_CV_DATA: MockCvData = {
+  id: "",
+  fileName: "Draf CV Manual (Tanpa Berkas)",
+  parseStatus: "success",
+  fullName: "",
+  headline: "",
+  email: "",
+  phone: "",
+  location: "",
+  linkedin: "",
+  summary: "",
+  internshipRole: "",
+  internshipPeriod: "",
+  internshipBullet1: "",
+  internshipBullet2Claim: "",
+  internshipBullet2Suffix: "",
+  experiences: [],
+  certifications: [],
+  projectTitle: "",
+  projectPeriod: "",
+  projectDescription: "",
+  projectProofLink: "",
+  certificationTitle: "",
+  certificationIssuer: "",
+  educationTitle: "",
+  educationInstitution: "",
+  educationDegree: "",
+  educationPeriod: "",
+  gpa: null,
+  skills: [],
+  cvSyncedAt: null,
+  isManualBlankDraft: true,
+};
 
 type InspectorTab = "needs-evidence" | "empty-fields" | "verified" | "profile-data";
 
@@ -85,18 +134,110 @@ const proofLinkSchema = z.object({
 type ProofLinkValues = z.infer<typeof proofLinkSchema>;
 
 export function SeekerCvPage() {
-  const cvData = useMockStore((s) => s.cvData);
-  const cvClaims = useMockStore((s) => s.cvClaims);
-  const emptyFields = useMockStore((s) => s.emptyFields);
-  const evidenceRequests = useMockStore((s) => s.evidenceRequests);
-  const isDiscoverable = useMockStore((s) => s.isDiscoverable);
-  const updateCvData = useMockStore((s) => s.updateCvData);
+  const queryClient = useQueryClient();
+  const authUser = useAuthStore((s) => s.user);
+
+  const mockCvData = useMockStore((s) => s.cvData);
+  const mockCvClaims = useMockStore((s) => s.cvClaims);
+  const mockEmptyFields = useMockStore((s) => s.emptyFields);
+  const mockEvidenceRequests = useMockStore((s) => s.evidenceRequests);
+  const mockIsDiscoverable = useMockStore((s) => s.isDiscoverable);
+  const mockUpdateCvData = useMockStore((s) => s.updateCvData);
   const startManualCvDraft = useMockStore((s) => s.startManualCvDraft);
   const toggleIgnoreClaim = useMockStore((s) => s.toggleIgnoreClaim);
-  const fillEmptyField = useMockStore((s) => s.fillEmptyField);
-  const dismissEmptyField = useMockStore((s) => s.dismissEmptyField);
+  const mockFillEmptyField = useMockStore((s) => s.fillEmptyField);
+  const mockDismissEmptyField = useMockStore((s) => s.dismissEmptyField);
 
-  const [activeTab, setActiveTab] = useState<InspectorTab>("needs-evidence");
+  // Live API queries (hanya aktif saat VITE_USE_MOCK=false)
+  const { data: liveCvList = [], isLoading: loadingLiveCvs } = useQuery({
+    queryKey: ["me", "cvs", "raw"],
+    queryFn: fetchCvListApi,
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const { data: liveProfile } = useQuery({
+    queryKey: ["me", "profile"],
+    queryFn: fetchMyProfile,
+    enabled: !IS_MOCK_MODE,
+  });
+
+  const [liveCvData, setLiveCvData] = useState<MockCvData>(EMPTY_LIVE_CV_DATA);
+  const [manualStartedInLive, setManualStartedInLive] = useState(false);
+  const [liveDismissedFields, setLiveDismissedFields] = useState<Record<string, boolean>>({});
+  const [liveFilledFields, setLiveFilledFields] = useState<Record<string, string>>({});
+  const [liveEvidenceMap] = useState<Record<string, MockEvidenceRequest>>({});
+  const [exportingPdf, setExportingPdf] = useState(false);
+
+  const activeLiveCvId = useMemo(() => {
+    if (IS_MOCK_MODE) return "";
+    if (isValidUuid(liveCvData.id)) return liveCvData.id;
+    return liveCvList[0]?.id ?? "";
+  }, [liveCvData.id, liveCvList]);
+
+  const { data: liveReview } = useQuery({
+    queryKey: ["cv", "review", activeLiveCvId],
+    queryFn: () => fetchCvReviewApi(activeLiveCvId),
+    enabled: !IS_MOCK_MODE && isValidUuid(activeLiveCvId),
+  });
+
+  const { data: liveClaims = [] } = useQuery({
+    queryKey: ["cv", "claims", activeLiveCvId],
+    queryFn: () => fetchCvClaimsApi(activeLiveCvId),
+    enabled: !IS_MOCK_MODE && isValidUuid(activeLiveCvId),
+  });
+
+  const cvData = IS_MOCK_MODE ? mockCvData : liveCvData;
+  const cvClaims = IS_MOCK_MODE ? mockCvClaims : liveClaims;
+  const evidenceRequests = IS_MOCK_MODE ? mockEvidenceRequests : liveEvidenceMap;
+  const isDiscoverable = IS_MOCK_MODE
+    ? mockIsDiscoverable
+    : (liveProfile?.isSearchable ?? false);
+
+  const emptyFields: MockEmptyField[] = useMemo(() => {
+    if (IS_MOCK_MODE) return mockEmptyFields;
+    const rawNames = liveReview?.empty_fields ?? [];
+    if (rawNames.length === 0) return [];
+    return rawNames.map((name) => ({
+      id: `live_${name}`,
+      label: name.replace(/_/g, " "),
+      description:
+        "Tidak ditemukan pada hasil ekstraksi CV. Lengkapi bila relevan untuk profil Anda.",
+      placeholder: `Isi ${name.replace(/_/g, " ")}…`,
+      value: liveFilledFields[`live_${name}`] ?? null,
+      dismissed: Boolean(liveDismissedFields[`live_${name}`]),
+    }));
+  }, [mockEmptyFields, liveReview?.empty_fields, liveFilledFields, liveDismissedFields]);
+
+  const updateCvData = useCallback(
+    (partial: Partial<MockCvData>) => {
+      if (IS_MOCK_MODE) {
+        mockUpdateCvData(partial);
+      } else {
+        setLiveCvData((prev) => ({ ...prev, ...partial }));
+      }
+    },
+    [mockUpdateCvData],
+  );
+
+  const fillEmptyField = useCallback(
+    (fieldId: string, value: string) => {
+      if (IS_MOCK_MODE) mockFillEmptyField(fieldId, value);
+      else setLiveFilledFields((prev) => ({ ...prev, [fieldId]: value }));
+    },
+    [mockFillEmptyField],
+  );
+
+  const dismissEmptyField = useCallback(
+    (fieldId: string) => {
+      if (IS_MOCK_MODE) mockDismissEmptyField(fieldId);
+      else setLiveDismissedFields((prev) => ({ ...prev, [fieldId]: true }));
+    },
+    [mockDismissEmptyField],
+  );
+
+  const [activeTab, setActiveTab] = useState<InspectorTab>(
+    IS_MOCK_MODE ? "needs-evidence" : "profile-data",
+  );
   const [uploadOpen, setUploadOpen] = useState(false);
   const [evidenceModalClaimId, setEvidenceModalClaimId] = useState<string | null>(null);
   const [highlightedClaimId, setHighlightedClaimId] = useState<string | null>(null);
@@ -106,6 +247,68 @@ export function SeekerCvPage() {
   const [showAddProof, setShowAddProof] = useState(false);
   const [newSkill, setNewSkill] = useState("");
   const [syncing, setSyncing] = useState(false);
+
+  // Hidrasi live CV pertama dari API saat ditemukan
+  useEffect(() => {
+    if (IS_MOCK_MODE) return;
+    const first = liveCvList[0];
+    if (!first) return;
+    const timer = window.setTimeout(() => {
+      setLiveCvData((prev) => {
+      if (prev.id === first.id) {
+        return { ...prev, parseStatus: first.parse_status };
+      }
+      const parsed = (liveReview?.parsed_data ?? first.parsed_data) as
+        | {
+            education?: Array<{
+              institution?: string;
+              degree?: string | null;
+              major?: string | null;
+              start_date?: string | null;
+              end_date?: string | null;
+            }>;
+            experience?: Array<{
+              company?: string;
+              title?: string;
+              start_date?: string | null;
+              end_date?: string | null;
+              description?: string | null;
+            }>;
+            skills?: string[];
+          }
+        | null
+        | undefined;
+      const firstEdu = parsed?.education?.[0];
+      const mappedExperiences: MockCvExperienceItem[] = (parsed?.experience ?? []).map(
+        (exp, idx) => ({
+          id: `exp_api_${idx}`,
+          role: exp.title ?? "",
+          organization: exp.company ?? "",
+          period: [exp.start_date, exp.end_date].filter(Boolean).join(" – "),
+          description: exp.description ?? "",
+        }),
+      );
+      return {
+        ...EMPTY_LIVE_CV_DATA,
+        id: first.id,
+        fileName:
+          first.source === "builder" ? "Draf CV Manual" : `CV_${first.id.slice(0, 6)}.pdf`,
+        parseStatus: first.parse_status,
+        fullName: liveProfile?.name || prev.fullName,
+        headline: liveProfile?.headline || prev.headline,
+        location: liveProfile?.location || prev.location,
+        email: authUser?.email || prev.email,
+        educationInstitution: firstEdu?.institution ?? "",
+        educationDegree: [firstEdu?.degree, firstEdu?.major].filter(Boolean).join(" "),
+        educationPeriod: [firstEdu?.start_date, firstEdu?.end_date].filter(Boolean).join(" – "),
+        experiences: mappedExperiences,
+        skills: parsed?.skills ?? [],
+        isManualBlankDraft: first.source === "builder",
+      };
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [liveCvList, liveReview, liveProfile, authUser?.email]);
 
   // Drag-resize panel kanan (desktop lg+)
   const DEFAULT_PANEL_WIDTH = 456;
@@ -266,19 +469,22 @@ export function SeekerCvPage() {
     const deg = watchedProfile.educationDegree ?? cvData.educationDegree ?? "";
     const combinedEdu = [deg.trim(), inst.trim()].filter(Boolean).join(" — ");
 
-    updateCvData({
-      fullName: watchedProfile.fullName ?? cvData.fullName,
-      headline: watchedProfile.headline ?? cvData.headline,
-      email: watchedProfile.email ?? cvData.email,
-      phone: watchedProfile.phone ?? cvData.phone,
-      location: watchedProfile.location ?? cvData.location,
-      linkedin: watchedProfile.linkedin ?? cvData.linkedin,
-      summary: watchedProfile.summary ?? cvData.summary,
-      educationInstitution: inst,
-      educationDegree: deg,
-      educationTitle: combinedEdu,
-      educationPeriod: watchedProfile.educationPeriod ?? cvData.educationPeriod,
-    });
+    const timer = window.setTimeout(() => {
+      updateCvData({
+        fullName: watchedProfile.fullName ?? cvData.fullName,
+        headline: watchedProfile.headline ?? cvData.headline,
+        email: watchedProfile.email ?? cvData.email,
+        phone: watchedProfile.phone ?? cvData.phone,
+        location: watchedProfile.location ?? cvData.location,
+        linkedin: watchedProfile.linkedin ?? cvData.linkedin,
+        summary: watchedProfile.summary ?? cvData.summary,
+        educationInstitution: inst,
+        educationDegree: deg,
+        educationTitle: combinedEdu,
+        educationPeriod: watchedProfile.educationPeriod ?? cvData.educationPeriod,
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [
     watchedProfile.fullName,
     watchedProfile.headline,
@@ -306,11 +512,35 @@ export function SeekerCvPage() {
   async function handleVisibilityToggle(checked: boolean) {
     try {
       await updateProfileVisibility(checked);
+      if (!IS_MOCK_MODE) {
+        void queryClient.invalidateQueries({ queryKey: ["me", "profile"] });
+      }
       toast.success(
-        checked ? "Profil aktif di pencarian HR" : "Profil disembunyikan dari pencarian HR",
+        checked
+          ? "Profil Anda kini dapat dicari HR"
+          : "Profil Anda kini tidak dapat dicari HR",
       );
     } catch {
       toast.error("Gagal memperbarui visibilitas profil");
+    }
+  }
+
+  async function handleExportPdf() {
+    if (!isValidUuid(cvData.id)) {
+      toast.warning("Simpan draf CV terlebih dahulu sebelum mengekspor PDF.");
+      return;
+    }
+    setExportingPdf(true);
+    try {
+      const res = await exportCvPdfApi(cvData.id);
+      window.open(res.url, "_blank", "noopener,noreferrer");
+      toast.success("PDF CV berhasil dibuat");
+    } catch (err) {
+      toast.error("Gagal mengekspor PDF CV", {
+        description: err instanceof Error ? err.message : "Silakan coba kembali beberapa saat lagi.",
+      });
+    } finally {
+      setExportingPdf(false);
     }
   }
 
@@ -378,20 +608,34 @@ export function SeekerCvPage() {
             Unggah CV
           </Button>
 
+          {!IS_MOCK_MODE && isValidUuid(cvData.id) ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="hidden h-8 text-xs sm:inline-flex"
+              disabled={exportingPdf}
+              onClick={() => void handleExportPdf()}
+            >
+              <Download data-icon="inline-start" strokeWidth={1.5} />
+              {exportingPdf ? "Mengekspor…" : "Ekspor PDF"}
+            </Button>
+          ) : null}
+
           <Button
             type="button"
             variant={isManualMode ? "default" : "secondary"}
             size="sm"
             className="hidden h-8 text-xs sm:inline-flex"
             onClick={() => {
+              if (!IS_MOCK_MODE && !manualStartedInLive) {
+                handleStartManualFromScratch("from_profile");
+                return;
+              }
               if (!cvData.isManualBlankDraft) {
                 updateCvData({ isManualBlankDraft: true });
-                setActiveTab("profile-data");
-              } else {
-                setActiveTab((prev) =>
-                  prev === "profile-data" ? "needs-evidence" : "profile-data",
-                );
               }
+              setActiveTab("profile-data");
             }}
           >
             Buat CV Manual
@@ -399,7 +643,16 @@ export function SeekerCvPage() {
         </div>
       ),
     }),
-    [cvData.parseStatus, cvData.isManualBlankDraft, isDiscoverable, isManualMode, updateCvData],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      cvData.id,
+      cvData.parseStatus,
+      cvData.isManualBlankDraft,
+      isDiscoverable,
+      isManualMode,
+      exportingPdf,
+      updateCvData,
+    ],
   );
 
   useAppShellHeader(headerConfig);
@@ -441,21 +694,49 @@ export function SeekerCvPage() {
   }
 
   function handleStartManualFromScratch(mode: "blank" | "from_profile") {
-    startManualCvDraft(mode);
-    const updated = useMockStore.getState().cvData;
-    profileForm.reset({
-      fullName: updated.fullName,
-      headline: updated.headline,
-      email: updated.email,
-      phone: updated.phone,
-      location: updated.location,
-      linkedin: updated.linkedin,
-      summary: updated.summary,
-      educationInstitution: updated.educationInstitution ?? "",
-      educationDegree: updated.educationDegree ?? "",
-      educationPeriod: updated.educationPeriod,
-    });
-    setGpaDraft(updated.gpa ?? null);
+    if (IS_MOCK_MODE) {
+      startManualCvDraft(mode);
+      const updated = useMockStore.getState().cvData;
+      profileForm.reset({
+        fullName: updated.fullName,
+        headline: updated.headline,
+        email: updated.email,
+        phone: updated.phone,
+        location: updated.location,
+        linkedin: updated.linkedin,
+        summary: updated.summary,
+        educationInstitution: updated.educationInstitution ?? "",
+        educationDegree: updated.educationDegree ?? "",
+        educationPeriod: updated.educationPeriod,
+      });
+      setGpaDraft(updated.gpa ?? null);
+    } else {
+      setManualStartedInLive(true);
+      const nextLive: MockCvData =
+        mode === "blank"
+          ? { ...EMPTY_LIVE_CV_DATA }
+          : {
+              ...EMPTY_LIVE_CV_DATA,
+              fullName: liveProfile?.name ?? "",
+              headline: liveProfile?.headline ?? "",
+              email: authUser?.email ?? "",
+              location: liveProfile?.location ?? "",
+            };
+      setLiveCvData(nextLive);
+      profileForm.reset({
+        fullName: nextLive.fullName,
+        headline: nextLive.headline,
+        email: nextLive.email,
+        phone: nextLive.phone,
+        location: nextLive.location,
+        linkedin: nextLive.linkedin,
+        summary: nextLive.summary,
+        educationInstitution: nextLive.educationInstitution,
+        educationDegree: nextLive.educationDegree,
+        educationPeriod: nextLive.educationPeriod,
+      });
+      setGpaDraft(null);
+    }
     setGpaError(null);
     setActiveTab("profile-data");
     toast.success(
@@ -531,45 +812,114 @@ export function SeekerCvPage() {
 
   async function handleAddProofLink(values: ProofLinkValues) {
     try {
-      await submitProofLink(cvData.id, values.url, values.title);
+      const targetClaimId = IS_MOCK_MODE ? cvData.id : (unverifiedClaims[0]?.id ?? "");
+      await submitProofLink(targetClaimId, values.url, values.title);
+      if (!IS_MOCK_MODE && isValidUuid(cvData.id)) {
+        void queryClient.invalidateQueries({ queryKey: ["cv", "claims", cvData.id] });
+      }
       proofForm.reset();
       setShowAddProof(false);
       toast.success("Tautan bukti ditambahkan", {
         description: `${values.title} masuk daftar Terverifikasi sebagai Tautan Bukti.`,
       });
-    } catch {
-      toast.error("Gagal menambahkan tautan bukti");
+    } catch (err) {
+      toast.error("Gagal menambahkan tautan bukti", {
+        description: err instanceof Error ? err.message : undefined,
+      });
     }
   }
 
   async function handleSaveDraft() {
     try {
-      if (isManualMode) {
-        await saveManualCvBuilderApi({
-          full_name: cvData.fullName,
-          headline: cvData.headline,
-          summary: cvData.summary,
-          location: cvData.location,
-          skills: cvData.skills,
-        });
+      if (!IS_MOCK_MODE) {
+        if (isValidUuid(cvData.id)) {
+          await updateCvReviewApi(cvData.id, {
+            education: cvData.educationInstitution
+              ? [
+                  {
+                    institution: cvData.educationInstitution,
+                    degree: cvData.educationDegree || null,
+                    major: null,
+                    start_date: cvData.educationPeriod || null,
+                    end_date: null,
+                  },
+                ]
+              : [],
+            experience: (cvData.experiences ?? []).map((exp) => ({
+              company: exp.organization,
+              title: exp.role,
+              start_date: exp.period || null,
+              end_date: null,
+              description: exp.description || null,
+            })),
+            skills: cvData.skills,
+          });
+          void queryClient.invalidateQueries({ queryKey: ["cv", "review", cvData.id] });
+        } else {
+          const created = await saveManualCvBuilderApi({
+            full_name: cvData.fullName || liveProfile?.name || authUser?.name || "Pelamar",
+            headline: cvData.headline || undefined,
+            summary: cvData.summary || undefined,
+            location: cvData.location || undefined,
+            skills: cvData.skills,
+            education: cvData.educationInstitution
+              ? [
+                  {
+                    institution: cvData.educationInstitution,
+                    degree: cvData.educationDegree || null,
+                    major: null,
+                    start_date: cvData.educationPeriod || null,
+                    end_date: null,
+                  },
+                ]
+              : [],
+            experience: (cvData.experiences ?? []).map((exp) => ({
+              company: exp.organization,
+              title: exp.role,
+              start_date: exp.period || null,
+              end_date: null,
+              description: exp.description || null,
+            })),
+          });
+          if (created?.cv_id && isValidUuid(created.cv_id)) {
+            setLiveCvData((prev) => ({ ...prev, id: created.cv_id! }));
+          }
+          void queryClient.invalidateQueries({ queryKey: ["me", "cvs"] });
+          void queryClient.invalidateQueries({ queryKey: ["me", "cvs", "raw"] });
+        }
       }
       toast.success("Draf CV disimpan", {
         description: "Data belum disinkronkan ke profil utama hingga Anda menyetujuinya.",
       });
-    } catch {
-      toast.error("Gagal menyimpan draf CV");
+    } catch (err) {
+      toast.error("Gagal menyimpan draf CV", {
+        description: err instanceof Error ? err.message : undefined,
+      });
     }
   }
 
+  const canApproveAndSync = IS_MOCK_MODE || isValidUuid(cvData.id);
+
   async function handleApproveAndSync() {
+    if (!canApproveAndSync) {
+      toast.warning("Simpan draf CV atau unggah berkas CV terlebih dahulu");
+      return;
+    }
     setSyncing(true);
     try {
       await approveAndSyncCv(cvData.id);
+      if (!IS_MOCK_MODE) {
+        setLiveCvData((prev) => ({ ...prev, cvSyncedAt: new Date().toISOString() }));
+        void queryClient.invalidateQueries({ queryKey: ["me", "profile"] });
+        void queryClient.invalidateQueries({ queryKey: ["me", "profile", "completeness"] });
+      }
       toast.success("CV disetujui & disinkronkan ke profil", {
         description: "Perubahan tercatat otomatis di riwayat audit dan siap untuk pencocokan.",
       });
-    } catch {
-      toast.error("Gagal menyinkronkan CV ke profil");
+    } catch (err) {
+      toast.error("Gagal menyinkronkan CV ke profil", {
+        description: err instanceof Error ? err.message : undefined,
+      });
     } finally {
       setSyncing(false);
     }
@@ -583,6 +933,60 @@ export function SeekerCvPage() {
     } catch {
       toast.error("Gagal menyalin tautan");
     }
+  }
+
+  const showLiveEmptyState =
+    !IS_MOCK_MODE && !loadingLiveCvs && liveCvList.length === 0 && !manualStartedInLive;
+
+  if (showLiveEmptyState) {
+    return (
+      <div className="w-full pt-2 pr-6 pb-4 pl-5 xl:pr-9">
+        <div className="flex min-h-[calc(100vh-120px)] w-full flex-col items-center justify-center rounded-2xl bg-[#F4F6F9] p-8 text-center">
+          <div className="flex max-w-md flex-col items-center gap-4 rounded-2xl border border-slate-200/80 bg-white p-8 shadow-xs">
+            <div className="flex size-12 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600">
+              <FileText className="size-6" strokeWidth={1.5} aria-hidden />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <h2 className="text-base font-semibold text-slate-900">
+                Belum ada dokumen CV tersimpan
+              </h2>
+              <p className="text-xs leading-relaxed text-slate-600">
+                Unggah berkas CV (PDF/DOCX) untuk ekstraksi otomatis dengan Claim Guard, atau susun
+                CV secara manual langsung dari nol tanpa mengunggah berkas.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                className="h-9 px-4 text-xs"
+                onClick={() => setUploadOpen(true)}
+              >
+                <Upload data-icon="inline-start" strokeWidth={1.5} />
+                Unggah CV (PDF/DOCX)
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-9 px-4 text-xs"
+                onClick={() => handleStartManualFromScratch("from_profile")}
+              >
+                <FilePenLine data-icon="inline-start" strokeWidth={1.5} />
+                Buat CV Manual
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <CvUploadModal
+          open={uploadOpen}
+          onOpenChange={setUploadOpen}
+          onFallbackManual={() => handleStartManualFromScratch("from_profile")}
+        />
+      </div>
+    );
   }
 
   return (
@@ -1727,7 +2131,12 @@ export function SeekerCvPage() {
                 variant="ai"
                 size="sm"
                 className="h-9 flex-1"
-                disabled={syncing}
+                disabled={syncing || !canApproveAndSync}
+                title={
+                  !canApproveAndSync
+                    ? "Simpan draf CV terlebih dahulu sebelum menyinkronkan ke profil"
+                    : undefined
+                }
                 onClick={() => void handleApproveAndSync()}
               >
                 {syncing ? "Menyinkronkan…" : "Setujui & Sinkronkan ke Profil"}
