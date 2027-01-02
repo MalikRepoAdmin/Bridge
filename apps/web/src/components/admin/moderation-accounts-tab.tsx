@@ -349,9 +349,9 @@ export function ModerationAccountsTab() {
                     <span className="text-[11px] font-medium text-slate-500">
                       Tanggal Bergabung
                     </span>
-                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                    <span className="inline-flex items-center gap-1.5 font-sans text-sm font-semibold text-slate-900 tabular-nums">
                       <Calendar className="size-3.5 text-slate-400" strokeWidth={1.5} aria-hidden />
-                      12 Des 2026
+                      {activeAccount.joinedDateLabel ?? (IS_MOCK_MODE ? "12 Des 2026" : "—")}
                     </span>
                   </div>
                   <div className="flex flex-col gap-1">
@@ -365,11 +365,13 @@ export function ModerationAccountsTab() {
                   <div className="flex flex-col gap-1">
                     <span className="text-[11px] font-medium text-slate-500">Total Laporan</span>
                     <span className="font-sans text-sm font-semibold text-slate-900 tabular-nums">
-                      {activeAccount.note.includes("2 laporan")
-                        ? "2 laporan"
-                        : activeAccount.status === "disabled"
-                          ? "3 laporan"
-                          : "0 laporan"}
+                      {activeAccount.reportsCount !== undefined
+                        ? `${activeAccount.reportsCount} laporan`
+                        : activeAccount.note.includes("2 laporan")
+                          ? "2 laporan"
+                          : activeAccount.status === "disabled"
+                            ? "3 laporan"
+                            : "0 laporan"}
                     </span>
                   </div>
                 </div>

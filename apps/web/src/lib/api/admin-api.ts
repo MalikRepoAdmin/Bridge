@@ -17,6 +17,23 @@ type AgentActionList = components["schemas"]["AgentActionList"];
 type AdminUserList = components["schemas"]["AdminUserList"];
 type CompanyList = components["schemas"]["CompanyList"];
 type RiskAssessmentList = components["schemas"]["RiskAssessmentList"];
+type SkillList = components["schemas"]["SkillList"];
+
+const VALID_SKILL_CATEGORIES = new Set<CatalogSkillCategory>([
+  "Backend",
+  "Frontend",
+  "Data & AI",
+  "Cloud & DevOps",
+  "Produk & Desain",
+  "Soft Skill",
+]);
+
+function normalizeSkillCategory(raw?: string | null): CatalogSkillCategory {
+  if (raw && VALID_SKILL_CATEGORIES.has(raw as CatalogSkillCategory)) {
+    return raw as CatalogSkillCategory;
+  }
+  return "Backend";
+}
 
 export interface AdminConsoleData {
   traces: MockAdminTrace[];
@@ -241,23 +258,30 @@ export async function fetchModeratedAccountsApi(): Promise<MockModeratedAccount[
     return useMockStore.getState().moderatedAccounts;
   }
   const res = await apiClient.get<AdminUserList>("/admin/users");
-  return (res.data ?? []).map((u) => ({
-    id: u.id,
-    name: u.full_name || u.email,
-    email: u.email,
-    role: u.role,
-    status: u.status,
-    note:
-      u.disabled_reason ||
-      u.last_activity_summary ||
-      (u.reports_count > 0
-        ? `${u.reports_count} laporan aktivitas`
-        : `Terdaftar ${new Date(u.created_at).toLocaleDateString("id-ID", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          })}`),
-  }));
+  return (res.data ?? []).map((u) => {
+    const joinedDateLabel = u.created_at
+      ? new Date(u.created_at).toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+      : "—";
+    return {
+      id: u.id,
+      name: u.full_name || u.email,
+      email: u.email,
+      role: u.role,
+      status: u.status,
+      joinedDateLabel,
+      reportsCount: u.reports_count ?? 0,
+      note:
+        u.disabled_reason ||
+        u.last_activity_summary ||
+        (u.reports_count > 0
+          ? `${u.reports_count} laporan aktivitas`
+          : `Terdaftar ${joinedDateLabel}`),
+    };
+  });
 }
 
 export async function disableUserAccountApi(params: {
@@ -287,7 +311,17 @@ export async function enableUserAccountApi(params: {
 }
 
 export async function fetchCatalogSkillsApi(): Promise<MockCatalogSkill[]> {
-  return IS_MOCK_MODE ? useMockStore.getState().catalogSkills : [];
+  if (IS_MOCK_MODE) {
+    return useMockStore.getState().catalogSkills;
+  }
+  const res = await apiClient.get<SkillList>("/skills?limit=100");
+  return (res.data ?? []).map((item) => ({
+    id: item.id,
+    name: item.name,
+    category: normalizeSkillCategory(item.category),
+    active: true,
+    updatedLabel: "Aktif di katalog",
+  }));
 }
 
 export async function createCatalogSkillApi(params: {

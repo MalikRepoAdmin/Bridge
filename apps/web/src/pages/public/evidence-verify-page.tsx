@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { Badge, Button, Label, Separator, Textarea, cn } from "@bridge/ui";
 import { fetchPublicEvidence, submitPublicEvidenceResponse } from "@/lib/api/cv-api";
 import { IS_MOCK_MODE } from "@/lib/env";
-import type { EvidenceDecision, MockEvidenceRequest } from "@/mocks/mockStore";
+import type { EvidenceDecision } from "@/mocks/mockStore";
 
 const DECISION_OPTIONS: {
   value: EvidenceDecision;
@@ -57,17 +57,13 @@ export function EvidenceVerifyPage() {
 
   const { data, isLoading: loading } = useQuery({
     queryKey: ["public-evidence", token],
-    queryFn: async () => {
-      const res = await fetchPublicEvidence(token);
-      if (!res) return { request: null as MockEvidenceRequest | null, isExpired: false };
-      const expired =
-        res.status === "expired" || new Date(res.expiresAt).getTime() < Date.now();
-      return { request: res, isExpired: expired };
-    },
+    queryFn: () => fetchPublicEvidence(token),
   });
 
   const request = data?.request ?? null;
-  const isExpired = data?.isExpired ?? false;
+  const errorStatus = data?.errorStatus ?? null;
+  const isGone = errorStatus === "gone";
+  const isNotFound = errorStatus === "not_found" || (!request && !isGone);
 
   async function handleSubmit() {
     if (!request) return;
@@ -110,18 +106,38 @@ export function EvidenceVerifyPage() {
             <p className="py-10 text-center text-sm text-muted-foreground">
               Memuat permintaan verifikasi…
             </p>
-          ) : !request || isExpired ? (
+          ) : isGone ? (
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <div className="flex size-11 items-center justify-center rounded-xl border border-amber-300/80 bg-amber-50 text-amber-700">
+                <Clock className="size-5" strokeWidth={1.5} aria-hidden />
+              </div>
+              <div className="flex max-w-md flex-col gap-1">
+                <h1 className="text-lg font-semibold text-foreground">
+                  Tautan Verifikasi Sudah Digunakan atau Kedaluwarsa
+                </h1>
+                <p className="text-sm leading-relaxed text-text-secondary">
+                  Tautan verifikasi sekali pakai ini telah direspons sebelumnya atau masa berlakunya
+                  (7 hari) telah berakhir. Hubungi pelamar jika diperlukan tautan baru.
+                </p>
+              </div>
+              {IS_MOCK_MODE ? (
+                <Button asChild variant="secondary" size="sm" className="mt-2">
+                  <Link to="/seeker/cv">Kembali ke CV &amp; Claim Guard</Link>
+                </Button>
+              ) : null}
+            </div>
+          ) : isNotFound || !request ? (
             <div className="flex flex-col items-center gap-3 py-8 text-center">
               <div className="flex size-11 items-center justify-center rounded-xl border border-destructive-border bg-destructive-bg text-destructive-text">
                 <AlertCircle className="size-5" strokeWidth={1.5} aria-hidden />
               </div>
-              <div className="flex max-w-sm flex-col gap-1">
+              <div className="flex max-w-md flex-col gap-1">
                 <h1 className="text-lg font-semibold text-foreground">
-                  Token Tidak Valid / Kedaluwarsa
+                  Tautan Verifikasi Tidak Ditemukan
                 </h1>
-                <p className="text-sm text-text-secondary">
-                  Tautan verifikasi ini tidak ditemukan atau masa berlakunya (7 hari) sudah
-                  berakhir. Hubungi pelamar jika diperlukan tautan baru.
+                <p className="text-sm leading-relaxed text-text-secondary">
+                  Tautan verifikasi yang Anda buka tidak valid atau tidak terdaftar di sistem
+                  Bridge. Pastikan alamat tautan sudah lengkap dan benar.
                 </p>
               </div>
               {IS_MOCK_MODE ? (

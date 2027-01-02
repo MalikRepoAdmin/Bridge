@@ -99,17 +99,19 @@ export function SeekerProfilePage() {
     ? mockIsDiscoverable
     : (remoteProfile?.isSearchable ?? false);
 
-  const consentDateLabel = useMemo(() => {
-    if (IS_MOCK_MODE) return candidate.consentRecordedAt;
-    if (!authUser?.consentAt) return "—";
-    const parsed = new Date(authUser.consentAt);
-    if (Number.isNaN(parsed.getTime())) return "—";
-    return parsed.toLocaleDateString("id-ID", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  }, [authUser?.consentAt, candidate.consentRecordedAt]);
+  const consentDateLabel = IS_MOCK_MODE
+    ? candidate.consentRecordedAt
+    : authUser?.consentAt
+      ? (() => {
+          const parsed = new Date(authUser.consentAt);
+          if (Number.isNaN(parsed.getTime())) return "—";
+          return parsed.toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          });
+        })()
+      : "—";
 
   const [cvToDeleteId, setCvToDeleteId] = useState<string | null>(null);
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);

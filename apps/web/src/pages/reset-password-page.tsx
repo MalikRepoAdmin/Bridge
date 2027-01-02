@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft } from "lucide-react";
+import { AlertCircle, ArrowLeft } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -72,52 +72,76 @@ export function ResetPasswordPage() {
     }
   }
 
+  const hasMissingToken = !token.trim() && !IS_MOCK_MODE;
+
   return (
     <AuthLayout transitionKey="reset-password">
       <div className="flex flex-col gap-5">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-xl leading-7 font-semibold text-foreground">
-            Atur kata sandi baru
-          </h2>
-          <p className="text-sm text-text-secondary">
-            Buat kata sandi yang kuat untuk melindungi akun dan dokumen CV Anda.
-          </p>
-        </div>
-
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="reset-password">Kata Sandi Baru</Label>
-            <PasswordInput
-              id="reset-password"
-              autoComplete="new-password"
-              placeholder="Minimal 8 karakter, huruf dan angka"
-              aria-invalid={Boolean(errors.password)}
-              {...register("password")}
-            />
-            <PasswordCriteria value={passwordValue ?? ""} />
-            {errors.password ? (
-              <p className="text-xs text-destructive-text">{errors.password.message}</p>
-            ) : null}
+        {hasMissingToken ? (
+          <div className="flex flex-col items-center gap-3.5 py-4 text-center">
+            <div className="flex size-11 items-center justify-center rounded-xl border border-destructive-border bg-destructive-bg text-destructive-text">
+              <AlertCircle className="size-5" strokeWidth={1.5} aria-hidden />
+            </div>
+            <div className="flex flex-col gap-1">
+              <h2 className="text-lg font-semibold text-foreground">
+                Tautan Atur Ulang Tidak Valid
+              </h2>
+              <p className="text-sm leading-relaxed text-text-secondary">
+                Tautan atur ulang kata sandi tidak valid atau token tidak ditemukan. Silakan ajukan
+                permintaan tautan baru melalui halaman lupa kata sandi.
+              </p>
+            </div>
+            <Button asChild className="mt-1 w-full">
+              <Link to="/forgot-password">Minta Tautan Reset Baru</Link>
+            </Button>
           </div>
+        ) : (
+          <>
+            <div className="flex flex-col gap-1">
+              <h2 className="text-xl leading-7 font-semibold text-foreground">
+                Atur kata sandi baru
+              </h2>
+              <p className="text-sm text-text-secondary">
+                Buat kata sandi yang kuat untuk melindungi akun dan dokumen CV Anda.
+              </p>
+            </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="reset-confirm">Konfirmasi Kata Sandi</Label>
-            <PasswordInput
-              id="reset-confirm"
-              autoComplete="new-password"
-              placeholder="Ulangi kata sandi baru"
-              aria-invalid={Boolean(errors.confirmPassword)}
-              {...register("confirmPassword")}
-            />
-            {errors.confirmPassword ? (
-              <p className="text-xs text-destructive-text">{errors.confirmPassword.message}</p>
-            ) : null}
-          </div>
+            <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="reset-password">Kata Sandi Baru</Label>
+                <PasswordInput
+                  id="reset-password"
+                  autoComplete="new-password"
+                  placeholder="Minimal 8 karakter, huruf dan angka"
+                  aria-invalid={Boolean(errors.password)}
+                  {...register("password")}
+                />
+                <PasswordCriteria value={passwordValue ?? ""} />
+                {errors.password ? (
+                  <p className="text-xs text-destructive-text">{errors.password.message}</p>
+                ) : null}
+              </div>
 
-          <Button type="submit" className="mt-1 w-full" disabled={isSubmitting}>
-            {isSubmitting ? "Menyimpan…" : "Simpan Kata Sandi Baru"}
-          </Button>
-        </form>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="reset-confirm">Konfirmasi Kata Sandi</Label>
+                <PasswordInput
+                  id="reset-confirm"
+                  autoComplete="new-password"
+                  placeholder="Ulangi kata sandi baru"
+                  aria-invalid={Boolean(errors.confirmPassword)}
+                  {...register("confirmPassword")}
+                />
+                {errors.confirmPassword ? (
+                  <p className="text-xs text-destructive-text">{errors.confirmPassword.message}</p>
+                ) : null}
+              </div>
+
+              <Button type="submit" className="mt-1 w-full" disabled={isSubmitting}>
+                {isSubmitting ? "Menyimpan…" : "Simpan Kata Sandi Baru"}
+              </Button>
+            </form>
+          </>
+        )}
 
         <Link
           to="/login"

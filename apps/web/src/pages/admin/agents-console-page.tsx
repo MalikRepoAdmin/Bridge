@@ -371,6 +371,40 @@ export function AdminAgentsConsolePage() {
     customCanvas: true,
   });
 
+  const latestFallbackTrace = useMemo(
+    () => traces.find((t) => t.status === "FAILED") ?? null,
+    [traces],
+  );
+
+  const reliabilityMetrics = useMemo(() => {
+    if (IS_MOCK_MODE) {
+      return {
+        executionsLabel: "142 eksekusi",
+        schemaValidPercent: "98,6%",
+        noHitlPercent: "0%",
+        safeFallbackPercent: "100%",
+        avgLatencyLabel: "590ms",
+      };
+    }
+    const totalExec = traces.length;
+    const failedCount = traces.filter((t) => t.status === "FAILED").length;
+    const validPct =
+      totalExec > 0
+        ? `${(((totalExec - failedCount) / totalExec) * 100).toFixed(1).replace(".", ",")}%`
+        : "—";
+    const avgMs =
+      totalExec > 0
+        ? Math.round(traces.reduce((s, t) => s + (t.totalDurationMs || 0), 0) / totalExec)
+        : null;
+    return {
+      executionsLabel: `${totalExec} eksekusi`,
+      schemaValidPercent: validPct,
+      noHitlPercent: totalExec > 0 ? "0%" : "—",
+      safeFallbackPercent: totalExec > 0 ? "100%" : "—",
+      avgLatencyLabel: avgMs !== null && avgMs > 0 ? `${avgMs}ms` : "—",
+    };
+  }, [traces]);
+
   const inspectorState: AgentActionState =
     activeTrace && activeNode
       ? deriveInspectorState(activeTrace.status, activeNode.status)
@@ -533,30 +567,36 @@ export function AdminAgentsConsolePage() {
                 <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                   Fallback Terbaru (Gagal Aman)
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConsoleTab("all");
-                    handleSelectTrace("act_006");
-                  }}
-                  className="flex flex-col gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 text-left transition-colors hover:border-destructive-border hover:bg-destructive-bg/30"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="size-1.5 rounded-full bg-destructive" aria-hidden />
-                      <span className="font-mono text-xs font-semibold text-foreground">
-                        verify_company_domain
-                      </span>
+                {latestFallbackTrace ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConsoleTab("all");
+                      handleSelectTrace(latestFallbackTrace.id);
+                    }}
+                    className="flex flex-col gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 text-left transition-colors hover:border-destructive-border hover:bg-destructive-bg/30"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="size-1.5 rounded-full bg-destructive" aria-hidden />
+                        <span className="font-mono text-xs font-semibold text-foreground">
+                          {latestFallbackTrace.activeToolName}
+                        </span>
+                      </div>
+                      <AgentStateEnumBadge state="FAILED" />
                     </div>
-                    <AgentStateEnumBadge state="FAILED" />
+                    <p className="font-mono text-[11px] text-text-secondary">
+                      {latestFallbackTrace.entityId} • {latestFallbackTrace.actor}
+                    </p>
+                    <p className="text-xs text-text-secondary">
+                      Dialihkan ke tinjauan manual operator tanpa crash.
+                    </p>
+                  </button>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-3.5 py-3 text-xs text-slate-500">
+                    Belum ada kejadian fallback gagal yang tercatat.
                   </div>
-                  <p className="font-mono text-[11px] text-text-secondary">
-                    job_kd_204 (CV Karya Digital) • Timeout 5000ms
-                  </p>
-                  <p className="text-xs text-text-secondary">
-                    Dialihkan ke tinjauan manual operator tanpa crash.
-                  </p>
-                </button>
+                )}
               </div>
             </section>
 
@@ -569,27 +609,27 @@ export function AdminAgentsConsolePage() {
                 <h2 className="text-base font-semibold text-foreground">
                   Reliabilitas Agen (24 Jam)
                 </h2>
-                <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                  142 eksekusi
+                <span className="font-sans text-xs text-muted-foreground tabular-nums">
+                  {reliabilityMetrics.executionsLabel}
                 </span>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div className="flex flex-col gap-1">
-                  <span className="font-mono text-2xl font-bold text-emerald-700 tabular-nums">
-                    98,6%
+                  <span className="font-sans text-2xl font-bold text-emerald-700 tabular-nums">
+                    {reliabilityMetrics.schemaValidPercent}
                   </span>
                   <span className="text-xs text-text-secondary">Validasi Skema Tool</span>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                    0%
+                  <span className="font-sans text-2xl font-bold text-slate-900 tabular-nums">
+                    {reliabilityMetrics.noHitlPercent}
                   </span>
                   <span className="text-xs text-text-secondary">Aksi Tanpa HITL</span>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="font-mono text-2xl font-bold text-primary tabular-nums">
-                    100%
+                  <span className="font-sans text-2xl font-bold text-primary tabular-nums">
+                    {reliabilityMetrics.safeFallbackPercent}
                   </span>
                   <span className="text-xs text-text-secondary">Fallback Tanpa Crash</span>
                 </div>
@@ -598,7 +638,9 @@ export function AdminAgentsConsolePage() {
               <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
                 <span className="text-text-secondary">
                   Rata-rata latensi:{" "}
-                  <span className="font-mono font-medium text-foreground tabular-nums">590ms</span>
+                  <span className="font-sans font-medium text-foreground tabular-nums">
+                    {reliabilityMetrics.avgLatencyLabel}
+                  </span>
                 </span>
                 <span className="font-medium text-emerald-700">Status SLA: Normal</span>
               </div>
@@ -653,7 +695,9 @@ export function AdminAgentsConsolePage() {
                     ? activeTrace.expiresInLabel
                     : activeTrace?.status === "FAILED"
                       ? activeTrace.expiresInLabel
-                      : `Menunggu persetujuan pemilik akun (${activeTrace?.actor ?? "usr_deco_01"}) • ${activeTrace?.expiresInLabel ?? "Kedaluwarsa dalam 23 jam"}`}
+                      : activeTrace
+                        ? `Menunggu persetujuan pemilik akun (${activeTrace.actor}) • ${activeTrace.expiresInLabel}`
+                        : "Belum ada aksi agen yang menunggu persetujuan."}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -734,12 +778,12 @@ export function AdminAgentsConsolePage() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-muted-foreground">
                 <span>
                   Menampilkan{" "}
-                  <span className="font-mono font-medium text-foreground tabular-nums">
+                  <span className="font-sans font-medium text-foreground tabular-nums">
                     {filteredAuditLogs.length}
                   </span>{" "}
                   dari{" "}
-                  <span className="font-mono font-medium text-foreground tabular-nums">
-                    {136 + auditLogs.length}
+                  <span className="font-sans font-medium text-foreground tabular-nums">
+                    {IS_MOCK_MODE ? 136 + auditLogs.length : auditLogs.length}
                   </span>{" "}
                   catatan audit • Sinkronisasi real-time aktif
                 </span>

@@ -237,15 +237,25 @@ export async function approveEvidenceRequest(params: {
   };
 }
 
-export async function fetchPublicEvidence(token: string): Promise<MockEvidenceRequest | null> {
+export interface PublicEvidenceFetchResult {
+  request: MockEvidenceRequest | null;
+  errorStatus: "gone" | "not_found" | null;
+}
+
+export async function fetchPublicEvidence(token: string): Promise<PublicEvidenceFetchResult> {
   if (IS_MOCK_MODE) {
-    return useMockStore.getState().evidenceRequests[token] ?? null;
+    const req = useMockStore.getState().evidenceRequests[token] ?? null;
+    if (!req) return { request: null, errorStatus: "not_found" };
+    if (req.status === "expired" || new Date(req.expiresAt).getTime() < Date.now()) {
+      return { request: req, errorStatus: "gone" };
+    }
+    return { request: req, errorStatus: null };
   }
   try {
     const data = await apiClient.get<EvidencePublic>(`/evidence/${encodeURIComponent(token)}`, {
       silentErrorToast: true,
     });
-    return {
+    const req: MockEvidenceRequest = {
       id: token,
       token,
       claimId: "",
@@ -259,8 +269,14 @@ export async function fetchPublicEvidence(token: string): Promise<MockEvidenceRe
       expiresAt: data.expires_at ?? new Date().toISOString(),
       sentAt: new Date().toISOString(),
     };
-  } catch {
-    return null;
+    const isExpired =
+      req.status === "expired" || new Date(req.expiresAt).getTime() < Date.now();
+    return { request: req, errorStatus: isExpired ? "gone" : null };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 410) {
+      return { request: null, errorStatus: "gone" };
+    }
+    return { request: null, errorStatus: "not_found" };
   }
 }
 

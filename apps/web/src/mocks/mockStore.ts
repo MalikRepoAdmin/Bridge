@@ -368,6 +368,8 @@ export interface MockModeratedAccount {
   role: "seeker" | "employer";
   status: "active" | "disabled";
   note: string;
+  joinedDateLabel?: string;
+  reportsCount?: number;
 }
 
 export type CatalogSkillCategory =

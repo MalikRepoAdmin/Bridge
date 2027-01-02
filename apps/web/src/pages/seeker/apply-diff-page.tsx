@@ -243,13 +243,8 @@ export function SeekerApplyDiffPage() {
     isCheckoutVerified,
   ]);
 
-  const [coverLetter, setCoverLetter] = useState(defaultLetter);
-  useEffect(() => {
-    if (!hasEditedLetter && defaultLetter) {
-      setCoverLetter(defaultLetter);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultLetter]);
+  const [customCoverLetter, setCustomCoverLetter] = useState<string | null>(null);
+  const coverLetter = customCoverLetter ?? defaultLetter;
   const [editingLetter, setEditingLetter] = useState(false);
   const [hasEditedLetter, setHasEditedLetter] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -928,7 +923,7 @@ export function SeekerApplyDiffPage() {
                     rows={12}
                     value={coverLetter}
                     onChange={(e) => {
-                      setCoverLetter(e.target.value);
+                      setCustomCoverLetter(e.target.value);
                       setHasEditedLetter(true);
                     }}
                     className="text-sm leading-relaxed"

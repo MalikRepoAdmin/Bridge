@@ -253,7 +253,8 @@ export function SeekerCvPage() {
     if (IS_MOCK_MODE) return;
     const first = liveCvList[0];
     if (!first) return;
-    setLiveCvData((prev) => {
+    const timer = window.setTimeout(() => {
+      setLiveCvData((prev) => {
       if (prev.id === first.id) {
         return { ...prev, parseStatus: first.parse_status };
       }
@@ -304,7 +305,9 @@ export function SeekerCvPage() {
         skills: parsed?.skills ?? [],
         isManualBlankDraft: first.source === "builder",
       };
-    });
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [liveCvList, liveReview, liveProfile, authUser?.email]);
 
   // Drag-resize panel kanan (desktop lg+)
@@ -466,19 +469,22 @@ export function SeekerCvPage() {
     const deg = watchedProfile.educationDegree ?? cvData.educationDegree ?? "";
     const combinedEdu = [deg.trim(), inst.trim()].filter(Boolean).join(" — ");
 
-    updateCvData({
-      fullName: watchedProfile.fullName ?? cvData.fullName,
-      headline: watchedProfile.headline ?? cvData.headline,
-      email: watchedProfile.email ?? cvData.email,
-      phone: watchedProfile.phone ?? cvData.phone,
-      location: watchedProfile.location ?? cvData.location,
-      linkedin: watchedProfile.linkedin ?? cvData.linkedin,
-      summary: watchedProfile.summary ?? cvData.summary,
-      educationInstitution: inst,
-      educationDegree: deg,
-      educationTitle: combinedEdu,
-      educationPeriod: watchedProfile.educationPeriod ?? cvData.educationPeriod,
-    });
+    const timer = window.setTimeout(() => {
+      updateCvData({
+        fullName: watchedProfile.fullName ?? cvData.fullName,
+        headline: watchedProfile.headline ?? cvData.headline,
+        email: watchedProfile.email ?? cvData.email,
+        phone: watchedProfile.phone ?? cvData.phone,
+        location: watchedProfile.location ?? cvData.location,
+        linkedin: watchedProfile.linkedin ?? cvData.linkedin,
+        summary: watchedProfile.summary ?? cvData.summary,
+        educationInstitution: inst,
+        educationDegree: deg,
+        educationTitle: combinedEdu,
+        educationPeriod: watchedProfile.educationPeriod ?? cvData.educationPeriod,
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [
     watchedProfile.fullName,
     watchedProfile.headline,

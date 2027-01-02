@@ -61,6 +61,7 @@ import {
   fetchCatalogSkillsApi,
   updateCatalogSkillApi,
 } from "@/lib/api/admin-api";
+import { IS_MOCK_MODE } from "@/lib/env";
 import {
   useMockStore,
   type CatalogSkillCategory,
@@ -152,7 +153,10 @@ export function SkillCatalogTab() {
     queryFn: fetchCatalogSkillsApi,
   });
 
-  const skills = useMemo(() => storeSkills ?? data ?? [], [storeSkills, data]);
+  const skills = useMemo(
+    () => (IS_MOCK_MODE ? storeSkills : (data ?? [])),
+    [storeSkills, data],
+  );
 
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
