@@ -91,6 +91,7 @@ function AppRoutes() {
       <Route path="/401" element={<ErrorPage code={401} />} />
       <Route path="/403" element={<ErrorPage code={403} />} />
       <Route path="/404" element={<ErrorPage code={404} />} />
+      <Route path="/500" element={<ErrorPage code={500} />} />
       <Route path="*" element={<ErrorPage code={404} />} />
     </Routes>
   );
